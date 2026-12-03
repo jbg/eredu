@@ -832,6 +832,30 @@ pub enum CaptureExecutionError<E: std::error::Error + 'static> {
     Backend(#[source] E),
 }
 
+impl<E> oi_kit_inference_nn::ClassifiedError for CaptureExecutionError<E>
+where
+    E: std::error::Error + Send + Sync + oi_kit_inference_nn::ClassifiedError + 'static,
+{
+    fn failure_kind(&self) -> oi_kit_inference_nn::BackendFailureKind {
+        match self {
+            Self::Admission(error) => error.failure_kind(),
+            Self::Backend(error) => oi_kit_inference_nn::ClassifiedError::failure_kind(error),
+        }
+    }
+}
+
+impl<E> From<CaptureExecutionError<E>> for oi_kit_inference_nn::Error
+where
+    E: std::error::Error + Send + Sync + oi_kit_inference_nn::ClassifiedError + 'static,
+{
+    fn from(error: CaptureExecutionError<E>) -> Self {
+        Self::backend_source(
+            oi_kit_inference_nn::ClassifiedError::failure_kind(&error),
+            error,
+        )
+    }
+}
+
 impl<E: std::error::Error + From<oi_kit_inference_core::BackendFailure> + 'static>
     CaptureExecutionError<E>
 {

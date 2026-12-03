@@ -1,5 +1,6 @@
 [workspace]
 members = [
+    "oi-kit-inference-failure",
     "oi-kit-inference-gguf",
     "safemlx",
     "safemlx-sys",
@@ -42,6 +43,7 @@ license = "MIT OR Apache-2.0"
 rust-version = "1.89.0"
 
 [workspace.dependencies]
+oi-kit-inference-failure = { version = "0.1.0", path = "oi-kit-inference-failure" }
 safemlx = { version = "0.4.0", path = "safemlx", default-features = false }
 oi-kit-inference-gguf = { version = "0.1.0", path = "oi-kit-inference-gguf" }
 safemlx-sys = { version = "0.3.0", path = "safemlx-sys", default-features = false }

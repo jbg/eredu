@@ -48,7 +48,7 @@ where
     ) -> Result<Option<usize>, Error> {
         MediaInputPartPlan::request(admitted.parts())
             .map(|request| Some(request.maximum_chunk_tokens()))
-            .map_err(Error::backend_source)
+            .map_err(Error::invalid_input_source)
     }
 
     fn prepare_prefill_request(
@@ -57,7 +57,8 @@ where
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<Self::PrefillRequest, Error> {
         PreparedCompositeInput::new(&prepared, &admitted).map_err(Error::backend)?;
-        super::prefill::MediaPrefillRequest::new(admitted, context).map_err(Error::backend_source)
+        super::prefill::MediaPrefillRequest::new(admitted, context)
+            .map_err(Error::invalid_input_source)
     }
 
     fn admission_config(&self) -> Self::AdmissionConfig {
@@ -85,7 +86,7 @@ where
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<B::Tensor, Error> {
         MediaInputPartPlan::request(input.admitted().parts())
-            .map_err(Error::backend_source)?
+            .map_err(Error::invalid_input_source)?
             .token_ids(context)
     }
     fn prepared_group_invocation(
@@ -374,11 +375,11 @@ impl<B: GroupedNeuralBackend + DistributedNeuralBackend> ConditionalKernel<B> {
             + oi_kit_inference_runtime::RuntimeAppendStreams<B>,
     {
         let this = self;
-        let request =
-            MediaInputPartPlan::request(input.admitted().parts()).map_err(Error::backend_source)?;
+        let request = MediaInputPartPlan::request(input.admitted().parts())
+            .map_err(Error::invalid_input_source)?;
         request
             .validate_policy(this.ingress.admission_config())
-            .map_err(Error::backend_source)?;
+            .map_err(Error::invalid_input_source)?;
         if let Some(chunk) = MediaInputPartPlan::chunk(input.admitted().parts()) {
             return this.begin(
                 ConditionalInput::MediaChunk {
@@ -392,7 +393,7 @@ impl<B: GroupedNeuralBackend + DistributedNeuralBackend> ConditionalKernel<B> {
         }
         if input.admitted().decoder_positions() > this.modules.target.spec.limits.qsa.tokens as u64
         {
-            return Err(Error::backend_source(
+            return Err(Error::invalid_input_source(
                 super::super::media::MediaInputError::Geometry(
                     "composite prompt exceeds the admitted target invocation",
                 ),
@@ -406,8 +407,10 @@ impl<B: GroupedNeuralBackend + DistributedNeuralBackend> ConditionalKernel<B> {
             .spec
             .limits
             .validate_history(offset, input.admitted().decoder_positions() as i32)
-            .map_err(Error::backend_source)?;
-        let prepared = request.prepare(context).map_err(Error::backend_source)?;
+            .map_err(Error::other_source)?;
+        let prepared = request
+            .prepare(context)
+            .map_err(Error::invalid_input_source)?;
         let modalities = prepared.admission().active_modalities();
         if modalities.image || modalities.video {
             return this.begin(ConditionalInput::Media(&prepared), state, context);
@@ -437,7 +440,7 @@ impl<B: GroupedNeuralBackend + DistributedNeuralBackend> ConditionalKernel<B> {
                 },
                 context,
             )
-            .map_err(Error::backend_source)?;
+            .map_err(Error::invalid_input_source)?;
         assembled.with_target_input(|mut input| {
             input.rotary = None;
             input.position_delta = None;

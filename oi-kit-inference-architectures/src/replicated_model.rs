@@ -198,7 +198,7 @@ fn select_definition(
         }
         parameters = parameters
             .with_partition_layout(rank, selected)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::invalid_input_source)?;
     }
     definition
         .project_parameters(parameters)

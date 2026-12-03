@@ -228,7 +228,11 @@ pub trait AudioExecutionKernel {
     /// Native tensor handle.
     type Tensor: Tensor;
     /// Native sampling failure retained as a source.
-    type SamplingError: std::error::Error + Send + Sync + 'static;
+    type SamplingError: oi_kit_inference_nn::ClassifiedError
+        + std::error::Error
+        + Send
+        + Sync
+        + 'static;
     /// Existing sampler and explicit random mechanism.
     type SamplerBackend: DenseSamplingBackend<
         Logits = Self::Tensor,
@@ -711,15 +715,15 @@ fn select<K: AudioExecutionKernel>(
 ) -> Result<K::Tensor, BackendFailure> {
     let scaled;
     let (logits, temperature) = if temperature > 0.0 && temperature != 1.0 {
-        scaled =
-            K::SamplerBackend::scale_temperature(logits, temperature, context).map_err(failure)?;
+        scaled = K::SamplerBackend::scale_temperature(logits, temperature, context)
+            .map_err(BackendFailure::classified)?;
         (&scaled, 1.0)
     } else {
         (logits, temperature)
     };
     sampler
         .select::<K::SamplerBackend>(logits, temperature, random, context)
-        .map_err(failure)
+        .map_err(BackendFailure::classified)
 }
 
 fn record(sampler: &mut GenerationSampler, id: i32, limit: usize) {
@@ -780,15 +784,18 @@ where
         let logits = logits
             .cast_float(TensorElementType::F32, context)
             .map_err(failure)?;
-        let logits =
-            K::SamplerBackend::apply_token_filter(&logits, &filter, context).map_err(failure)?;
+        let logits = K::SamplerBackend::apply_token_filter(&logits, &filter, context)
+            .map_err(BackendFailure::classified)?;
         let sampler = branch.samplers()[0].clone();
         let temperature = branch.sampling().text_temperature;
         let token = branch
             .with_random_state_transaction(|random| {
                 let token = select::<K>(&sampler, &logits, temperature, random.as_mut(), context)?;
-                i32::try_from(K::SamplerBackend::token_id(&token, context).map_err(failure)?)
-                    .map_err(failure)
+                i32::try_from(
+                    K::SamplerBackend::token_id(&token, context)
+                        .map_err(BackendFailure::classified)?,
+                )
+                .map_err(failure)
             })
             .map_err(failure)?;
         branch
@@ -898,7 +905,7 @@ where
                         .map(|token| K::SamplerBackend::token_id(token, context))
                         .collect(),
                 }
-                .map_err(failure)?;
+                .map_err(BackendFailure::classified)?;
                 ids.into_iter()
                     .map(|id| i32::try_from(id).map_err(failure))
                     .collect::<Result<Vec<_>, _>>()
@@ -927,7 +934,7 @@ fn permutation<K: AudioExecutionKernel>(
 ) -> Result<Vec<usize>, BackendFailure> {
     for _ in 0..8 {
         let draws = K::SamplerBackend::uniform_f32(&[count as i32], random, context)
-            .map_err(failure)?
+            .map_err(BackendFailure::classified)?
             .to_f32_vec(context)
             .map_err(failure)?;
         if draws.len() != count || draws.iter().any(|&x| !(0.0..1.0).contains(&x)) {

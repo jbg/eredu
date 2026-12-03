@@ -28,7 +28,11 @@ pub trait CheckpointParameterBackend: NeuralBackend {
     /// In-flight guard retaining encoded sources through exact realization completion.
     type Materialization;
     /// Backend-specific loading failure.
-    type ParameterError: std::error::Error + Send + Sync + 'static;
+    type ParameterError: std::error::Error
+        + Send
+        + Sync
+        + 'static
+        + oi_kit_inference_nn::ClassifiedError;
 
     /// Validates that one neutral recipe can be represented by this backend.
     ///

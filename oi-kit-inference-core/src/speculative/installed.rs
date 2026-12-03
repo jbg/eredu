@@ -37,7 +37,7 @@ pub trait InstalledSpeculationOperators: Sized + 'static {
     /// Native completion retaining submitted tensor roots.
     type Completion: BoundedCompletion<Error = Self::Error>;
     /// Error at the numerical boundary.
-    type Error: std::error::Error + Send + Sync + 'static;
+    type Error: std::error::Error + oi_kit_inference_nn::ClassifiedError + Send + Sync + 'static;
     /// Reads memory on the retained execution queue.
     fn placement_memory(
         queue: &Queue<Self>,
@@ -72,7 +72,9 @@ pub trait InstalledSpeculationOperators: Sized + 'static {
     fn verification_bytes(scores: &Scores<Self>) -> Option<u64>;
 
     /// Maps an invocation error while retaining its source.
-    fn execution_error(error: impl std::error::Error + Send + Sync + 'static) -> Self::Error;
+    fn execution_error(
+        error: impl std::error::Error + oi_kit_inference_nn::ClassifiedError + Send + Sync + 'static,
+    ) -> Self::Error;
     /// Maps an observer failure for the duration of a borrowed native invocation.
     fn observer_error(error: &Self::Error) -> InvocationError<Self>;
     /// Reports an invalid native geometry.

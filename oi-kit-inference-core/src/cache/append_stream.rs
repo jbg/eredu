@@ -126,6 +126,20 @@ pub enum AppendStreamError {
     #[error(transparent)]
     Tensor(#[from] Error),
 }
+
+impl oi_kit_inference_nn::ClassifiedError for AppendStreamError {
+    fn failure_kind(&self) -> oi_kit_inference_nn::BackendFailureKind {
+        use oi_kit_inference_nn::BackendFailureKind;
+        match self {
+            Self::Budget { .. } => BackendFailureKind::ResourceExhausted,
+            Self::Tensor(e) => e.kind(),
+            Self::Geometry | Self::Range | Self::Frontier { .. } => {
+                BackendFailureKind::InvalidInput
+            }
+        }
+    }
+}
+
 /// Storage contract used by architecture-owned streaming algorithms.
 ///
 /// Implementations may retain resident chunks or page immutable records through

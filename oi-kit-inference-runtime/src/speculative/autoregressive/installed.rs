@@ -430,7 +430,9 @@ impl<M: InstalledSpeculationPrimitives> SharedBackboneMechanisms for M {
     fn draft_refinement_context(context: Self::Context<'_>) -> Option<&Self::Queue> {
         (!context.crosses_devices()).then(|| context.draft())
     }
-    fn execution_error(error: impl std::error::Error + Send + Sync + 'static) -> Self::Error {
+    fn execution_error(
+        error: impl std::error::Error + oi_kit_inference_nn::ClassifiedError + Send + Sync + 'static,
+    ) -> Self::Error {
         M::execution_error(error)
     }
     fn score_format(

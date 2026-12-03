@@ -408,7 +408,7 @@ impl DenseParameters {
                 .map_err(Error::backend)?,
         };
         oi_kit_inference_nn::validate_logical_parameter_topology(&parameters.logical_parameters()?)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         Ok(parameters)
     }
 
@@ -429,7 +429,7 @@ impl DenseParameters {
             spec.format = format;
         }
         oi_kit_inference_nn::validate_logical_parameter_topology(&self.logical_parameters()?)
-            .map_err(Error::backend_source)
+            .map_err(Error::from)
     }
     fn localized(&self, width: i32) -> Result<Self, Error> {
         if width <= 0 || width > self.product.gate.output {
@@ -442,7 +442,7 @@ impl DenseParameters {
         parameters.product.up.output = width;
         parameters.product.down.input = width;
         oi_kit_inference_nn::validate_logical_parameter_topology(&parameters.logical_parameters()?)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         Ok(parameters)
     }
     pub(crate) fn scale_declaration(&self) -> Result<LogicalParameterDeclaration<'_>, Error> {

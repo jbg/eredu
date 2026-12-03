@@ -80,7 +80,7 @@ where
         context: &'a <B::Tensor as Tensor>::Context,
     ) -> Result<Self, Error> {
         let policy = LayerwisePolicyForward::begin(policy, current.activation(), context)
-            .map_err(Error::backend_source)?;
+            .map_err(Into::into)?;
         Ok(Self {
             addresses,
             policy: Some(policy),
@@ -117,7 +117,7 @@ where
             })
             .map_err(|error| match error {
                 LayerwiseAcquireError::Architecture(error) => error,
-                LayerwiseAcquireError::Policy(error) => Error::backend_source(error),
+                LayerwiseAcquireError::Policy(error) => Into::into(error),
             })?;
         let previous = current.activation();
         match current.submit(unit, self.context)? {
@@ -128,7 +128,7 @@ where
                         next.retained(),
                         std::iter::once(previous).chain(current.retained()),
                     )
-                    .map_err(Error::backend_source)?;
+                    .map_err(Into::into)?;
                 self.policy = Some(policy);
                 self.current = Some(next);
                 self.ordinal += 1;
@@ -137,8 +137,8 @@ where
             VisionAdvance::Projected(projected) if last => {
                 policy
                     .complete(&projected, current.retained(), std::iter::once(previous))
-                    .map_err(Error::backend_source)?;
-                policy.finish(&projected).map_err(Error::backend_source)?;
+                    .map_err(Into::into)?;
+                policy.finish(&projected).map_err(Into::into)?;
                 Ok(VisionProgress::Complete {
                     hidden: previous.clone(),
                     projected,

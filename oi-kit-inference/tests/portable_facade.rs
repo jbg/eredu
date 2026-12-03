@@ -67,6 +67,12 @@ struct MockToken(u32);
 #[error("mock backend failed")]
 struct MockError;
 
+impl oi_kit_inference_nn::ClassifiedError for MockError {
+    fn failure_kind(&self) -> oi_kit_inference_core::BackendFailureKind {
+        oi_kit_inference_core::BackendFailureKind::Other
+    }
+}
+
 struct Complete;
 
 impl Completion for Complete {

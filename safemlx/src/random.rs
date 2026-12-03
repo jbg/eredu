@@ -11,7 +11,7 @@ use std::borrow::Cow;
 fn resolve<'a>(key: impl Into<Option<&'a Array>>) -> Result<Cow<'a, Array>> {
     key.into()
         .map(Cow::Borrowed)
-        .ok_or_else(|| Exception::custom("random operations require an explicit PRNG key"))
+        .ok_or_else(|| Exception::invalid_input("random operations require an explicit PRNG key"))
 }
 
 /// Get a PRNG key from a seed.

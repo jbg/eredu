@@ -35,7 +35,7 @@ impl Declaration {
         oi_kit_inference_nn::validate_logical_parameter_topology(
             &declaration.logical_parameters()?,
         )
-        .map_err(Error::backend_source)?;
+        .map_err(Error::from)?;
         Ok(declaration)
     }
     /// Immutable normalized equations and component policy of these parameter owners.

@@ -76,9 +76,9 @@ impl OrderedCpuAttention {
     ) -> Result<(), Error> {
         use rayon::prelude::*;
 
-        let (batch, heads, queries, width) = scores.dims4().map_err(Error::backend_source)?;
+        let (batch, heads, queries, width) = scores.dims4().map_err(Error::other_source)?;
         let (value_batch, value_heads, value_tokens, features) =
-            values.dims4().map_err(Error::backend_source)?;
+            values.dims4().map_err(Error::other_source)?;
         let shape = [batch, heads, queries, features];
         if width == 0
             || queries == 0
@@ -97,7 +97,7 @@ impl OrderedCpuAttention {
         let scores = scores
             .flatten_all()
             .and_then(|array| array.to_vec1::<f32>())
-            .map_err(Error::backend_source)?;
+            .map_err(Error::other_source)?;
         let start = start as usize;
 
         let mode = self.mode;
@@ -157,13 +157,13 @@ impl OrderedCpuAttention {
                         .ok_or_else(|| Error::backend("paged value scratch size overflow"))?;
                     self.value_lanes
                         .try_reserve_exact(length)
-                        .map_err(Error::backend_source)?;
+                        .map_err(Error::from)?;
                     self.value_lanes.resize(length, 0.);
                 }
                 let values = values
                     .flatten_all()
                     .and_then(|array| array.to_vec1::<f32>())
-                    .map_err(Error::backend_source)?;
+                    .map_err(Error::other_source)?;
                 self.value_lanes
                     .par_chunks_exact_mut(stride)
                     .zip(&self.maxima)

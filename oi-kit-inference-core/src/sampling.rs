@@ -66,7 +66,7 @@ pub trait SamplingBackend {
     /// Execution context, such as a stream.
     type Context: ?Sized;
     /// Backend failure.
-    type Error;
+    type Error: oi_kit_inference_nn::ClassifiedError;
 
     /// Creates a backend error for a portable policy or constraint failure.
     fn error(message: String) -> Self::Error;

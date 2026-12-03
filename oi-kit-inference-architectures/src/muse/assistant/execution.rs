@@ -107,7 +107,7 @@ impl MuseAssistantDefinition {
     > {
         use crate::composite_execution::ExternalPredictionTargetOperationKind as Kind;
         let geometry = self.body_geometry();
-        let proposals = i32::try_from(proposals.get()).map_err(Error::backend_source)?;
+        let proposals = i32::try_from(proposals.get()).map_err(Error::from)?;
         let positions = match geometry.proposal {
             super::ProposalLayout::SampleFromAnchor => proposals,
             super::ProposalLayout::AnchorThenMasks => proposals
@@ -308,7 +308,7 @@ impl MuseAssistantDefinition {
     where
         B: GroupedNeuralBackend + DistributedNeuralBackend,
     {
-        UnitPolicyView::new(policy, &self.layout, component, offset).map_err(Error::backend_source)
+        UnitPolicyView::new(policy, &self.layout, component, offset).map_err(Error::other_source)
     }
 }
 

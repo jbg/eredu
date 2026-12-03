@@ -269,7 +269,7 @@ pub(super) fn execution_schedule(
             .map(|group| schedule.unit_count(group))
             .collect::<Result<Vec<_>, _>>()?,
     )
-    .map_err(oi_kit_inference_nn::Error::backend_source)?;
+    .map_err(oi_kit_inference_nn::Error::invalid_input_source)?;
     Ok((schedule, graph, layout))
 }
 
@@ -533,7 +533,7 @@ pub(crate) fn select_definition(
     }
     if let Some((_, layout)) = definition.parameters().partition_layout() {
         let retained = super::local_geometry(config, layout)
-            .map_err(oi_kit_inference_nn::Error::backend_source)?;
+            .map_err(oi_kit_inference_nn::Error::invalid_input_source)?;
         let full = oi_kit_inference_nn::VocabularyParallelRange {
             global_vocabulary: config.vocab_size as usize,
             local: 0..config.vocab_size as usize,
@@ -617,7 +617,7 @@ pub(crate) fn conditional_execution_graph(
     ];
     groups.extend(text.groups().iter().skip(1).cloned());
     oi_kit_inference_runtime::ExecutionGraph::new(groups, text.groups()[text.output()].id())
-        .map_err(oi_kit_inference_nn::Error::backend_source)
+        .map_err(oi_kit_inference_nn::Error::invalid_input_source)
 }
 
 /// Declares canonical vision, target and prediction ownership without native modules.
@@ -845,7 +845,7 @@ pub(crate) fn select_conditional_definition(
     }
     if let Some((_, layout)) = definition.parameters().partition_layout() {
         let retained = super::conditional_local_geometry(parsed, layout)
-            .map_err(oi_kit_inference_nn::Error::backend_source)?;
+            .map_err(oi_kit_inference_nn::Error::invalid_input_source)?;
         let vision = parsed
             .vision
             .as_ref()
@@ -865,7 +865,7 @@ pub(crate) fn select_conditional_definition(
         };
         let unsharded = crate::qwen::vision::VisionStaticSelection::all(vision.clone())
             .and_then(|s| s.unsharded_merger_intermediates())
-            .map_err(oi_kit_inference_nn::Error::backend_source)?;
+            .map_err(oi_kit_inference_nn::Error::invalid_input_source)?;
         if retained.state_layout() != &state
             || retained.text().embedding_range()
                 != geometry.map_or(&full, |g| g.text().embedding_range())

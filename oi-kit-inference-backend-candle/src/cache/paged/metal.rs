@@ -43,7 +43,7 @@ impl OrderedMetalAttention {
         values: &NativeTensor,
     ) -> Result<(), Error> {
         self.accumulate_native(start, scores, values)
-            .map_err(Error::backend_source)
+            .map_err(Error::other_source)
     }
 
     fn accumulate_native(

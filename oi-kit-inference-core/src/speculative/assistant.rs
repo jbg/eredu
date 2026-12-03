@@ -56,7 +56,9 @@ pub trait ExternalAssistantOperators: Sized + 'static {
     type Error: std::error::Error + Send + Sync + 'static;
 
     /// Preserves an owned cause at the numerical boundary.
-    fn failure(error: impl std::error::Error + Send + Sync + 'static) -> Self::Error;
+    fn failure(
+        error: impl std::error::Error + oi_kit_inference_nn::ClassifiedError + Send + Sync + 'static,
+    ) -> Self::Error;
     /// Reports a rejected geometry or native input.
     fn invalid(message: String) -> Self::Error;
     /// Retains the input representation for an exact target token tensor.

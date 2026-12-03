@@ -184,7 +184,9 @@ where
     U: Parameterized<B::Tensor>,
     N: DenseResidencyMechanisms,
     M: DerefMut<Target = U>,
-    E: From<BackendFailure>,
+    E: From<BackendFailure>
+        + Into<oi_kit_inference_nn::Error>
+        + oi_kit_inference_nn::ClassifiedError,
 {
     type Lease = ResidentUnit<M>;
     type Error = E;

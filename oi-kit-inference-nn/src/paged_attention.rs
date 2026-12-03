@@ -65,9 +65,7 @@ pub fn page_visibility(
         return Err(Error::backend("attention window must be positive"));
     }
     let mut output = Vec::new();
-    output
-        .try_reserve_exact(elements)
-        .map_err(Error::backend_source)?;
+    output.try_reserve_exact(elements).map_err(Error::from)?;
     for query in query_start..query_end {
         for key in page.clone() {
             output.push(

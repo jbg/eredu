@@ -695,7 +695,7 @@ impl<M: PagedKeyValueStorage> oi_kit_inference_nn::AttentionCache<M::Value>
     ) -> Result<(M::Value, M::Value), oi_kit_inference_nn::Error> {
         let (keys, values) = self
             .update_for_attention(M::into_storage(keys), M::into_storage(values), queue)
-            .map_err(oi_kit_inference_nn::Error::backend_source)?;
+            .map_err(oi_kit_inference_nn::Error::from)?;
         Ok((M::into_value(keys), M::into_value(values)))
     }
 
@@ -707,7 +707,7 @@ impl<M: PagedKeyValueStorage> oi_kit_inference_nn::AttentionCache<M::Value>
         request.validate()?;
         self.attend(Self::operands(&request), None, queue)
             .map(M::into_value)
-            .map_err(oi_kit_inference_nn::Error::backend_source)
+            .map_err(oi_kit_inference_nn::Error::from)
     }
 
     fn indexed_attention<B: oi_kit_inference_nn::NeuralBackend<Tensor = M::Value>>(
@@ -717,7 +717,7 @@ impl<M: PagedKeyValueStorage> oi_kit_inference_nn::AttentionCache<M::Value>
     ) -> Result<M::Value, oi_kit_inference_nn::Error> {
         self.attend_indexed(&request, queue)
             .map(M::into_value)
-            .map_err(oi_kit_inference_nn::Error::backend_source)
+            .map_err(oi_kit_inference_nn::Error::from)
     }
 
     fn relative_attention<B: oi_kit_inference_nn::NeuralBackend<Tensor = M::Value>>(
@@ -727,7 +727,7 @@ impl<M: PagedKeyValueStorage> oi_kit_inference_nn::AttentionCache<M::Value>
     ) -> Result<M::Value, oi_kit_inference_nn::Error> {
         self.attend_relative(&request, queue)
             .map(M::into_value)
-            .map_err(oi_kit_inference_nn::Error::backend_source)
+            .map_err(oi_kit_inference_nn::Error::from)
     }
 }
 
@@ -741,6 +741,6 @@ impl<M: PagedKeyValueStorage> oi_kit_inference_nn::ReadOnlyAttentionCache<M::Val
     ) -> Result<M::Value, oi_kit_inference_nn::Error> {
         self.read_transient(request, queue)
             .map(M::into_value)
-            .map_err(oi_kit_inference_nn::Error::backend_source)
+            .map_err(oi_kit_inference_nn::Error::from)
     }
 }

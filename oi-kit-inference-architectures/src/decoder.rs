@@ -248,7 +248,7 @@ impl<T: Tensor> ComponentInstrumentation<'_, T> {
         ) -> Result<R, P>,
     ) -> Result<R, Error>
     where
-        P: std::error::Error + Send + Sync + 'static,
+        P: std::error::Error + Send + Sync + Into<Error> + 'static,
     {
         match self.observer.as_deref_mut() {
             Some(observer) => oi_kit_inference_runtime::with_routed_unit_observer(
@@ -258,7 +258,7 @@ impl<T: Tensor> ComponentInstrumentation<'_, T> {
                 execute,
             )
             .map_err(oi_kit_inference_runtime::ObservedExpertProviderError::into_neural_error),
-            None => execute(request).map_err(Error::backend_source),
+            None => execute(request).map_err(Into::into),
         }
     }
 
@@ -1858,7 +1858,7 @@ impl<B: NeuralBackend> Attention<B> {
             )?;
         }
         oi_kit_inference_nn::validate_logical_parameter_scope(&parameters.logical_parameters()?)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         let geometry = parameters.geometry;
         let head = geometry.key_dimensions();
         let query_heads = geometry.query_heads();
@@ -4064,7 +4064,7 @@ impl StaticModuleConstruction {
         oi_kit_inference_nn::validate_logical_parameter_topology(
             &construction.logical_parameters()?,
         )
-        .map_err(Error::backend_source)?;
+        .map_err(Error::from)?;
         Ok(construction)
     }
 
@@ -4962,10 +4962,10 @@ pub trait BlockFactory<B: NeuralBackend, C: Config>: 'static {
     ) -> Result<ArchitectureParameterDescription, Error> {
         let common = common
             .parameter_description(config, ParameterEncoding::Stored)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::invalid_input_source)?;
         config
             .extend_common_parameters(common)
-            .map_err(Error::backend_source)
+            .map_err(Error::invalid_input_source)
     }
 
     /// Materializes the exact prepared stages without redeclaring parameter geometry.
@@ -5690,8 +5690,7 @@ fn validate_prepared_projection(
     common.feed_forward = None;
     let mut declarations = common.logical_parameters()?;
     declarations.extend(parameters.logical_parameters()?);
-    oi_kit_inference_nn::validate_logical_parameter_scope(&declarations)
-        .map_err(Error::backend_source)
+    oi_kit_inference_nn::validate_logical_parameter_scope(&declarations).map_err(Error::from)
 }
 
 #[derive(Clone)]

@@ -69,7 +69,7 @@ impl Declaration {
     /// Rejects incompatible geometry, equations and unresolved or conflicting identities.
     pub fn validate(&self) -> Result<(), Error> {
         oi_kit_inference_nn::validate_logical_parameter_topology(&self.logical_parameters()?)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         self.parameter_groups()?;
         Ok(())
     }
@@ -156,7 +156,7 @@ impl Declaration {
             &self.pre_norm,
             |_| MemberSharding::Replicated,
         )
-        .map_err(Error::backend_source)?;
+        .map_err(Error::invalid_input_source)?;
         let bank = logical_parameter_group(
             format!("{}.intermediate", Self::ROOT),
             ParameterRole::FeedForwardIntermediate,
@@ -178,7 +178,7 @@ impl Declaration {
                 }
             },
         )
-        .map_err(Error::backend_source)?;
+        .map_err(Error::invalid_input_source)?;
         Ok(vec![norm, bank])
     }
 }

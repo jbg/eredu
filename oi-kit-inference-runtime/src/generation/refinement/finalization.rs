@@ -43,6 +43,18 @@ pub enum FinalizationError<E> {
     Backend(#[source] E),
 }
 
+impl<E: oi_kit_inference_nn::ClassifiedError> oi_kit_inference_nn::ClassifiedError
+    for FinalizationError<E>
+{
+    fn failure_kind(&self) -> oi_kit_inference_nn::BackendFailureKind {
+        use oi_kit_inference_nn::BackendFailureKind as Kind;
+        match self {
+            Self::Backend(e) => e.failure_kind(),
+            Self::Geometry | Self::InvalidScores | Self::NoAdmissibleToken => Kind::InvalidInput,
+        }
+    }
+}
+
 /// Preserves a selected masked token when current constraints admit it. Without
 /// a selected token, chooses the highest-scoring admissible position token.
 /// A rejected selection is replaced from the same position's complete scores;

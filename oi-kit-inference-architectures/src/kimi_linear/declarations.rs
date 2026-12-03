@@ -20,7 +20,7 @@ impl MixerParameters {
                     spec.geometry.latent_dimensions(),
                     spec.geometry.positional_dimensions(),
                 )
-                .map_err(Error::backend_source)
+                .map_err(Error::invalid_input_source)
             }
         }
     }
@@ -308,8 +308,7 @@ impl DeclareLogicalParameters for BlockParameters {
         p.extend(self.input_norm.logical_parameters()?);
         p.extend(self.post_attention_norm.logical_parameters()?);
         p.extend(self.feed_forward.logical_parameters()?);
-        oi_kit_inference_nn::validate_logical_parameter_topology(&p)
-            .map_err(Error::backend_source)?;
+        oi_kit_inference_nn::validate_logical_parameter_topology(&p).map_err(Error::from)?;
         Ok(p)
     }
 }
@@ -324,7 +323,7 @@ pub struct Declaration {
 impl Declaration {
     /// Builds typed scopes without source payloads or backend resources.
     pub fn new(args: ModelArgs) -> Result<Self, Error> {
-        args.validate().map_err(Error::backend_source)?;
+        args.validate().map_err(Error::invalid_input_source)?;
         let statics = super::static_spec(&args).construction_specs()?;
         let blocks = (0..args.layer_schedule.len())
             .map(|i| BlockParameters::new(&args, i))
@@ -338,16 +337,16 @@ impl Declaration {
     ) -> Result<Self, Error> {
         let parameters =
             super::parallel::parameter_description_from_scopes(&args, &statics, &blocks)
-                .map_err(Error::backend_source)?;
+                .map_err(Error::invalid_input_source)?;
         let policies = blocks
             .iter()
             .map(|p| p.mixer.state_policy())
             .collect::<Result<_, _>>()?;
         let state = oi_kit_inference_runtime::StateLayout::new(
             oi_kit_inference_core::LayerSchedule::new(blocks.len(), policies)
-                .map_err(Error::backend_source)?,
+                .map_err(Error::other_source)?,
         )
-        .map_err(Error::backend_source)?;
+        .map_err(Error::invalid_input_source)?;
         let scope = Self {
             args,
             statics,
@@ -355,7 +354,7 @@ impl Declaration {
             definition: Arc::new(super::partitioned::component_definition(parameters, state)?),
         };
         oi_kit_inference_nn::validate_logical_parameter_topology(&scope.logical_parameters()?)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         let formats = scope
             .args
             .quantized_weight_configs
@@ -389,9 +388,9 @@ impl Declaration {
             .collect::<Result<_, _>>()?;
         oi_kit_inference_runtime::StateLayout::new(
             oi_kit_inference_core::LayerSchedule::new(self.blocks.len(), policies)
-                .map_err(Error::backend_source)?,
+                .map_err(Error::other_source)?,
         )
-        .map_err(Error::backend_source)
+        .map_err(Error::invalid_input_source)
     }
     pub(crate) fn expert_banks(
         &self,
@@ -435,7 +434,7 @@ impl Declaration {
             a.quantized_weight_configs = None;
             a
         }
-        args.validate().map_err(Error::backend_source)?;
+        args.validate().map_err(Error::invalid_input_source)?;
         if logical(args.clone()) != logical(self.args.clone()) {
             return Err(Error::backend(
                 "Kimi format projection changes retained architecture policy",

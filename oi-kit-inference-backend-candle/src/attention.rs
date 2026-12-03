@@ -39,7 +39,7 @@ impl RelativeScores {
                 Ok(None)
             }
         })()
-        .map_err(Error::backend_source)?;
+        .map_err(Error::other_source)?;
         let query = &input.queries.value;
         let scaled = query.to_dtype(DType::F32).and_then(|query| match &scaling {
             Some(scaling) => query.broadcast_mul(scaling),
@@ -137,12 +137,12 @@ pub(crate) fn indexed_positions(
             _ => candle_core::bail!("indexed positions must be 32-bit integers"),
         }
     })()
-    .map_err(Error::backend_source)?;
+    .map_err(Error::other_source)?;
     let valid = input
         .validity
         .map(|validity| row(validity)?.to_vec1::<u8>())
         .transpose()
-        .map_err(Error::backend_source)?;
+        .map_err(Error::other_source)?;
     oi_kit_inference_nn::decode_indexed_positions(positions, |slot| {
         valid.as_ref().is_none_or(|mask| mask[slot] != 0)
     })
@@ -186,8 +186,8 @@ pub(crate) fn attend_indexed_row(
 ) -> Result<CandleTensor, Error> {
     let q = &input.queries.value;
     let selected = input.selected_positions.dim(2) as usize;
-    let batch = usize::try_from(batch).map_err(Error::backend_source)?;
-    let query = usize::try_from(query).map_err(Error::backend_source)?;
+    let batch = usize::try_from(batch).map_err(Error::from)?;
+    let query = usize::try_from(query).map_err(Error::from)?;
     let out = (|| {
         let shape = q.dims4()?;
         let (_, heads, _, _) = shape;
@@ -314,7 +314,7 @@ pub(crate) fn attend_indexed_row(
             gathered,
             out.ok(),
         ));
-        return Err(Error::backend_source(error));
+        return Err(Error::from(error));
     }
     CandleTensor::wrap(out)
 }

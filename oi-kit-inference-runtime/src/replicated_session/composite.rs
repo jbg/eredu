@@ -266,7 +266,7 @@ where
         let cursor = cursor.chunked_mut::<A, B, M::State>().map_err(|error| {
             ReplicatedTextSessionError::BeforeStateMutation(Box::new(
                 ReplicatedTextSessionError::Architecture(
-                    oi_kit_inference_nn::Error::backend_source(error),
+                    oi_kit_inference_nn::Error::invalid_input_source(error),
                 ),
             ))
         })?;

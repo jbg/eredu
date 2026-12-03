@@ -98,11 +98,11 @@ impl PhysicalEmbedding {
             |ids| {
                 self.forward(ids.as_array(), stream)
                     .map(crate::MlxTensor::from_array)
-                    .map_err(oi_kit_inference_nn::Error::backend_source)
+                    .map_err(oi_kit_inference_nn::Error::classified)
             },
             |value| {
                 safemlx::transforms::eval([value.as_array()])
-                    .map_err(oi_kit_inference_nn::Error::backend_source)
+                    .map_err(oi_kit_inference_nn::Error::classified)
             },
         )
         .map(|value| value.as_array().clone())

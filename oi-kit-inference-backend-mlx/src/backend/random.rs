@@ -12,7 +12,9 @@ pub(crate) fn split_key_at(key: &Array, index: usize, stream: &Stream) -> Result
     let count = index
         .checked_add(1)
         .and_then(|count| i32::try_from(count).ok())
-        .ok_or_else(|| safemlx::error::Exception::custom("random subkey index exceeds i32"))?;
+        .ok_or_else(|| {
+            safemlx::error::Exception::invalid_input("random subkey index exceeds i32")
+        })?;
     let keys = safemlx::random::split_n(key, count, stream)?;
     keys.try_index_device(index as i32, stream)
 }
@@ -63,7 +65,7 @@ impl RandomState {
 fn invalid_snapshot_key(message: &'static str) -> BackendFailure {
     BackendFailure::new(
         BackendFailureKind::InvalidInput,
-        safemlx::error::Exception::custom(message),
+        safemlx::error::Exception::invalid_input(message),
     )
 }
 

@@ -175,14 +175,14 @@ pub(super) fn execution_schedule(
     oi_kit_inference_nn::Error,
 > {
     args.validate()
-        .map_err(oi_kit_inference_nn::Error::backend_source)?;
+        .map_err(oi_kit_inference_nn::Error::invalid_input_source)?;
     let layers =
         usize::try_from(args.num_hidden_layers).map_err(oi_kit_inference_nn::Error::backend)?;
     let steps = usize::try_from(args.num_nextn_predict_layers)
         .map_err(oi_kit_inference_nn::Error::backend)?;
     let prediction = args
         .mtp_policies()
-        .map_err(oi_kit_inference_nn::Error::backend_source)?;
+        .map_err(oi_kit_inference_nn::Error::invalid_input_source)?;
     let pattern = if steps == 0 {
         0
     } else {
@@ -210,7 +210,7 @@ pub(super) fn execution_schedule(
             .map(|group| schedule.unit_count(group))
             .collect::<Result<Vec<_>, _>>()?,
     )
-    .map_err(oi_kit_inference_nn::Error::backend_source)?;
+    .map_err(oi_kit_inference_nn::Error::invalid_input_source)?;
     Ok((schedule, graph, layout))
 }
 
@@ -425,7 +425,7 @@ pub(super) fn select_definition(
     }
     if let Some((_, layout)) = definition.parameters().partition_layout() {
         let retained = super::local_geometry(declaration, layout)
-            .map_err(oi_kit_inference_nn::Error::backend_source)?;
+            .map_err(oi_kit_inference_nn::Error::invalid_input_source)?;
         if retained.state_layout() != state
             || retained.embedding_range() != &vocabulary.0
             || retained.output_range() != vocabulary.1.as_ref()

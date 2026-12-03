@@ -45,7 +45,12 @@ pub trait ParameterBank<B: NeuralBackend> {
     /// Generic bank telemetry snapshot.
     type Report;
     /// Storage, transfer, lowering, or construction failure.
-    type Error: std::error::Error + Send + Sync + 'static;
+    type Error: std::error::Error
+        + Send
+        + Sync
+        + 'static
+        + oi_kit_inference_nn::ClassifiedError
+        + Into<oi_kit_inference_nn::Error>;
 
     /// Returns the selected byte geometry for one admitted bank member.
     fn member_bytes(&self, key: ParameterBankKey) -> Option<u64>;

@@ -801,16 +801,16 @@ where
                 &pass.groups,
                 continuation,
             )
-            .map_err(oi_kit_inference_nn::Error::backend_source)?;
+            .map_err(oi_kit_inference_nn::Error::classified)?;
         let actual = if let Some(schema) = family_schema {
             schema
         } else if decoder_continuation {
             self.architecture
                 .boundary_schema()
-                .map_err(oi_kit_inference_nn::Error::backend_source)?
+                .map_err(oi_kit_inference_nn::Error::classified)?
                 .wire_schema()
                 .and_then(|schema| schema.resolve(pass.batch_size, pass.sequence_length))
-                .map_err(oi_kit_inference_nn::Error::backend_source)?
+                .map_err(oi_kit_inference_nn::Error::invalid_input_source)?
         } else {
             let hidden = *selected.primary().shape().last().ok_or_else(|| {
                 oi_kit_inference_nn::Error::backend("composite route primary activation has no hidden extent")
@@ -834,7 +834,7 @@ where
                 [],
             )
             .and_then(|schema| schema.resolve(pass.batch_size, sequence))
-            .map_err(oi_kit_inference_nn::Error::backend_source)?
+            .map_err(oi_kit_inference_nn::Error::invalid_input_source)?
         };
         if let Some((sequence, width)) = continuation {
             if actual.primary().shape() != [1, sequence, width] {
@@ -969,20 +969,18 @@ where
                 oi_kit_inference_nn::Error::backend("composite partition requires admitted prepared input")
             })?;
         let tensor_partitions = self.parallel.as_ref().map_or(1, B::parallel_size);
-        let graph = crate::LayeredArchitecture::execution_graph(&self.architecture)
-            .map_err(oi_kit_inference_nn::Error::backend_source)?;
+        let graph = crate::LayeredArchitecture::execution_graph(&self.architecture)?;
         let counts = (0..self.units.len())
             .map(|group| crate::LayeredArchitecture::group_unit_count(&self.architecture, group))
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(oi_kit_inference_nn::Error::backend_source)?;
+            .collect::<Result<Vec<_>, _>>()?;
         let layout = crate::ExecutionUnitLayout::new(&graph, counts)
-            .map_err(oi_kit_inference_nn::Error::backend_source)?;
+            .map_err(oi_kit_inference_nn::Error::invalid_input_source)?;
         let transports = (0..self.units.len())
             .map(|group| crate::LayeredArchitecture::group_transport(&self.architecture, group))
             .collect::<Vec<_>>();
         let placement =
             crate::PipelinePlacementPlan::new(&graph, &layout, &transports, self.pipeline_stages)
-                .map_err(oi_kit_inference_nn::Error::backend_source)?;
+                .map_err(oi_kit_inference_nn::Error::invalid_input_source)?;
         let owners = placement.owners();
         let groups = (0..self.units.len())
             .map(|group| {
@@ -1181,7 +1179,7 @@ where
                 }
                 communication
                     .complete_execution_dependencies(values, communication_executor)
-                    .map_err(oi_kit_inference_nn::Error::backend_source)?;
+                    .map_err(oi_kit_inference_nn::Error::from)?;
                 return Ok(());
             }
             let Some(waves) = pass
@@ -1233,7 +1231,7 @@ where
                                     tensor_group,
                                     communication_executor,
                                 )
-                                .map_err(oi_kit_inference_nn::Error::backend_source)?;
+                                .map_err(oi_kit_inference_nn::Error::from)?;
                         }
                         let rank = communication
                             .manifest()
@@ -1270,14 +1268,14 @@ where
                                 tensor_group,
                                 communication_executor,
                             )
-                            .map_err(oi_kit_inference_nn::Error::backend_source)?;
+                            .map_err(oi_kit_inference_nn::Error::from)?;
                     }
                 }
             }
             if !sums.is_empty() {
                 communication
                     .all_reduce_sum_wave(sums, tensor_group, communication_executor)
-                    .map_err(oi_kit_inference_nn::Error::backend_source)?;
+                    .map_err(oi_kit_inference_nn::Error::from)?;
             }
             return Ok(());
         }
@@ -1316,7 +1314,7 @@ where
             }
             communication
                 .complete_execution_dependencies(values, communication_executor)
-                .map_err(oi_kit_inference_nn::Error::backend_source)?;
+                .map_err(oi_kit_inference_nn::Error::from)?;
             return Ok(());
         }
         self.unit_strategy.participate_inactive_pipeline_wave(
@@ -1363,8 +1361,7 @@ where
         }
         let group_unit_count = self
             .architecture
-            .group_unit_count(group)
-            .map_err(oi_kit_inference_nn::Error::backend_source)?;
+            .group_unit_count(group)?;
         let owns_group_input = actual_range.start == 0;
         let owns_group_output = actual_range.end == group_unit_count;
 
@@ -1380,9 +1377,9 @@ where
                 let auxiliary = self
                     .architecture
                     .boundary_schema()
-                    .map_err(oi_kit_inference_nn::Error::backend_source)?
+                    .map_err(oi_kit_inference_nn::Error::invalid_input_source)?
                     .decode(values.collect())
-                    .map_err(oi_kit_inference_nn::Error::backend_source)?;
+                    .map_err(oi_kit_inference_nn::Error::invalid_input_source)?;
                 let expected = driver.optional_state_layout().ok_or_else(|| {
                     oi_kit_inference_nn::Error::backend("decoder partition has no selected state layout")
                 })?;
@@ -1404,8 +1401,7 @@ where
                         self.global_state_offset,
                         context,
                     ),
-                }
-                .map_err(oi_kit_inference_nn::Error::backend_source)?;
+                }?;
                 pass.forward = Some(forward);
                 resumed = true;
             }
@@ -1430,8 +1426,7 @@ where
                     state,
                     context,
                 ),
-            }
-            .map_err(oi_kit_inference_nn::Error::backend_source)?;
+            }?;
             pass.forward = Some(forward);
         }
 
@@ -1454,8 +1449,7 @@ where
                     values,
                     &mut forward.context,
                     context,
-                )
-                .map_err(oi_kit_inference_nn::Error::backend_source)?
+                )?
                 .or(fallback)
                 .ok_or_else(|| {
                     oi_kit_inference_nn::Error::backend(
@@ -1498,13 +1492,11 @@ where
                     &mut forward.context,
                     self.parallel.as_ref(),
                     context,
-                )
-                .map_err(oi_kit_inference_nn::Error::backend_source)?
+                )?
         } else {
             let dependency_groups = self
                 .architecture
-                .execution_graph()
-                .map_err(oi_kit_inference_nn::Error::backend_source)?
+                .execution_graph()?
                 .dependencies(group)
                 .into_iter()
                 .flatten()
@@ -1538,12 +1530,10 @@ where
                             &mut forward.context,
                             context,
                         ),
-                    }
-                    .map_err(oi_kit_inference_nn::Error::backend_source)?;
+                    }?;
                     if let Some(path) = self
                         .architecture
-                        .group_input_observation_path(dependency)
-                        .map_err(oi_kit_inference_nn::Error::backend_source)?
+                        .group_input_observation_path(dependency)?
                     {
                         dependency_hidden =
                             crate::observe_and_intervene(observer, &path, &dependency_hidden)?;
@@ -1564,12 +1554,10 @@ where
                             &mut forward.context,
                             context,
                         ),
-                    }
-                    .map_err(oi_kit_inference_nn::Error::backend_source)?;
+                    }?;
                     if let Some(path) = self
                         .architecture
-                        .group_output_observation_path(dependency)
-                        .map_err(oi_kit_inference_nn::Error::backend_source)?
+                        .group_output_observation_path(dependency)?
                     {
                         dependency_hidden =
                             crate::observe_and_intervene(observer, &path, &dependency_hidden)?;
@@ -1610,20 +1598,18 @@ where
                     &mut forward.context,
                     context,
                 ),
-            }
-            .map_err(oi_kit_inference_nn::Error::backend_source)?
+            }?
         };
         if owns_group_input {
             if let Some(path) = self
                 .architecture
-                .group_input_observation_path(group)
-                .map_err(oi_kit_inference_nn::Error::backend_source)?
+                .group_input_observation_path(group)?
             {
                 hidden = crate::observe_and_intervene(observer, &path, &hidden)?;
             }
         }
         let mut policy = crate::LayerwisePolicyForward::begin(&mut self.policy, &hidden, context)
-            .map_err(oi_kit_inference_nn::Error::backend_source)?;
+            .map_err(Into::into)?;
         for (storage_ordinal, address) in selected_units.iter().copied() {
             let lease = policy
                 .acquire(storage_ordinal, address, |context| {
@@ -1632,16 +1618,15 @@ where
                 })
                 .map_err(|error| match error {
                     crate::LayerwiseAcquireError::Architecture(error) => {
-                        oi_kit_inference_nn::Error::backend_source(error)
+                        error
                     }
                     crate::LayerwiseAcquireError::Policy(error) => {
-                        oi_kit_inference_nn::Error::backend_source(error)
+                        Into::into(error)
                     }
                 })?;
             let boundaries = self
                 .architecture
-                .unit_observation_boundaries(address.group(), address.index())
-                .map_err(oi_kit_inference_nn::Error::backend_source)?;
+                .unit_observation_boundaries(address.group(), address.index())?;
             if !boundaries.is_kernel_owned() {
                 if let Some(input) = boundaries.observe_input(observer, &hidden)? {
                     hidden = input;
@@ -1662,8 +1647,7 @@ where
                     _communication_executor,
                     context,
                     observer,
-                )
-                .map_err(oi_kit_inference_nn::Error::backend_source)?;
+                )?;
             if !boundaries.is_kernel_owned() {
                 hidden = boundaries
                     .observe_output(observer, &hidden)?
@@ -1679,7 +1663,7 @@ where
                     state_values.extend(
                         state
                             .retained_values(slot, address.with_index(slot))
-                            .map_err(oi_kit_inference_nn::Error::backend_source)?,
+                            .map_err(oi_kit_inference_nn::Error::other_source)?,
                     );
                 }
             }
@@ -1690,7 +1674,7 @@ where
             );
             policy
                 .complete(&hidden, state_values.into_iter(), context_values)
-                .map_err(oi_kit_inference_nn::Error::backend_source)?;
+                .map_err(Into::into)?;
         }
         hidden = if group != self.primary_group && !owns_group_output {
             hidden
@@ -1703,8 +1687,7 @@ where
                     &mut forward.context,
                     self.parallel.as_ref(),
                     context,
-                )
-                .map_err(oi_kit_inference_nn::Error::backend_source)?
+                )?
         } else {
             match self.parallel.as_ref() {
                 Some(parallel) => self.architecture.complete_execution_group_parallel(
@@ -1722,14 +1705,12 @@ where
                     &mut forward.context,
                     context,
                 ),
-            }
-            .map_err(oi_kit_inference_nn::Error::backend_source)?
+            }?
         };
         if owns_group_output {
             if let Some(path) = self
                 .architecture
-                .group_output_observation_path(group)
-                .map_err(oi_kit_inference_nn::Error::backend_source)?
+                .group_output_observation_path(group)?
             {
                 hidden = crate::observe_and_intervene(observer, &path, &hidden)?;
             }
@@ -1747,8 +1728,7 @@ where
                     self.parallel.as_ref(),
                     context,
                     observer,
-                )
-                .map_err(oi_kit_inference_nn::Error::backend_source)?;
+                )?;
             if let crate::LayeredPartitionOutput::Final { output, .. } = &result {
                 pass.final_output = Some(output.clone());
             }
@@ -1768,7 +1748,7 @@ where
         };
         policy
             .finish(completed)
-            .map_err(oi_kit_inference_nn::Error::backend_source)?;
+            .map_err(Into::into)?;
         Ok(())
     }
 
@@ -1793,7 +1773,7 @@ where
                         )
                         .and_then(|tensor| {
                             crate::ArchitectureBoundaryValue::new(spec.role(), tensor)
-                                .map_err(oi_kit_inference_nn::Error::backend_source)
+                                .map_err(oi_kit_inference_nn::Error::invalid_input_source)
                         })
                 })
                 .collect();
@@ -1811,11 +1791,11 @@ where
             let boundary = self
                 .architecture
                 .boundary_schema()
-                .map_err(oi_kit_inference_nn::Error::backend_source)?
+                .map_err(oi_kit_inference_nn::Error::invalid_input_source)?
                 .encode(auxiliary)
-                .map_err(oi_kit_inference_nn::Error::backend_source)?;
+                .map_err(oi_kit_inference_nn::Error::invalid_input_source)?;
             let primary = crate::ArchitectureBoundaryValue::new("hidden", hidden)
-                .map_err(oi_kit_inference_nn::Error::backend_source)?;
+                .map_err(oi_kit_inference_nn::Error::invalid_input_source)?;
             std::iter::once(primary).chain(boundary).collect::<Vec<_>>()
         } else {
             let mut hidden = pass.group_outputs[route.source_group]
@@ -1858,8 +1838,7 @@ where
                     &hidden,
                     &forward.context,
                     context,
-                )
-                .map_err(oi_kit_inference_nn::Error::backend_source)?
+                )?
             {
                 values
             } else {
@@ -1870,7 +1849,7 @@ where
                 }
                 vec![
                     crate::ArchitectureBoundaryValue::new(schema.primary().role(), hidden)
-                        .map_err(oi_kit_inference_nn::Error::backend_source)?,
+                        .map_err(oi_kit_inference_nn::Error::invalid_input_source)?,
                 ]
             }
         };
@@ -1896,7 +1875,7 @@ where
                         tensor
                     };
                 crate::ArchitectureBoundaryValue::new(role, tensor)
-                    .map_err(oi_kit_inference_nn::Error::backend_source)
+                    .map_err(oi_kit_inference_nn::Error::invalid_input_source)
             })
             .collect()
     }
@@ -1979,8 +1958,7 @@ where
                         state,
                         context,
                     ),
-                }
-                .map_err(oi_kit_inference_nn::Error::backend_source)?
+                }?
             }
         };
         let expected = pass.publication_shape;
@@ -2681,7 +2659,7 @@ where
             success,
             executor,
         )
-        .map_err(oi_kit_inference_nn::Error::backend_source),
+        .map_err(oi_kit_inference_nn::Error::from),
     }
 }
 
@@ -3178,7 +3156,7 @@ where
             crate::ExpertRouteCombination::PerSelection,
             context,
         )
-        .map_err(oi_kit_inference_nn::Error::backend_source)
+        .map_err(oi_kit_inference_nn::Error::from)
     }
 
     fn forward_grouped(
@@ -3410,7 +3388,7 @@ where
             crate::ExpertRouteCombination::PerSelection,
             context,
         )
-        .map_err(oi_kit_inference_nn::Error::backend_source)
+        .map_err(oi_kit_inference_nn::Error::from)
     }
 
     fn forward_grouped_tensor_parallel(
@@ -3833,7 +3811,7 @@ where
         }
         .map_err(|error| match error {
             crate::LayerwiseRuntimeError::Architecture(error) => error,
-            other => oi_kit_inference_nn::Error::backend_source(other),
+            other => oi_kit_inference_nn::Error::from(other),
         })?;
         pass.output = Some(output);
         Ok(())
@@ -4339,7 +4317,7 @@ where
                 communication
                     .all_reduce_sum(value, group, communication_executor)
                     .map(|_| ())
-                    .map_err(oi_kit_inference_nn::Error::backend_source)?;
+                    .map_err(oi_kit_inference_nn::Error::from)?;
             }
         }};
     }
@@ -4349,9 +4327,9 @@ where
                 let status = B::Tensor::full_i32(0, &[1], context)?;
                 let status = communication
                     .all_reduce_sum(status, wave_group, communication_executor)
-                    .map_err(oi_kit_inference_nn::Error::backend_source)?;
+                    .map_err(oi_kit_inference_nn::Error::from)?;
                 if status.to_i32_vec(context)?.iter().any(|value| *value != 0) {
-                    return Err(oi_kit_inference_nn::Error::backend_source(
+                    return Err(oi_kit_inference_nn::Error::from(
                         crate::RowLookupError::ParallelPeerFailure,
                     ));
                 }
@@ -4387,7 +4365,7 @@ where
                 } else {
                     communication
                         .all_reduce_sum(value?, group, communication_executor)
-                        .map_err(oi_kit_inference_nn::Error::backend_source)?;
+                        .map_err(oi_kit_inference_nn::Error::from)?;
                 }
             }
         }};
@@ -4416,7 +4394,7 @@ where
                         .collect::<Result<Vec<_>, _>>()?;
                     communication
                         .all_reduce_sum_wave(values, group, communication_executor)
-                        .map_err(oi_kit_inference_nn::Error::backend_source)?;
+                        .map_err(oi_kit_inference_nn::Error::from)?;
                 }
                 None => reduce!(stage.first().map_or(0, RoutedExpertUnitWave::hidden_width)),
             }
@@ -4441,9 +4419,9 @@ where
                 Some(wave_group),
                 true,
             )
-            .map_err(oi_kit_inference_nn::Error::backend_source)?;
+            .map_err(oi_kit_inference_nn::Error::from)?;
             if !agreed {
-                return Err(oi_kit_inference_nn::Error::backend_source(
+                return Err(oi_kit_inference_nn::Error::from(
                     crate::expert_residency::RoutedMechanismExecutionError::ProviderRejected,
                 ));
             }
@@ -4474,7 +4452,7 @@ where
             communication_executor,
             context,
         )
-        .map_err(oi_kit_inference_nn::Error::backend_source)?;
+        .map_err(oi_kit_inference_nn::Error::from)?;
         let mut forward = crate::expert_residency::PartitionExpertRouteExchange::new(
             &counts,
             crate::expert_residency::ExpertRouteExchangeDirection::Forward,
@@ -4510,7 +4488,7 @@ where
                         counts.forward(),
                         Vec::new(),
                     )
-                    .map_err(oi_kit_inference_nn::Error::backend_source)?;
+                    .map_err(oi_kit_inference_nn::Error::from)?;
                 }
                 RoutedExpertWaveOperation::ForwardInput => {
                     let empty = allocator.tensor_placeholder(
@@ -4524,7 +4502,7 @@ where
                         counts.forward(),
                         empty,
                     )
-                    .map_err(oi_kit_inference_nn::Error::backend_source)?;
+                    .map_err(oi_kit_inference_nn::Error::from)?;
                 }
                 RoutedExpertWaveOperation::ForwardScores
                 | RoutedExpertWaveOperation::ForwardCoefficients => {
@@ -4539,13 +4517,13 @@ where
                         counts.forward(),
                         empty,
                     )
-                    .map_err(oi_kit_inference_nn::Error::backend_source)?;
+                    .map_err(oi_kit_inference_nn::Error::from)?;
                 }
                 RoutedExpertWaveOperation::ProviderSuccessAgreement => {
                     if !crate::ExpertRouteExchange::agree_provider_success(&mut forward, true)
-                        .map_err(oi_kit_inference_nn::Error::backend_source)?
+                        .map_err(oi_kit_inference_nn::Error::from)?
                     {
-                        return Err(oi_kit_inference_nn::Error::backend_source(
+                        return Err(oi_kit_inference_nn::Error::from(
                             crate::expert_residency::RoutedMechanismExecutionError::ProviderRejected,
                         ));
                     }
@@ -4570,7 +4548,7 @@ where
                         counts.reverse(),
                         empty,
                     )
-                    .map_err(oi_kit_inference_nn::Error::backend_source)?;
+                    .map_err(oi_kit_inference_nn::Error::from)?;
                 }
                 RoutedExpertWaveOperation::ReverseRouteTags => {
                     crate::ExpertRouteExchange::exchange_indices(
@@ -4578,7 +4556,7 @@ where
                         counts.reverse(),
                         Vec::new(),
                     )
-                    .map_err(oi_kit_inference_nn::Error::backend_source)?;
+                    .map_err(oi_kit_inference_nn::Error::from)?;
                 }
             }
         }
@@ -4610,7 +4588,7 @@ where
                     group,
                     communication_executor,
                 )
-                .map_err(oi_kit_inference_nn::Error::backend_source)?;
+                .map_err(oi_kit_inference_nn::Error::from)?;
         }
     }
     Ok(())

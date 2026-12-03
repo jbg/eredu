@@ -350,7 +350,7 @@ impl GroupedGatedProductSpec {
             ));
         };
         let parameters = self.logical_parameters()?;
-        validate_logical_parameter_scope(&parameters).map_err(Error::backend_source)?;
+        validate_logical_parameter_scope(&parameters).map_err(Error::from)?;
         let find = |target: &ParameterSpec| {
             parameters
                 .iter()
@@ -611,7 +611,7 @@ impl DeclareLogicalParameters for crate::GatedShortConvolutionSpec {
         let mut declarations = self.input_projection.logical_parameters()?;
         declarations.extend(self.convolution.logical_parameters()?);
         declarations.extend(self.output_projection.logical_parameters()?);
-        validate_logical_parameter_topology(&declarations).map_err(Error::backend_source)?;
+        validate_logical_parameter_topology(&declarations).map_err(Error::from)?;
         Ok(declarations)
     }
 }
@@ -625,7 +625,7 @@ impl DeclareLogicalParameters for crate::LowRankProjectionSpec {
         }
         parameters.extend(self.normalization.logical_parameters()?);
         parameters.extend(self.second.logical_parameters()?);
-        validate_logical_parameter_topology(&parameters).map_err(Error::backend_source)?;
+        validate_logical_parameter_topology(&parameters).map_err(Error::from)?;
         Ok(parameters)
     }
 }
@@ -681,7 +681,7 @@ fn residual_mix_parameters<'a>(
         LogicalParameterDeclaration::new(base, &[outputs], LogicalParameterRole::ResidualMixBias)?,
         LogicalParameterDeclaration::new(scale, &[scales], LogicalParameterRole::ResidualMixScale)?,
     ];
-    validate_logical_parameter_topology(&parameters).map_err(Error::backend_source)?;
+    validate_logical_parameter_topology(&parameters).map_err(Error::from)?;
     Ok(parameters)
 }
 
@@ -708,7 +708,7 @@ impl DeclareLogicalParameters for crate::residual_streams::GatedResidualSpec {
             }
             parameters.extend(projected);
         }
-        validate_logical_parameter_topology(&parameters).map_err(Error::backend_source)?;
+        validate_logical_parameter_topology(&parameters).map_err(Error::from)?;
         Ok(parameters)
     }
 }

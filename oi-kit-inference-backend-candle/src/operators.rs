@@ -348,7 +348,7 @@ impl EmbeddingOperator<CandleTensor> for CandleEmbedding {
             vocabulary,
             context,
             |ids| self.forward(ids, context),
-            |_| context.synchronize().map_err(Error::backend_source),
+            |_| context.synchronize().map_err(Error::from),
         )
     }
 

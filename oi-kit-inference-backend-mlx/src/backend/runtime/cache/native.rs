@@ -490,7 +490,7 @@ impl oi_kit_inference_core::cache::mechanisms::ResidentKeyValueStorage for MlxCa
             queue,
         )
         .map(Self::Value::from_array)
-        .map_err(oi_kit_inference_nn::Error::backend_source)
+        .map_err(oi_kit_inference_nn::Error::classified)
     }
 
     fn describe_resident_append(

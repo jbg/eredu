@@ -58,19 +58,19 @@ impl<B: GroupedNeuralBackend + DistributedNeuralBackend> TargetKernel<B> {
         self.spec
             .limits
             .validate_history(offset, input.tokens)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::other_source)?;
         let delta = super::super::position::resolve::<B, _>(
             state.layer(0).map_err(Error::backend)?,
             offset,
             input.position_delta,
             context,
         )
-        .map_err(Error::backend_source)?;
+        .map_err(Error::invalid_input_source)?;
         let rotary = match input.rotary {
             Some(rotary) => rotary,
             None => RotaryPosition::Offset(
                 super::super::position::rotary_offset(offset, delta)
-                    .map_err(Error::backend_source)?,
+                    .map_err(Error::invalid_input_source)?,
             ),
         };
         let request = RequestContext::new(
@@ -86,7 +86,7 @@ impl<B: GroupedNeuralBackend + DistributedNeuralBackend> TargetKernel<B> {
             delta,
             context,
         )
-        .map_err(Error::backend_source)?;
+        .map_err(Error::other_source)?;
         let embeddings = match input.embeddings {
             Some(embeddings)
                 if embeddings.shape()
@@ -141,7 +141,7 @@ impl<B: GroupedNeuralBackend + DistributedNeuralBackend> TargetKernel<B> {
         self.spec
             .limits
             .validate_history(offset, hidden.dim(1))
-            .map_err(Error::backend_source)?;
+            .map_err(Error::other_source)?;
         let request = RequestContext::from_boundary(
             boundary,
             hidden.dim(0),
@@ -152,7 +152,7 @@ impl<B: GroupedNeuralBackend + DistributedNeuralBackend> TargetKernel<B> {
             self.spec.config.attention.rotary.dimensions,
             context,
         )
-        .map_err(Error::backend_source)?;
+        .map_err(Error::other_source)?;
         Ok(LayeredForwardState {
             hidden,
             context: TargetForward {

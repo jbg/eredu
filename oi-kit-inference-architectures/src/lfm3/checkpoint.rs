@@ -169,17 +169,17 @@ pub(super) fn gguf_language_bindings(
 > {
     use oi_kit_inference_nn::Error;
 
-    let checkpoint = packed_gguf_catalog(checkpoint).map_err(Error::backend_source)?;
+    let checkpoint = packed_gguf_catalog(checkpoint).map_err(Error::other_source)?;
     let declaration = gguf_language_declaration(&checkpoint, declaration)?;
     let mapping = checkpoint
         .translated_outputs(translate_gguf_weight_name)
-        .map_err(Error::backend_source)?;
+        .map_err(Error::other_source)?;
     let source: oi_kit_inference_checkpoint::store::SharedCheckpointSource = std::sync::Arc::new(
         oi_kit_inference_checkpoint::gguf_store::GgufWeightStore::builder()
             .max_cached_readers(max_cached_readers)
             .and_then(|builder| builder.add_checkpoint(checkpoint, plan, &mapping))
             .and_then(|builder| builder.build())
-            .map_err(Error::backend_source)?,
+            .map_err(Error::from)?,
     );
     let recipes = gguf_language_recipes(source.as_ref(), &declaration)?;
     Ok((declaration, source, recipes))
@@ -246,7 +246,7 @@ pub(crate) fn gguf_language_recipes(
                     shape: Vec::new(),
                 };
             }
-            let output = recipe.infer(source).map_err(Error::backend_source)?;
+            let output = recipe.infer(source).map_err(Error::invalid_input_source)?;
             if output.shape() != member.global_shape() {
                 return Err(Error::backend(format!(
                     "LFM3 GGUF binding {target} has shape {:?}, expected {:?}",

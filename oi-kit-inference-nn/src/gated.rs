@@ -54,14 +54,13 @@ pub enum GatedProductSpec {
 impl GatedProductSpec {
     /// Validates a complete logical scope, including identities and sharing targets.
     pub fn validate(&self) -> Result<(), Error> {
-        crate::validate_logical_parameter_topology(&self.logical_parameters()?)
-            .map_err(Error::backend_source)
+        crate::validate_logical_parameter_topology(&self.logical_parameters()?).map_err(Error::from)
     }
 
     /// Selects local intermediate channels while retaining identities, formats and arithmetic.
     pub fn with_intermediate_dimensions(&self, width: i32) -> Result<Self, Error> {
         crate::validate_logical_parameter_scope(&self.logical_parameters()?)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         if width <= 0 || width > self.down().input {
             return Err(Error::backend("local gated width exceeds its declaration"));
         }
@@ -80,7 +79,7 @@ impl GatedProductSpec {
             }
         }
         crate::validate_logical_parameter_scope(&projected.logical_parameters()?)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         Ok(projected)
     }
 

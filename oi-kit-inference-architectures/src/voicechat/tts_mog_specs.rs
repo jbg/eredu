@@ -21,7 +21,7 @@ fn norm(name: &str, group: &str, d: MogDimensions) -> Result<NormalizationConstr
 }
 fn validate(spec: &impl DeclareLogicalParameters) -> Result<(), Error> {
     oi_kit_inference_nn::validate_logical_parameter_topology(&spec.logical_parameters()?)
-        .map_err(Error::backend_source)
+        .map_err(Error::from)
 }
 /// One independently materializable residual MLP and its normalization gains.
 #[derive(Debug, Clone)]
@@ -90,7 +90,7 @@ impl BlockSpec {
         validate(self)
     }
     fn validate_geometry(&self) -> Result<(), Error> {
-        self.dimensions.validate().map_err(Error::backend_source)?;
+        self.dimensions.validate().map_err(Error::other_source)?;
         if self.pre.dimensions != self.dimensions.hidden
             || self.post.dimensions != self.dimensions.hidden
             || self.product.gate.input != self.dimensions.hidden

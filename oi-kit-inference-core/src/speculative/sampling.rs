@@ -44,7 +44,7 @@ pub trait SpeculativeSamplingPrimitives: Clone + 'static {
         Queues: SpeculativeQueueMechanisms<Queue = Queue<Self>>,
     >;
     /// Native operation failure.
-    type Error: std::error::Error + Send + Sync + 'static;
+    type Error: std::error::Error + oi_kit_inference_nn::ClassifiedError + Send + Sync + 'static;
     /// Native transformations for one selected score row.
     type Capture<'a>: InterventionBackend<Tensor = Logits<Self>, Error: Send + Sync + 'static>;
 
@@ -64,7 +64,9 @@ pub trait SpeculativeSamplingPrimitives: Clone + 'static {
     /// Additional native capacity for key replacement.
     fn continuation_randomness_bytes() -> u64;
     /// Preserves a portable error at the native invocation boundary.
-    fn from_error(error: impl std::error::Error + Send + Sync + 'static) -> Self::Error;
+    fn from_error(
+        error: impl std::error::Error + oi_kit_inference_nn::ClassifiedError + Send + Sync + 'static,
+    ) -> Self::Error;
     /// Estimates native work for admitted interventions.
     fn intervention_estimator() -> Arc<dyn InterventionEstimator>;
     /// Binds native transforms to the selected queue and logical vocabulary.

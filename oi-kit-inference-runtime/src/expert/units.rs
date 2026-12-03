@@ -129,7 +129,7 @@ impl<'a> RoutedUnitOrigins<'a> {
                 route_positions,
                 routes_per_token,
             )
-            .map_err(Error::backend_source)?,
+            .map_err(Error::from)?,
         })
     }
     /// Lends the same checked host tags to a neutral bounded collector.
@@ -506,10 +506,10 @@ pub fn with_resident_unit_coordinates<T: Tensor, R, E>(
     execute: impl FnOnce(RoutedExpertRequest<'_, '_, T>) -> Result<R, E>,
 ) -> Result<R, Error>
 where
-    E: std::error::Error + Send + Sync + 'static,
+    E: std::error::Error + Send + Sync + Into<Error> + 'static,
 {
     let Some((coordinates, partitioned)) = coordinates else {
-        return execute(request).map_err(Error::backend_source);
+        return execute(request).map_err(Into::into);
     };
     let RoutedExpertRequest {
         bank,
@@ -536,7 +536,7 @@ where
                     pass,
                     unit_observer: observer,
                 })
-                .map_err(Error::backend_source);
+                .map_err(Into::into);
             }
             with_partition_unit_observer(&mut observer, coordinates, |observer| {
                 execute(RoutedExpertRequest {
@@ -547,7 +547,7 @@ where
                     pass,
                     unit_observer: observer,
                 })
-                .map_err(Error::backend_source)
+                .map_err(Into::into)
             })
         },
         |error| error,

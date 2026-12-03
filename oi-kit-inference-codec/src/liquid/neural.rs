@@ -495,7 +495,7 @@ impl DeclareLogicalParameters for Declaration {
         for unit in self.units() {
             p.extend(
                 self.unit_parameters(unit)
-                    .map_err(oi_kit_inference_nn::Error::backend_source)?,
+                    .map_err(oi_kit_inference_nn::Error::from)?,
             );
         }
         Ok(p)
@@ -930,7 +930,7 @@ where
         };
         self.factory
             .realize(layout)
-            .map_err(|e| Error::Compute(oi_kit_inference_nn::Error::backend_source(e)))
+            .map_err(|e| Error::Compute(oi_kit_inference_nn::Error::classified(e)))
     }
     /// Starts a new independent output stream, discarding any previous stream.
     pub fn start_decode_stream(&mut self, batch: i32) -> Result<(), Error> {

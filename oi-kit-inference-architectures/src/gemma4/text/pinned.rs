@@ -29,7 +29,7 @@ impl PerLayerSpec {
             args.linear_format_for(self.projection.weight.id.as_str()),
         )?;
         oi_kit_inference_nn::validate_logical_parameter_topology(&projected.logical_parameters()?)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         Ok(projected)
     }
     /// Declares the complete static layer-input source scope at its owning namespace.
@@ -209,7 +209,7 @@ impl Declaration {
         }
         let parameters = self.logical_parameters()?;
         oi_kit_inference_nn::validate_logical_parameter_topology(&parameters)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         let embedding_name =
             crate::gemma4::config::canonical_weight_name(embedding.weight.id.as_str());
         let root = embedding_name

@@ -167,7 +167,7 @@ impl SelfAttentionProjectionSpec {
             output,
         };
         crate::validate_logical_parameter_scope(&spec.logical_parameters()?)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         Ok(spec)
     }
     /// Affine slots in query, key, value, output order.
@@ -192,8 +192,7 @@ impl SelfAttentionProjectionSpec {
     }
     /// Resolves the complete parameter scope before allocation.
     pub fn validate(&self) -> Result<(), Error> {
-        crate::validate_logical_parameter_topology(&self.logical_parameters()?)
-            .map_err(Error::backend_source)
+        crate::validate_logical_parameter_topology(&self.logical_parameters()?).map_err(Error::from)
     }
 }
 impl DeclareLogicalParameters for SelfAttentionProjectionSpec {
@@ -250,7 +249,7 @@ impl ClippedSelfAttentionProjectionSpec {
             output_bounds: output.bounds,
         };
         crate::validate_logical_parameter_scope(&spec.logical_parameters()?)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         Ok(spec)
     }
     /// Named affine and clipping pairs in query, key, value, output order.
@@ -264,8 +263,7 @@ impl ClippedSelfAttentionProjectionSpec {
     }
     /// Resolves the complete clipped parameter scope before allocation.
     pub fn validate(&self) -> Result<(), Error> {
-        crate::validate_logical_parameter_topology(&self.logical_parameters()?)
-            .map_err(Error::backend_source)
+        crate::validate_logical_parameter_topology(&self.logical_parameters()?).map_err(Error::from)
     }
     /// Binds each affine to its learned bounds in query, key, value, output order.
     pub fn into_projections(self) -> Result<[ClippedLinearSpec; 4], Error> {

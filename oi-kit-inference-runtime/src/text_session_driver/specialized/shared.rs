@@ -360,7 +360,7 @@ where
             .as_mut()
             .expect("active verification")
             .stage_target_token(token)
-            .map_err(NeuralError::backend_source)?;
+            .map_err(NeuralError::other_source)?;
         Ok(Submission {
             output: TextOperationOutput::Token(sampled.output),
             completion: sampled.completion,

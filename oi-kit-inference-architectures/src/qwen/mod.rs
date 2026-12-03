@@ -210,7 +210,7 @@ where
             )?,
             crate::decoder::ParameterEncoding::Stored,
         )
-        .map_err(Error::backend_source)
+        .map_err(Error::invalid_input_source)
     }
     fn build_feed_forward(
         _global: &ModelArgs,

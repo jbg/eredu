@@ -33,7 +33,7 @@ impl<'a, T: Tensor, const N: usize> ProjectedPrompt<'a, T, N> {
         rows: [Option<&'a T>; N],
         context: &T::Context,
     ) -> Result<Self, Error> {
-        let length = i32::try_from(ids.len()).map_err(Error::backend_source)?;
+        let length = i32::try_from(ids.len()).map_err(Error::from)?;
         if length == 0
             || width <= 0
             || markers
@@ -51,7 +51,7 @@ impl<'a, T: Tensor, const N: usize> ProjectedPrompt<'a, T, N> {
                     let start = counts[slot];
                     counts[slot] += 1;
                     (
-                        Source::Projected(u8::try_from(slot).map_err(Error::backend_source)?),
+                        Source::Projected(u8::try_from(slot).map_err(Error::from)?),
                         start,
                     )
                 } else {

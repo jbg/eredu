@@ -361,8 +361,10 @@ impl<B: LocalCausalBackend> SharedBackboneMechanisms for LocalCausalMechanisms<B
         (!context.crosses_devices()).then_some(&())
     }
 
-    fn execution_error(error: impl std::error::Error + Send + Sync + 'static) -> BackendFailure {
-        BackendFailure::from_error(error)
+    fn execution_error(
+        error: impl std::error::Error + oi_kit_inference_nn::ClassifiedError + Send + Sync + 'static,
+    ) -> BackendFailure {
+        BackendFailure::classified(error)
     }
 
     fn block_geometry(model: &Self::Model) -> Option<BlockRefinementGeometry> {

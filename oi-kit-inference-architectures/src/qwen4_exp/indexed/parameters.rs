@@ -130,7 +130,7 @@ impl IndexedParameters {
         parameters.extend(self.query_norm.logical_parameters()?);
         parameters.extend(self.key_norm.logical_parameters()?);
         oi_kit_inference_nn::validate_logical_parameter_topology(&parameters)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         Ok(parameters)
     }
     fn validate_geometry(&self) -> Result<(), QsaError> {
@@ -170,7 +170,7 @@ impl IndexedParameters {
 }
 impl DeclareLogicalParameters for IndexedParameters {
     fn logical_parameters(&self) -> Result<Vec<LogicalParameterDeclaration<'_>>, Error> {
-        self.validate_geometry().map_err(Error::backend_source)?;
+        self.validate_geometry().map_err(Error::other_source)?;
         self.declarations()
     }
 }

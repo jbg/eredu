@@ -3176,7 +3176,7 @@ where
                 let [batch, sequence] = input.1.decoder_shape();
                 capture
                     .validate_prefill(batch, sequence)
-                    .map_err(oi_kit_inference_nn::Error::backend_source)?;
+                    .map_err(oi_kit_inference_nn::Error::from)?;
             }
             Ok(input)
         });

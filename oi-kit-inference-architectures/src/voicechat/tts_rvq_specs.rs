@@ -10,7 +10,7 @@ use oi_kit_inference_nn::{
 };
 fn validate(spec: &impl DeclareLogicalParameters) -> Result<(), Error> {
     oi_kit_inference_nn::validate_logical_parameter_topology(&spec.logical_parameters()?)
-        .map_err(Error::backend_source)
+        .map_err(Error::from)
 }
 /// The frozen, stacked codebooks used for both feedback and nearest-code refinement.
 #[derive(Debug, Clone)]

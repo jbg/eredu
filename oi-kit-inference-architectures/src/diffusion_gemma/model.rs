@@ -42,13 +42,13 @@ pub fn component_definition(
     let state = match geometry {
         Some(geometry) => geometry
             .complete_state_layout(config)
-            .map_err(Error::backend_source)?,
-        None => super::state_layout(config).map_err(Error::backend_source)?,
+            .map_err(Error::invalid_input_source)?,
+        None => super::state_layout(config).map_err(Error::invalid_input_source)?,
     };
     let layers = config.text.num_hidden_layers();
     oi_kit_inference_runtime::ComponentDefinition::new(
         TEXT_COMPONENT_ID,
-        super::parallel::parameter_description(config).map_err(Error::backend_source)?,
+        super::parallel::parameter_description(config).map_err(Error::invalid_input_source)?,
         (0..layers).map(text_unit).collect(),
         vec![text_transport()],
         TEXT_EXECUTION_GROUP,
@@ -63,7 +63,7 @@ pub(super) fn project_from_composite(
     definition: &oi_kit_inference_runtime::ComponentDefinition,
 ) -> Result<std::sync::Arc<oi_kit_inference_runtime::ComponentDefinition>, Error> {
     let graph = oi_kit_inference_runtime::ExecutionGraph::chain([TEXT_EXECUTION_GROUP])
-        .map_err(Error::backend_source)?;
+        .map_err(Error::invalid_input_source)?;
     definition
         .project_groups(
             TEXT_COMPONENT_ID,
@@ -88,7 +88,7 @@ pub fn project_parameters(
 ) -> Result<std::sync::Arc<oi_kit_inference_runtime::ComponentDefinition>, Error> {
     validate_text_identity(definition)?;
     let parameters =
-        super::parallel::parameter_description(config).map_err(Error::backend_source)?;
+        super::parallel::parameter_description(config).map_err(Error::invalid_input_source)?;
     definition
         .project_parameters(parameters)
         .map_err(Error::from)
@@ -116,7 +116,7 @@ pub(super) fn select_definition(
 ) -> Result<std::sync::Arc<oi_kit_inference_runtime::ComponentDefinition>, Error> {
     validate_text_identity(&definition)?;
     definition.validate_parameter_topology(
-        &super::parallel::parameter_description(config).map_err(Error::backend_source)?,
+        &super::parallel::parameter_description(config).map_err(Error::invalid_input_source)?,
     )?;
     let layers = config.text.num_hidden_layers();
     definition.validate_execution_contract(
@@ -130,8 +130,8 @@ pub(super) fn select_definition(
     let state = match geometry {
         Some(geometry) => geometry
             .complete_state_layout(config)
-            .map_err(Error::backend_source)?,
-        None => super::state_layout(config).map_err(Error::backend_source)?,
+            .map_err(Error::invalid_input_source)?,
+        None => super::state_layout(config).map_err(Error::invalid_input_source)?,
     };
     definition.select_state_layout(&state).map_err(Error::from)
 }
@@ -154,7 +154,7 @@ pub fn expert_realization_plan(
     if let Some(geometry) = geometry {
         geometry
             .validate_for(config)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::invalid_input_source)?;
     }
     let declarations = config.routed_layers();
     let Some((_, first)) = config.routed_layers().next() else {
@@ -451,7 +451,7 @@ impl<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> Te
             units.end == config.text.num_hidden_layers(),
             roles,
         )
-        .map_err(Error::backend_source)?;
+        .map_err(Error::invalid_input_source)?;
         let partition = oi_kit_inference_runtime::ArchitecturePartition::from_description(
             definition.parameters(),
             [(TEXT_EXECUTION_GROUP, units)],
@@ -461,7 +461,7 @@ impl<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> Te
             geometry,
             super::boundary::TextBoundarySchema::new(config.text.hidden_size),
         )
-        .map_err(Error::backend_source)?;
+        .map_err(Error::invalid_input_source)?;
         Self::materialize_selected(config, &partition, definition, context)
     }
 
@@ -622,7 +622,7 @@ impl<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> Te
                 .definition
                 .state_layout()
                 .slice(geometry.units())
-                .map_err(Error::backend_source),
+                .map_err(Error::invalid_input_source),
             None => Ok(self.definition.state_layout().clone()),
         }
     }

@@ -206,7 +206,7 @@ where
             .ok_or_else(|| Error::backend("missing routed observer path"))?;
         self.inner
             .routed_unit_observer(path)
-            .map_err(Error::backend_source)
+            .map_err(oi_kit_inference_nn::Error::classified)
     }
 }
 

@@ -497,6 +497,32 @@ pub enum ParameterError {
     Backend(#[from] crate::BackendFailure),
 }
 
+impl ParameterError {
+    pub(crate) fn failure_kind(&self) -> crate::BackendFailureKind {
+        use crate::BackendFailureKind;
+        match self {
+            Self::Backend(error) => error.kind(),
+            Self::Budget(error) => error.failure_kind(),
+            Self::StaleIdentity => BackendFailureKind::InvalidSession,
+            Self::Unsupported(_) => BackendFailureKind::Unsupported,
+            Self::Coordination(error) => match error.as_ref() {
+                ParameterCoordinationError::Backend(error) => error.kind(),
+                ParameterCoordinationError::LocalRejected { source, .. } => source.failure_kind(),
+                ParameterCoordinationError::Busy => BackendFailureKind::Busy,
+                ParameterCoordinationError::Fenced => BackendFailureKind::InvalidSession,
+                _ => BackendFailureKind::Other,
+            },
+            _ => BackendFailureKind::InvalidInput,
+        }
+    }
+}
+
+impl From<ParameterError> for oi_kit_inference_nn::Error {
+    fn from(error: ParameterError) -> Self {
+        Self::backend_source(error.failure_kind(), error)
+    }
+}
+
 impl From<ParameterCoordinationError> for ParameterError {
     fn from(error: ParameterCoordinationError) -> Self {
         Self::Coordination(Box::new(error))

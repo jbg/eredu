@@ -18,6 +18,18 @@ enum Failure {
     Equation,
 }
 
+impl oi_kit_inference_nn::ClassifiedError for Failure {
+    fn failure_kind(&self) -> oi_kit_inference_nn::BackendFailureKind {
+        use oi_kit_inference_nn::BackendFailureKind;
+        match self {
+            Self::Neural(e) => e.kind(),
+            Self::Preparation(e) => e.failure_kind(),
+            Self::Definition(_) => BackendFailureKind::InvalidInput,
+            Self::Equation => BackendFailureKind::Other,
+        }
+    }
+}
+
 struct Kernel {
     pinned: Option<FakeModule>,
 }

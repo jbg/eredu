@@ -158,7 +158,7 @@ impl ProjectorConfig {
         struct Text {
             hidden_size: i32,
         }
-        let s: Source = serde_json::from_value(value.clone()).map_err(Error::backend_source)?;
+        let s: Source = serde_json::from_value(value.clone()).map_err(Error::other_source)?;
         if s.projector_hidden_act != "gelu" {
             return Err(Error::backend("LFM3 vision projector requires exact GELU"));
         }

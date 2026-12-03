@@ -141,6 +141,16 @@ pub enum ConformerError {
     Neural(#[from] Error),
 }
 
+impl oi_kit_inference_nn::ClassifiedError for ConformerError {
+    fn failure_kind(&self) -> oi_kit_inference_nn::BackendFailureKind {
+        use oi_kit_inference_nn::BackendFailureKind;
+        match self {
+            Self::Neural(e) => e.kind(),
+            _ => BackendFailureKind::InvalidInput,
+        }
+    }
+}
+
 /// Retained streaming values for one layer and one uniformly advanced batch.
 #[derive(Debug, Clone)]
 pub struct ConformerState<T> {

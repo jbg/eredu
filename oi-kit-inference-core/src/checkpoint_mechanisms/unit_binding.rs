@@ -113,7 +113,13 @@ pub trait NativeParameterUnitBinding<B: NeuralBackend>:
     /// Native recovery for the binding operation, including unit construction.
     type Scope: ComponentPreparationScope;
     /// Failure at the native execution or observation boundary.
-    type UnitError: std::error::Error + Send + Sync + From<BackendFailure> + 'static;
+    type UnitError: std::error::Error
+        + Send
+        + Sync
+        + From<BackendFailure>
+        + Into<oi_kit_inference_nn::Error>
+        + 'static
+        + oi_kit_inference_nn::ClassifiedError;
 
     /// Starts tracking work from storage preparation through final materialization.
     fn begin_unit_binding(&self) -> Result<Self::Scope, BackendFailure>;

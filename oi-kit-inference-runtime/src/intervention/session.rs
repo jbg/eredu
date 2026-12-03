@@ -294,7 +294,7 @@ where
                         global_groups: batch.global_groups,
                     },
                 )
-                .map_err(oi_kit_inference_nn::Error::backend_source)
+                .map_err(oi_kit_inference_nn::Error::from)
         })();
         self.routed_result(result)
     }
@@ -358,6 +358,6 @@ where
                     global_groups: batch.global_groups,
                 },
             )
-            .map_err(oi_kit_inference_nn::Error::backend_source)
+            .map_err(oi_kit_inference_nn::Error::from)
     }
 }

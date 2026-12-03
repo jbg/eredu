@@ -169,7 +169,7 @@ impl Mamba2Spec {
             StateTensorPolicy,
         };
         self.validate_geometry()?;
-        let fixed = |n| D::fixed(n).map_err(Error::backend_source);
+        let fixed = |n| D::fixed(n).map_err(Error::invalid_input_source);
         let mut tensors = Vec::new();
         let history = self.convolution.history_len()?;
         if history > 0 {
@@ -184,7 +184,7 @@ impl Mamba2Spec {
                     StateTensorDtype::Floating,
                     MutableStateResidency::AlwaysDeviceMutable,
                 )
-                .map_err(Error::backend_source)?,
+                .map_err(Error::invalid_input_source)?,
             );
         }
         tensors.push(
@@ -199,9 +199,9 @@ impl Mamba2Spec {
                 StateTensorDtype::Float32,
                 MutableStateResidency::LayerScopedOffloadable,
             )
-            .map_err(Error::backend_source)?,
+            .map_err(Error::invalid_input_source)?,
         );
-        LayerCachePolicy::fixed_only(tensors).map_err(Error::backend_source)
+        LayerCachePolicy::fixed_only(tensors).map_err(Error::invalid_input_source)
     }
 }
 
@@ -220,7 +220,7 @@ impl DeclareLogicalParameters for Mamba2Spec {
         ]);
         declarations.extend(self.out_proj.logical_parameters()?);
         oi_kit_inference_nn::validate_logical_parameter_topology(&declarations)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         Ok(declarations)
     }
 }

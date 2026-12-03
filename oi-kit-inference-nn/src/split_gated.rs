@@ -43,8 +43,7 @@ impl SplitGatedProductSpec {
 
     /// Validates this complete logical scope before backend construction.
     pub fn validate(&self) -> Result<(), Error> {
-        crate::validate_logical_parameter_topology(&self.logical_parameters()?)
-            .map_err(Error::backend_source)
+        crate::validate_logical_parameter_topology(&self.logical_parameters()?).map_err(Error::from)
     }
 }
 

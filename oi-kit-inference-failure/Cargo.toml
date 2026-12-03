@@ -1,0 +1,12 @@
+[package]
+name = "oi-kit-inference-failure"
+version = "0.1.0"
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Portable failure classifications for inference mechanisms"
+
+[lints]
+workspace = true

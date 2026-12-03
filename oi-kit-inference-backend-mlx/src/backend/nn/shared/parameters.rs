@@ -9,7 +9,7 @@ pub(super) fn bind_linear_companion(
 }
 
 pub(super) fn compute<T>(result: Result<T, safemlx::error::Exception>) -> Result<T, ComputeError> {
-    result.map_err(ComputeError::backend_source)
+    result.map_err(ComputeError::classified)
 }
 
 pub(super) fn compute_tensor(

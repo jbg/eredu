@@ -205,7 +205,7 @@ impl VisionPromptAdmission {
         }
         let admitted = self
             .admit_composite(input, inspector)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::other_source)?;
         self.prepare_admitted(input, &admitted, identity)
     }
 
@@ -352,8 +352,7 @@ impl VisionPromptAdmission {
     ) -> Result<VisionPromptPreparation<T>, Error> {
         let paired = crate::composite_execution::PreparedCompositeInput::new(input, admitted)
             .map_err(Error::backend)?;
-        let length =
-            usize::try_from(admitted.decoder_positions()).map_err(Error::backend_source)?;
+        let length = usize::try_from(admitted.decoder_positions()).map_err(Error::from)?;
         let mut ids = Vec::with_capacity(length);
         let mut pending = std::collections::VecDeque::new();
         for (part, plan) in input.parts().iter().zip(paired.admitted().parts()) {
@@ -374,8 +373,7 @@ impl VisionPromptAdmission {
                             return Err(Error::backend("admitted VL media has an invalid modality"))
                         }
                     };
-                    let rows =
-                        i32::try_from(shape.decoder_positions).map_err(Error::backend_source)?;
+                    let rows = i32::try_from(shape.decoder_positions).map_err(Error::from)?;
                     ids.resize(ids.len() + rows as usize, marker);
                     pending.push_back(AdmittedMedia {
                         source,

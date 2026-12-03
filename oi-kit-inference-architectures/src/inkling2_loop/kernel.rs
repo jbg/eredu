@@ -131,8 +131,8 @@ impl<T: Tensor> BoundParameters<T> {
                     };
                     return Ok((slot.key.clone(), Parameter::new(binding, value)));
                 }
-                let mut spec =
-                    ParameterSpec::trainable(slot.key.clone()).map_err(Error::backend_source)?;
+                let mut spec = ParameterSpec::trainable(slot.key.clone())
+                    .map_err(Error::invalid_input_source)?;
                 spec.storage_layout = slot.storage_layout;
                 let value = placeholder.broadcast_to(&slot.shape, context)?;
                 Ok((slot.key.clone(), Parameter::new(spec, value)))
@@ -169,8 +169,8 @@ impl<T: Tensor> BoundParameters<T> {
                 start,
                 end,
             } => {
-                let start = i32::try_from(start).map_err(Error::backend_source)?;
-                let end = i32::try_from(end).map_err(Error::backend_source)?;
+                let start = i32::try_from(start).map_err(Error::from)?;
+                let end = i32::try_from(end).map_err(Error::from)?;
                 tensor.index(&[Index::Range(start, end)], context)
             }
             _ => Err(Error::backend(
@@ -328,7 +328,7 @@ impl<T: Tensor> TextKernel<T> {
             fingerprint: architecture_fingerprint,
             layers: definition.parameters().unit_layout().len(),
             partition_state: PartitionState::new(definition.state_layout().clone(), 0)
-                .map_err(Error::backend_source)?,
+                .map_err(Error::invalid_input_source)?,
             pipeline: None,
             tensor_rank: 0,
             tensor_size: 1,
@@ -423,7 +423,7 @@ fn slots(
                 .and_then(|local| local.tensor(key))
                 .map_or_else(|| member.global_shape(), |tensor| tensor.local_shape())
                 .iter()
-                .map(|&dimension| i32::try_from(dimension).map_err(Error::backend_source))
+                .map(|&dimension| i32::try_from(dimension).map_err(Error::from))
                 .collect::<Result<Vec<_>, _>>()?;
             let primary = member
                 .linear_companion_of()
@@ -436,13 +436,13 @@ fn slots(
                     let (block, bytes) = match format.encoding() {
                         oi_kit_inference_checkpoint::LinearFormat::GgufIQuant {
                             ggml_type, ..
-                        } => ggml_type.block_and_bytes().map_err(Error::backend_source)?,
+                        } => ggml_type.block_and_bytes().map_err(Error::other_source)?,
                         oi_kit_inference_checkpoint::LinearFormat::NvFp4 => {
                             return Ok(LinearSpec {
                                 input: 16,
                                 output: format.row_layout().partitions() as i32,
                                 weight: ParameterSpec::trainable(primary.target())
-                                    .map_err(Error::backend_source)?,
+                                    .map_err(Error::invalid_input_source)?,
                                 bias: None,
                                 format: format.clone(),
                             });
@@ -456,17 +456,17 @@ fn slots(
                     let width = u64::try_from(*shape.last().ok_or_else(|| {
                         Error::backend(format!("packed parameter slot {key} has no encoded axis"))
                     })?)
-                    .map_err(Error::backend_source)?;
+                    .map_err(Error::from)?;
                     if !width.is_multiple_of(bytes) {
                         return Err(Error::backend(format!(
                             "packed parameter slot {key} cuts a block"
                         )));
                     }
                     Ok(LinearSpec {
-                        input: i32::try_from(width / bytes * block)
-                            .map_err(Error::backend_source)?,
+                        input: i32::try_from(width / bytes * block).map_err(Error::from)?,
                         output: 1,
-                        weight: ParameterSpec::trainable(key).map_err(Error::backend_source)?,
+                        weight: ParameterSpec::trainable(key)
+                            .map_err(Error::invalid_input_source)?,
                         bias: None,
                         format: format.clone(),
                     })
@@ -503,7 +503,7 @@ impl<B: GroupedNeuralBackend> ComponentKernel<B> for TextKernel<B::Tensor> {
             0,
             topology,
         )
-        .map_err(Error::backend_source)
+        .map_err(Error::other_source)
     }
 
     fn build_unit(
@@ -756,7 +756,7 @@ impl<T: Tensor> TextKernel<T> {
         if state.layout().is_empty()
             || state
                 .selected_layout(&full)
-                .map_err(Error::backend_source)?
+                .map_err(Error::invalid_input_source)?
                 != *state.layout()
         {
             return Err(Error::backend(
@@ -894,7 +894,7 @@ impl<T: Tensor> TextKernel<T> {
             .partition_state
             .local_layer(step.logical)
             .ok_or_else(|| Error::backend("Inkling 2 visit does not own rank-local state"))?;
-        let layer = state.layer(ordinal).map_err(Error::backend_source)?;
+        let layer = state.layer(ordinal).map_err(Error::invalid_input_source)?;
         unit.with_prepared::<T, _>(
             context,
             |parameters| self.bind_decoder_operators::<B>(step.physical, parameters, context),
@@ -1034,7 +1034,7 @@ where
                 } else {
                     provider
                         .forward_grouped(bank, request, context)
-                        .map_err(Error::backend_source)
+                        .map_err(Into::into)
                 }
             },
         )

@@ -90,7 +90,7 @@ impl AttentionParameters {
             )?,
         };
         oi_kit_inference_nn::validate_logical_parameter_topology(&spec.logical_parameters()?)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         Ok(spec)
     }
 
@@ -105,7 +105,7 @@ impl AttentionParameters {
             geometry.key_value_heads(),
             geometry.key_dimensions(),
         )
-        .map_err(Error::backend_source)
+        .map_err(Error::invalid_input_source)
     }
 
     pub(crate) fn construct<B: NeuralBackend>(

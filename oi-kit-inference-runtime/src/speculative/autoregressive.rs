@@ -133,7 +133,7 @@ pub trait AutoregressiveMechanisms {
     /// Exact verification completion.
     type Completion: BoundedCompletion<Error = Self::Error>;
     /// Native mechanism failure.
-    type Error: std::error::Error + Send + Sync + 'static;
+    type Error: std::error::Error + oi_kit_inference_nn::ClassifiedError + Send + Sync + 'static;
 
     /// Whether the invocation finishes before return and can be timed on the host.
     fn eager_component_timing() -> bool {

@@ -41,6 +41,29 @@ pub enum UnitPolicyViewError<E> {
     Policy(E),
 }
 
+impl<E: oi_kit_inference_nn::ClassifiedError> oi_kit_inference_nn::ClassifiedError
+    for UnitPolicyViewError<E>
+{
+    fn failure_kind(&self) -> oi_kit_inference_nn::BackendFailureKind {
+        use oi_kit_inference_nn::BackendFailureKind;
+        match self {
+            Self::Policy(e) => e.failure_kind(),
+            _ => BackendFailureKind::InvalidInput,
+        }
+    }
+}
+
+impl<E: Into<oi_kit_inference_nn::Error> + std::error::Error + Send + Sync + 'static>
+    From<UnitPolicyViewError<E>> for oi_kit_inference_nn::Error
+{
+    fn from(error: UnitPolicyViewError<E>) -> Self {
+        match error {
+            UnitPolicyViewError::Policy(source) => source.into(),
+            error => Self::invalid_input_source(error),
+        }
+    }
+}
+
 /// A component-local policy backed by the same complete policy and its budgets.
 /// The view neither owns a second cache nor reserves another memory allowance.
 pub struct UnitPolicyView<'a, B, Whole, Part, P, Projection> {
@@ -130,6 +153,7 @@ impl<B, Whole, Part, P, Projection> LayerwisePolicy<B, Part>
 where
     B: NeuralBackend,
     P: LayerwisePolicy<B, Whole>,
+    P::Error: std::error::Error + Send + Sync + 'static,
     Projection: UnitProjection<Whole, Part>,
 {
     type Lease = ProjectedUnitLease<P::Lease, Whole, Part, Projection>;

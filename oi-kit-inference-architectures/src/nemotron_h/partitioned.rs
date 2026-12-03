@@ -229,7 +229,7 @@ where
     {
         self.boundary
             .validate_input(&tokens, &embedded)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::invalid_input_source)?;
         super::mtp::validate_target_embeddings(&tokens, &hidden, self.args.hidden_size)?;
         if state.layout() != expected || first_state_ordinal >= expected.len() {
             return Err(Error::backend(

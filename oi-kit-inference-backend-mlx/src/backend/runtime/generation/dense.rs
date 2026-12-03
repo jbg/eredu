@@ -14,7 +14,9 @@ impl DenseSamplingBackend for MlxSamplingBackend {
         random: &mut RandomState,
         stream: &Stream,
     ) -> Result<MlxTensor, Exception> {
-        validate_dense_draw_shape(shape).map_err(|e| Exception::custom(e.to_string()))?;
+        validate_dense_draw_shape(shape).map_err(|e| {
+            Exception::with_source(safemlx::error::BackendFailureKind::InvalidInput, e)
+        })?;
         let mut candidate = random.clone();
         let key = candidate.next_key(stream)?;
         let output = safemlx::random::uniform::<_, f32>(0.0, 1.0, shape, &key, stream)?;
@@ -27,7 +29,9 @@ impl DenseSamplingBackend for MlxSamplingBackend {
         random: &mut RandomState,
         stream: &Stream,
     ) -> Result<MlxTensor, Exception> {
-        validate_dense_draw_shape(shape).map_err(|e| Exception::custom(e.to_string()))?;
+        validate_dense_draw_shape(shape).map_err(|e| {
+            Exception::with_source(safemlx::error::BackendFailureKind::InvalidInput, e)
+        })?;
         let mut candidate = random.clone();
         let key = candidate.next_key(stream)?;
         let output = safemlx::random::normal::<f32>(shape, None, None, &key, stream)?;
@@ -46,19 +50,23 @@ impl DenseSamplingBackend for MlxSamplingBackend {
         epsilon: f32,
         stream: &Stream,
     ) -> Result<MlxTensor, Exception> {
-        truncation
-            .validate()
-            .map_err(|e| Exception::custom(e.to_string()))?;
-        validate_gumbel_epsilon(epsilon).map_err(|e| Exception::custom(e.to_string()))?;
+        truncation.validate().map_err(|e| {
+            Exception::with_source(safemlx::error::BackendFailureKind::InvalidInput, e)
+        })?;
+        validate_gumbel_epsilon(epsilon).map_err(|e| {
+            Exception::with_source(safemlx::error::BackendFailureKind::InvalidInput, e)
+        })?;
         let logits = logits.as_array();
         let uniform = uniform.as_array();
-        validate_dense_draw_shape(logits.shape()).map_err(|e| Exception::custom(e.to_string()))?;
+        validate_dense_draw_shape(logits.shape()).map_err(|e| {
+            Exception::with_source(safemlx::error::BackendFailureKind::InvalidInput, e)
+        })?;
         if logits.shape().is_empty()
             || uniform.shape() != logits.shape()
             || logits.dtype() != Dtype::Float32
             || uniform.dtype() != Dtype::Float32
         {
-            return Err(Exception::custom(
+            return Err(Exception::invalid_input(
                 "Gumbel selection requires matching non-scalar F32 logits and uniforms",
             ));
         }

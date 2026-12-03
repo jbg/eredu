@@ -135,7 +135,7 @@ pub fn component_definition(
     args: &ModelArgs,
     geometry: Option<&LocalGeometry>,
 ) -> Result<oi_kit_inference_runtime::ComponentDefinition, Error> {
-    args.validate().map_err(Error::backend_source)?;
+    args.validate().map_err(Error::invalid_input_source)?;
     let parameters = declare_parameters(args)?;
     let state = component_state(args, geometry)?;
     let units = component_units(&parameters);
@@ -155,7 +155,7 @@ pub fn component_definition(
 
 /// Projects the canonical parameter catalog without allocating a backend resource.
 pub fn parameter_description(args: &ModelArgs) -> Result<ArchitectureParameterDescription, Error> {
-    args.validate().map_err(Error::backend_source)?;
+    args.validate().map_err(Error::invalid_input_source)?;
     component_state(args, None)?;
     declare_parameters(args)
 }
@@ -166,18 +166,20 @@ fn component_state(
 ) -> Result<oi_kit_inference_runtime::StateLayout, Error> {
     let target = match geometry {
         Some(geometry) => {
-            geometry.validate_for(args).map_err(Error::backend_source)?;
+            geometry
+                .validate_for(args)
+                .map_err(Error::invalid_input_source)?;
             geometry.state_layout().clone()
         }
-        None => state_layout(args).map_err(Error::backend_source)?,
+        None => state_layout(args).map_err(Error::invalid_input_source)?,
     };
     let prediction = match geometry {
         Some(geometry) => geometry.prediction_state().cloned(),
         None => mtp_state_layout(args)
-            .map_err(Error::backend_source)?
+            .map_err(Error::invalid_input_source)?
             .map(|layout| PartitionState::new(layout, target.len()))
             .transpose()
-            .map_err(Error::backend_source)?,
+            .map_err(Error::invalid_input_source)?,
     };
     Ok(InklingStateLayouts::new(target, prediction)?.composite)
 }
@@ -244,7 +246,7 @@ pub(crate) fn select_definition(
     definition: std::sync::Arc<oi_kit_inference_runtime::ComponentDefinition>,
     geometry: Option<&LocalGeometry>,
 ) -> Result<std::sync::Arc<oi_kit_inference_runtime::ComponentDefinition>, Error> {
-    args.validate().map_err(Error::backend_source)?;
+    args.validate().map_err(Error::invalid_input_source)?;
     validate_identity(&definition)?;
     definition.validate_parameter_topology(&declare_parameters(args)?)?;
     let state = component_state(args, geometry)?;
@@ -257,7 +259,7 @@ pub(crate) fn select_definition(
     }
     if let Some((_, layout)) = definition.parameters().partition_layout() {
         let retained =
-            crate::inkling::local_geometry(args, layout).map_err(Error::backend_source)?;
+            crate::inkling::local_geometry(args, layout).map_err(Error::invalid_input_source)?;
         let full = oi_kit_inference_nn::VocabularyParallelRange {
             global_vocabulary: args.text_config.vocab_size as usize,
             local: 0..args.text_config.vocab_size as usize,

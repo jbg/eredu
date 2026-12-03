@@ -59,7 +59,7 @@ impl BlockConvolutionSpec {
         let mut projected = self.clone();
         super::body::project_linear_encoding(&mut projected.kernel_projection, format)?;
         oi_kit_inference_nn::validate_logical_parameter_topology(&projected.logical_parameters()?)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         Ok(projected)
     }
     /// Declares both input/output kernels and selected projection companions before allocation.
@@ -91,7 +91,7 @@ impl BlockConvolutionSpec {
             },
         };
         oi_kit_inference_nn::validate_logical_parameter_topology(&spec.logical_parameters()?)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         Ok(spec)
     }
 }

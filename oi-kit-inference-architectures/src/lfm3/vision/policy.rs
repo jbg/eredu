@@ -109,7 +109,7 @@ impl PreparedVisionExecution {
         recipes: BTreeMap<usize, ParameterResourceRecipes>,
     ) -> Result<Self, Error> {
         let (source, bindings) = prepare_resource_bindings(source, "lfm3/vision", recipes)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::other_source)?;
         let addresses = addresses(&declaration)?;
         Ok(Self {
             declaration,
@@ -163,7 +163,7 @@ impl PreparedVisionExecution {
         &self,
         residency: oi_kit_inference_runtime::LayerWeightResidency,
     ) -> Result<(), Error> {
-        let limits = residency.offload().map_err(Error::backend_source)?;
+        let limits = residency.offload().map_err(Error::invalid_input_source)?;
         if let Some(budget) = limits.device_budget_bytes() {
             let bytes = super::selection::window(&self.addresses, &self.bindings, residency)?;
             if bytes > budget {
@@ -225,9 +225,9 @@ impl PreparedVisionExecution {
 fn addresses(declaration: &Declaration) -> Result<ExecutionUnitAddressMap, Error> {
     let id = "lfm3.vision";
     let graph = ExecutionGraph::new(vec![ExecutionGroupSpec::root(id)], id)
-        .map_err(Error::backend_source)?;
+        .map_err(Error::invalid_input_source)?;
     let layout = ExecutionUnitLayout::new(&graph, [declaration.units().count()])
-        .map_err(Error::backend_source)?;
+        .map_err(Error::invalid_input_source)?;
     Ok(ExecutionUnitAddressMap::identity(&layout))
 }
 

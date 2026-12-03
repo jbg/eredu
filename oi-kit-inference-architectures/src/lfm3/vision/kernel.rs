@@ -110,7 +110,7 @@ impl<B: GroupedNeuralBackend + DistributedNeuralBackend> ComponentKernel<B> for 
             0,
             topology,
         )
-        .map_err(Error::backend_source)
+        .map_err(Error::other_source)
     }
 
     fn output_score_kind(

@@ -370,10 +370,27 @@ pub enum RoutedMechanismExecutionError {
     Source(#[source] oi_kit_inference_nn::Error),
 }
 
+impl oi_kit_inference_nn::ClassifiedError for RoutedMechanismExecutionError {
+    fn failure_kind(&self) -> oi_kit_inference_nn::BackendFailureKind {
+        use oi_kit_inference_nn::BackendFailureKind;
+        match self {
+            RoutedMechanismExecutionError::Source(source) => source.kind(),
+            RoutedMechanismExecutionError::InvalidPlan(_) => BackendFailureKind::InvalidInput,
+            _ => BackendFailureKind::Other,
+        }
+    }
+}
+
+impl From<RoutedMechanismExecutionError> for oi_kit_inference_nn::Error {
+    fn from(error: RoutedMechanismExecutionError) -> Self {
+        Self::classified(error)
+    }
+}
+
 impl RoutedMechanismExecutionError {
     /// Retains a mechanism failure without erasing its typed cause.
-    pub fn from_error(error: impl std::error::Error + Send + Sync + 'static) -> Self {
-        Self::Source(oi_kit_inference_nn::Error::backend_source(error))
+    pub fn from_error(error: impl Into<oi_kit_inference_nn::Error>) -> Self {
+        Self::Source(error.into())
     }
 }
 

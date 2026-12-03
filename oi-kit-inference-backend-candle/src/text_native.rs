@@ -43,7 +43,7 @@ impl ObservationError for BackendFailure {
 
 impl ObservationError for oi_kit_inference_nn::Error {
     fn from_observation(error: BackendFailure) -> Self {
-        Self::backend_source(error)
+        Self::other_source(error)
     }
 }
 

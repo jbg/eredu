@@ -778,7 +778,7 @@ impl<T: Tensor> VisionState<T> {
         input: VisionInput<'_, T>,
         context: &T::Context,
     ) -> Result<Self, Error> {
-        config.validate().map_err(Error::backend_source)?;
+        config.validate().map_err(Error::invalid_input_source)?;
         validate_input(config, &input)?;
         let (cosine, sine) = multi_axis_rotary_embeddings(
             input.position_ids,

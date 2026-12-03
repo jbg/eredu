@@ -63,7 +63,7 @@ impl ProjectionInputObserver<MlxTensor> for Observer {
     fn observe(&mut self, input: &MlxTensor) -> Result<(), Error> {
         self.shapes.push(input.shape().to_vec());
         if self.fail {
-            Err(Error::backend_source(ObserverFailure))
+            Err(Error::other_source(ObserverFailure))
         } else {
             Ok(())
         }

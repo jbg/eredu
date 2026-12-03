@@ -166,6 +166,30 @@ pub enum Error {
     Other(#[from] Box<dyn std::error::Error + Send + Sync>),
 }
 
+impl oi_kit_inference_nn::ClassifiedError for Error {
+    fn failure_kind(&self) -> oi_kit_inference_nn::BackendFailureKind {
+        use oi_kit_inference_nn::BackendFailureKind;
+        match self {
+            Error::CheckpointStore(e) => e.failure_kind(),
+            Error::CheckpointMaterialization(e) => e.failure_kind(),
+            Error::WeightRecipe(e) => e.failure_kind(),
+            Error::DistributedModelExecutionDisabled => BackendFailureKind::Unsupported,
+            Error::Exception(e) => e.failure_kind(),
+            Error::Operation(failure) => failure.kind(),
+            Error::Neural(failure) => failure.kind(),
+            Error::Io(failure) => failure.kind().into(),
+            Error::SessionCapability(_) => BackendFailureKind::Unsupported,
+            _ => BackendFailureKind::Other,
+        }
+    }
+}
+
+impl From<Error> for oi_kit_inference_nn::Error {
+    fn from(error: Error) -> Self {
+        Self::classified(error)
+    }
+}
+
 impl Error {
     pub(crate) fn observation(error: impl std::error::Error + Send + Sync + 'static) -> Self {
         Self::Observation(Box::new(error))
@@ -186,7 +210,7 @@ impl Error {
 
 impl From<oi_kit_inference_core::parameters::ParameterError> for Error {
     fn from(error: oi_kit_inference_core::parameters::ParameterError) -> Self {
-        oi_kit_inference_nn::Error::backend_source(error).into()
+        oi_kit_inference_nn::Error::from(error).into()
     }
 }
 

@@ -138,7 +138,7 @@ pub(crate) fn routed_spec(
             "routed Qwen declaration requires Qwen3-MoE args",
         ));
     }
-    args.validate().map_err(Error::backend_source)?;
+    args.validate().map_err(Error::invalid_input_source)?;
     let layers = usize::try_from(args.num_hidden_layers).map_err(Error::backend)?;
     if layer >= layers {
         return Err(Error::backend(format!(
@@ -191,11 +191,11 @@ pub fn expert_realization_plan(
     topology: oi_kit_inference_core::ParallelRankTopology,
 ) -> Result<Option<crate::ExpertRealizationPlan<GroupedGatedProductSpec>>, Error> {
     let args = declaration.args();
-    args.validate().map_err(Error::backend_source)?;
+    args.validate().map_err(Error::invalid_input_source)?;
     if let Some(geometry) = geometry {
         geometry
             .validate_with_declaration(args, declaration.common())
-            .map_err(Error::backend_source)?;
+            .map_err(Error::invalid_input_source)?;
     }
     if !args.is_moe() {
         return Ok(None);
@@ -373,7 +373,7 @@ impl<B: GroupedNeuralBackend> FeedForward<B> {
                         },
                         context,
                     )
-                    .map_err(Error::backend_source)
+                    .map_err(Into::into)
             }
         }
     }
@@ -412,7 +412,7 @@ impl<B: GroupedNeuralBackend> FeedForward<B> {
                         B::parallel_size(parallel),
                         context,
                     )
-                    .map_err(Error::backend_source)?;
+                    .map_err(Into::into)?;
                 oi_kit_inference_runtime::reduce_routed_expert_tensor_parallel::<B>(
                     output, parallel, context,
                 )

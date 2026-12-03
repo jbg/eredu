@@ -56,16 +56,18 @@ impl ExternalAssistantOperators for MlxExternalAssistantMechanisms {
             .validate_selected_manifest(manifest)
             .map_err(Exception::from_source)?;
         transport.selected_group(group).ok_or_else(|| {
-            Exception::custom("retained target tensor communicator has no native binding")
+            Exception::invalid_input("retained target tensor communicator has no native binding")
         })
     }
 
-    fn failure(error: impl std::error::Error + Send + Sync + 'static) -> Exception {
+    fn failure(
+        error: impl std::error::Error + oi_kit_inference_nn::ClassifiedError + Send + Sync + 'static,
+    ) -> Exception {
         Exception::from_source(error)
     }
 
     fn invalid(message: String) -> Exception {
-        Exception::custom(message)
+        Exception::invalid_input(message)
     }
 
     fn tensor_shape(value: &Self::Tensor) -> Result<Vec<usize>, Self::Error> {
@@ -75,7 +77,7 @@ impl ExternalAssistantOperators for MlxExternalAssistantMechanisms {
             .iter()
             .map(|extent| {
                 usize::try_from(*extent).map_err(|_| {
-                    Exception::custom("external target capture has a negative tensor extent")
+                    Exception::invalid_input("external target capture has a negative tensor extent")
                 })
             })
             .collect()
@@ -146,7 +148,7 @@ impl ExternalAssistantOperators for MlxExternalAssistantMechanisms {
         crosses_devices: bool,
     ) -> Result<Self::Tensor, Self::Error> {
         let width = i32::try_from(tokens.len())
-            .map_err(|_| Exception::custom("external assistant token count exceeds i32"))?;
+            .map_err(|_| Exception::invalid_input("external assistant token count exceeds i32"))?;
         let mut value = Array::from_slice(tokens, &[1, width]);
         if crosses_devices {
             value = value.copy(destination)?;

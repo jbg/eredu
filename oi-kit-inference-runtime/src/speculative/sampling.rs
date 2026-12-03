@@ -34,7 +34,8 @@ fn sampling_queue<'a, M: SpeculativeSamplingPrimitives>(
     match placement {
         SamplingPlacement::Target => Ok(context.target()),
         SamplingPlacement::Draft => Ok(context.draft()),
-        _ => Err(M::from_error(std::io::Error::other(
+        _ => Err(M::from_error(std::io::Error::new(
+            std::io::ErrorKind::Unsupported,
             "unsupported speculative sampling placement requires an explicit stream",
         ))),
     }

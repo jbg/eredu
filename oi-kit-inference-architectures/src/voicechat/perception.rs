@@ -114,6 +114,19 @@ pub enum PerceptionError {
     Neural(#[from] oi_kit_inference_nn::Error),
 }
 
+impl oi_kit_inference_nn::ClassifiedError for PerceptionError {
+    fn failure_kind(&self) -> oi_kit_inference_nn::BackendFailureKind {
+        use oi_kit_inference_nn::BackendFailureKind;
+        match self {
+            Self::Backend(e) => e.kind(),
+            Self::Neural(e) => e.kind(),
+            Self::Conformer(e) => e.failure_kind(),
+            Self::Subsampling(e) => e.failure_kind(),
+            _ => BackendFailureKind::InvalidInput,
+        }
+    }
+}
+
 /// Encoder caches and the output-frame frontier, separate from PCM and tool clocks.
 #[derive(Debug, Clone)]
 pub struct PerceptionState<T> {

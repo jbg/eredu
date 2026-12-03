@@ -176,7 +176,7 @@ pub trait PipelineComponentKernel<B: NeuralBackend, S: RuntimeState<B>>:
         self.route_schema(route)?
             .wire_schema()
             .and_then(|schema| schema.resolve(batch, sequence))
-            .map_err(|error| oi_kit_inference_nn::Error::backend_source(error).into())
+            .map_err(|error| oi_kit_inference_nn::Error::invalid_input_source(error).into())
     }
     /// Semantic execution order of banks within one validated invocation.
     fn routed_bank_order(&self, _address: ExecutionUnitAddress) -> Vec<RoutedBankId> {

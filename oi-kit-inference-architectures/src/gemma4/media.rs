@@ -130,7 +130,7 @@ impl ProjectionSpec {
             return Err(Error::backend("invalid modality normalization epsilon"));
         }
         oi_kit_inference_nn::validate_logical_parameter_topology(&self.logical_parameters()?)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         self.parameter_group("media_projection")?;
         Ok(())
     }

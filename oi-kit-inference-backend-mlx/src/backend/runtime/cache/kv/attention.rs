@@ -515,14 +515,14 @@ impl BlockwiseAttentionAccumulator {
                     |left, right, stream| {
                         maximum(left.as_array(), right.as_array(), stream)
                             .map(MlxTensor::from_array)
-                            .map_err(oi_kit_inference_nn::Error::backend_source)
+                            .map_err(oi_kit_inference_nn::Error::classified)
                     },
                     |input, stream| {
                         input
                             .as_array()
                             .exp(stream)
                             .map(MlxTensor::from_array)
-                            .map_err(oi_kit_inference_nn::Error::backend_source)
+                            .map_err(oi_kit_inference_nn::Error::classified)
                     },
                 )
                 .map_err(|error| Exception::custom(error.to_string()))?;

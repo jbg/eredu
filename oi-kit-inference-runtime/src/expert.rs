@@ -1098,7 +1098,7 @@ pub enum AddressableBankMemberError {
 /// native resources until the exact completion has finished.
 pub trait ExpertRouteExchange<T> {
     /// Communication or metadata transport failure.
-    type Error: std::error::Error + Send + Sync + 'static;
+    type Error: std::error::Error + Send + Sync + 'static + Into<oi_kit_inference_nn::Error>;
 
     /// Completes one all-member vote after local route validation and bank work,
     /// before any member enters reverse exchange. Idle owners participate too.
@@ -1204,7 +1204,7 @@ impl<T> AddressableExpertRouteRequest<'_, T> {
 /// tensor is natively complete.
 pub trait AddressableExpertRouteProvider<T> {
     /// Acquisition or grouped execution failure.
-    type Error: std::error::Error + Send + Sync + 'static;
+    type Error: std::error::Error + Send + Sync + Into<oi_kit_inference_nn::Error> + 'static;
 
     /// Executes one owner-local grouped batch.
     fn execute_addressable_routes(
@@ -1275,7 +1275,7 @@ where
     B: GroupedNeuralBackend,
 {
     /// Bank lookup or construction failure.
-    type Error: std::error::Error + Send + Sync + 'static;
+    type Error: std::error::Error + Send + Sync + 'static + Into<oi_kit_inference_nn::Error>;
 
     /// Resolves one generic bank key and exact grouped construction specification.
     fn acquire(
@@ -1426,7 +1426,12 @@ where
     B: GroupedNeuralBackend,
 {
     /// Provider-specific acquisition or execution failure.
-    type Error: std::error::Error + Send + Sync + 'static;
+    type Error: std::error::Error
+        + Send
+        + Sync
+        + Into<oi_kit_inference_nn::Error>
+        + 'static
+        + oi_kit_inference_nn::ClassifiedError;
 
     /// Whether this prepared provider owns the exact row parameter.
     fn has_row_parameter(&self, _parameter: &oi_kit_inference_nn::ParameterId) -> bool {
@@ -1486,7 +1491,7 @@ where
         _request: RoutedExpertRequest<'_, '_, B::Tensor>,
         _context: &<B::Tensor as Tensor>::Context,
     ) -> Result<B::Tensor, oi_kit_inference_nn::Error> {
-        Err(oi_kit_inference_nn::Error::backend_source(
+        Err(oi_kit_inference_nn::Error::from(
             oi_kit_inference_nn::UncombinedGroupedOutputUnavailable,
         ))
     }
@@ -1547,7 +1552,7 @@ where
         _partitions: usize,
         _context: &<B::Tensor as Tensor>::Context,
     ) -> Result<RoutedExpertTensorParallelOutput<B::Tensor>, oi_kit_inference_nn::Error> {
-        Err(oi_kit_inference_nn::Error::backend_source(
+        Err(oi_kit_inference_nn::Error::from(
             oi_kit_inference_nn::UncombinedGroupedOutputUnavailable,
         ))
     }
@@ -1669,6 +1674,35 @@ pub enum ObservedExpertProviderError<P, O> {
     Observer(O),
 }
 
+impl<P, O> oi_kit_inference_nn::ClassifiedError for ObservedExpertProviderError<P, O>
+where
+    P: std::error::Error + Send + Sync + oi_kit_inference_nn::ClassifiedError + 'static,
+    O: std::error::Error + Send + Sync + oi_kit_inference_nn::ClassifiedError + 'static,
+{
+    fn failure_kind(&self) -> oi_kit_inference_nn::BackendFailureKind {
+        use oi_kit_inference_nn::BackendFailureKind;
+        match self {
+            Self::Unit(error) => error.kind(),
+            Self::Provider(error) => oi_kit_inference_nn::ClassifiedError::failure_kind(error),
+            Self::Observer(error) => oi_kit_inference_nn::ClassifiedError::failure_kind(error),
+            Self::Bank(_) | Self::DuplicateUnitObserver => BackendFailureKind::InvalidInput,
+        }
+    }
+}
+
+impl<P, O> From<ObservedExpertProviderError<P, O>> for oi_kit_inference_nn::Error
+where
+    P: std::error::Error + Send + Sync + oi_kit_inference_nn::ClassifiedError + 'static,
+    O: std::error::Error + Send + Sync + oi_kit_inference_nn::ClassifiedError + 'static,
+{
+    fn from(error: ObservedExpertProviderError<P, O>) -> Self {
+        Self::backend_source(
+            oi_kit_inference_nn::ClassifiedError::failure_kind(&error),
+            error,
+        )
+    }
+}
+
 impl<P, O> std::fmt::Display for ObservedExpertProviderError<P, O>
 where
     P: std::fmt::Display,
@@ -1706,7 +1740,7 @@ where
     }
 }
 
-impl<P: std::error::Error + Send + Sync + 'static>
+impl<P: std::error::Error + Send + Sync + Into<oi_kit_inference_nn::Error> + 'static>
     ObservedExpertProviderError<P, oi_kit_inference_nn::Error>
 {
     /// Preserves neural observer failures when returning through an architecture.
@@ -1714,7 +1748,14 @@ impl<P: std::error::Error + Send + Sync + 'static>
     pub fn into_neural_error(self) -> oi_kit_inference_nn::Error {
         match self {
             Self::Unit(error) | Self::Observer(error) => error,
-            other => oi_kit_inference_nn::Error::backend_source(other),
+            Self::Provider(error) => {
+                let error = error.into();
+                oi_kit_inference_nn::Error::backend_source(
+                    error.kind(),
+                    ObservedExpertProviderError::<_, oi_kit_inference_nn::Error>::Provider(error),
+                )
+            }
+            other => oi_kit_inference_nn::Error::invalid_input_source(other),
         }
     }
 }
@@ -1790,7 +1831,7 @@ where
     B: GroupedNeuralBackend,
     P: ParameterProvider<B>,
     O: ActivationObserver<B::Tensor, E> + ?Sized,
-    E: std::error::Error + Send + Sync + 'static,
+    E: std::error::Error + Send + Sync + 'static + oi_kit_inference_nn::ClassifiedError,
 {
     type Error = ObservedExpertProviderError<P::Error, E>;
 
@@ -1852,9 +1893,9 @@ where
             .point
             .bank(request.bank)
             .ok_or_else(|| {
-                oi_kit_inference_nn::Error::backend_source(
-                    ObservedExpertProviderError::<P::Error, E>::Bank(request.bank),
-                )
+                oi_kit_inference_nn::Error::from(ObservedExpertProviderError::<P::Error, E>::Bank(
+                    request.bank,
+                ))
             })?
             .clone();
         // Raw expert values are transformed by the architecture before they
@@ -1863,7 +1904,7 @@ where
             self.provider
                 .forward_compact_grouped_uncombined(resident_bank, request, context)
         })
-        .map_err(oi_kit_inference_nn::Error::backend_source)
+        .map_err(oi_kit_inference_nn::Error::from)
     }
 
     fn forward_grouped_uncombined(
@@ -1876,9 +1917,9 @@ where
             .point
             .bank(request.bank)
             .ok_or_else(|| {
-                oi_kit_inference_nn::Error::backend_source(
-                    ObservedExpertProviderError::<P::Error, E>::Bank(request.bank),
-                )
+                oi_kit_inference_nn::Error::from(ObservedExpertProviderError::<P::Error, E>::Bank(
+                    request.bank,
+                ))
             })?
             .clone();
         // Raw expert values are transformed by the architecture before they
@@ -1887,7 +1928,7 @@ where
             self.provider
                 .forward_grouped_uncombined(resident_bank, request, context)
         })
-        .map_err(oi_kit_inference_nn::Error::backend_source)
+        .map_err(oi_kit_inference_nn::Error::from)
     }
 
     fn forward_grouped(
@@ -1967,7 +2008,7 @@ where
     B: GroupedNeuralBackend,
     P: TensorParallelParameterProvider<B>,
     O: ActivationObserver<B::Tensor, E> + ?Sized,
-    E: std::error::Error + Send + Sync + 'static,
+    E: std::error::Error + Send + Sync + 'static + oi_kit_inference_nn::ClassifiedError,
 {
     fn forward_compact_grouped_uncombined_tensor_parallel(
         &mut self,
@@ -1980,9 +2021,9 @@ where
             .point
             .bank(request.bank)
             .ok_or_else(|| {
-                oi_kit_inference_nn::Error::backend_source(
-                    ObservedExpertProviderError::<P::Error, E>::Bank(request.bank),
-                )
+                oi_kit_inference_nn::Error::from(ObservedExpertProviderError::<P::Error, E>::Bank(
+                    request.bank,
+                ))
             })?
             .clone();
         // Raw expert values are transformed by the architecture before they
@@ -1996,7 +2037,7 @@ where
                     context,
                 )
         })
-        .map_err(oi_kit_inference_nn::Error::backend_source)
+        .map_err(oi_kit_inference_nn::Error::from)
     }
 
     fn forward_grouped_uncombined_tensor_parallel(
@@ -2010,9 +2051,9 @@ where
             .point
             .bank(request.bank)
             .ok_or_else(|| {
-                oi_kit_inference_nn::Error::backend_source(
-                    ObservedExpertProviderError::<P::Error, E>::Bank(request.bank),
-                )
+                oi_kit_inference_nn::Error::from(ObservedExpertProviderError::<P::Error, E>::Bank(
+                    request.bank,
+                ))
             })?
             .clone();
         // Raw expert values are transformed by the architecture before they
@@ -2025,7 +2066,7 @@ where
                 context,
             )
         })
-        .map_err(oi_kit_inference_nn::Error::backend_source)
+        .map_err(oi_kit_inference_nn::Error::from)
     }
 
     fn forward_grouped_tensor_parallel(
@@ -2251,7 +2292,7 @@ where
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<B::Tensor, Self::Error> {
         if request.unit_observer.is_some() {
-            return Err(oi_kit_inference_nn::Error::backend_source(
+            return Err(oi_kit_inference_nn::Error::from(
                 oi_kit_inference_nn::GroupedUnitError::Unavailable,
             ));
         }

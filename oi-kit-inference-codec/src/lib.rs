@@ -159,3 +159,21 @@ pub enum Error {
     #[error(transparent)]
     Compute(#[from] oi_kit_inference_nn::Error),
 }
+
+impl oi_kit_inference_nn::ClassifiedError for Error {
+    fn failure_kind(&self) -> oi_kit_inference_nn::BackendFailureKind {
+        use oi_kit_inference_nn::BackendFailureKind;
+        match self {
+            Error::Backend(failure) => failure.kind(),
+            Error::Compute(failure) => failure.kind(),
+            Error::StreamFinished => BackendFailureKind::InvalidSession,
+            _ => BackendFailureKind::InvalidInput,
+        }
+    }
+}
+
+impl From<Error> for oi_kit_inference_nn::Error {
+    fn from(error: Error) -> Self {
+        Self::classified(error)
+    }
+}

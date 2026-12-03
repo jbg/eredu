@@ -234,7 +234,7 @@ impl Declaration {
         oi_kit_inference_nn::validate_logical_parameter_topology(
             &declaration.logical_parameters()?,
         )
-        .map_err(Error::backend_source)?;
+        .map_err(Error::from)?;
         Ok(declaration)
     }
 
@@ -289,7 +289,7 @@ impl Declaration {
                 if let Some(format) = parameter.linear_format {
                     members.extend(
                         oi_kit_inference_runtime::expand_linear_format_parameter(&member, format)
-                            .map_err(Error::backend_source)?,
+                            .map_err(Error::invalid_input_source)?,
                     );
                 } else {
                     members.push(member);
@@ -362,7 +362,7 @@ impl Declaration {
             vec![],
             CatalogPolicy::non_strict(),
         )
-        .map_err(Error::backend_source)
+        .map_err(Error::invalid_input_source)
     }
 }
 

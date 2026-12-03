@@ -35,7 +35,7 @@ pub(crate) fn single_step(
             && stream
                 .get_device()
                 .and_then(|d| d.get_type())
-                .map_err(Error::backend_source)?
+                .map_err(Error::classified)?
                 == DeviceType::Gpu
         {
             let b = input.values.dim(0);
@@ -50,7 +50,7 @@ pub(crate) fn single_step(
                 .ok_or_else(|| Error::backend("selective recurrence grid overflow"))?;
             let initial = match input.initial_state {
                 Some(t) => t.as_array().clone(),
-                None => zeros::<f32>(&state_shape, stream).map_err(Error::backend_source)?,
+                None => zeros::<f32>(&state_shape, stream).map_err(Error::classified)?,
             };
             let floor = safemlx::Array::from_f32(input.time_step_floor);
             let columns = d
@@ -114,7 +114,7 @@ pub(crate) fn single_step(
                             stream,
                         )
                 })
-                .map_err(Error::backend_source)?;
+                .map_err(Error::classified)?;
             let direct = outputs.pop().expect("direct output");
             let weighted = outputs.pop().expect("weighted output");
             let state = outputs.pop().expect("state output");
@@ -122,7 +122,7 @@ pub(crate) fn single_step(
             let output = sum_axis(&weighted, -1, false, stream)
                 .and_then(|t| t.reshape(&output_shape, stream))
                 .and_then(|t| t.add(&direct, stream))
-                .map_err(Error::backend_source)?;
+                .map_err(Error::classified)?;
             return Ok(Some(SelectiveStateSpaceScanOutput {
                 state: MlxTensor::from_array(state),
                 output: MlxTensor::from_array(output),

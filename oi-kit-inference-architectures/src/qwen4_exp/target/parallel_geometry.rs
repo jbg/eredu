@@ -273,7 +273,7 @@ impl Selections {
                     divide(s.parameters.projection.value.output, kv_ranks)?;
                 s.parameters.projection.output.input =
                     divide(s.parameters.projection.output.input, ranks)?;
-                s.validate().map_err(Error::backend_source)?;
+                s.validate().map_err(Error::other_source)?;
             }
         }
         let ff = &mut feed_forward.feed_forward;

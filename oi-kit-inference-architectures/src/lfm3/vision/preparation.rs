@@ -315,19 +315,19 @@ impl SelectedVlGraph {
         processor: &ProcessorSelectionRequest,
         mechanisms: &impl PreparationMechanismProvider,
     ) -> Result<Self, Error> {
-        let requirements = lfm3_vl_requirements(inspection).map_err(Error::backend_source)?;
+        let requirements = lfm3_vl_requirements(inspection).map_err(Error::other_source)?;
         let selected_execution = oi_kit_inference_runtime::select_replicated_text_realization(
             &requirements.execution,
             execution,
             &mechanisms.replicated_text_capabilities(&requirements.execution, execution),
         )
-        .map_err(Error::backend_source)?;
+        .map_err(Error::invalid_input_source)?;
         let selected_processor = oi_kit_inference_runtime::select_processor_execution(
             &requirements.processor,
             processor,
             &mechanisms.processor_capabilities(),
         )
-        .map_err(Error::backend_source)?;
+        .map_err(Error::invalid_input_source)?;
         if selected_execution.topology().world_size() != 1
             || selected_execution.uses_weight_transform()
         {
@@ -399,7 +399,7 @@ impl PreparedVlGraph {
             source.as_ref(),
             oi_kit_inference_runtime::SourceHandoffScope::Primary,
         )
-        .map_err(Error::backend_source)?;
+        .map_err(Error::other_source)?;
         let definition = execution
             .requirements()
             .shared_component_definition()
@@ -417,7 +417,7 @@ impl PreparedVlGraph {
                         "VL graph requires a direct dense parameter binding",
                     ));
                 }
-                let recipe = task.source_recipe().map_err(Error::backend_source)?;
+                let recipe = task.source_recipe().map_err(Error::other_source)?;
                 Ok((task.name(), recipe))
             })
             .collect::<Result<BTreeMap<_, _>, Error>>()?;
@@ -436,7 +436,7 @@ impl PreparedVlGraph {
                 })
             },
         )
-        .map_err(Error::backend_source)?;
+        .map_err(Error::from)?;
         Ok(PreparedVlGraph {
             artifact,
             component,
@@ -508,7 +508,7 @@ impl PreparedVlGraph {
     ) -> Result<PreparedVlRankGraph, Error> {
         validate_rank_state(self.selected.execution())?;
         let admission = self.prompt_admission()?;
-        let capabilities = self.capabilities().map_err(Error::backend_source)?;
+        let capabilities = self.capabilities().map_err(Error::other_source)?;
         let raw_processor = self.processor();
         let weights = PreparedVlWeights::from_component(&self.artifact, self.component)?
             .bind_rank(placement)?;

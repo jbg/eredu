@@ -47,7 +47,7 @@ impl Parameters {
             ),
         };
         oi_kit_inference_nn::validate_logical_parameter_topology(&parameters.logical_parameters()?)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         parameters.validate_formats(config)?;
         Ok(parameters)
     }
@@ -67,7 +67,7 @@ impl Parameters {
             config.linear_format_for(self.embedding.weight.id.as_str()),
         )?;
         oi_kit_inference_nn::validate_logical_parameter_topology(&self.logical_parameters()?)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         self.validate_formats(config)
     }
 }

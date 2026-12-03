@@ -21,7 +21,11 @@ pub trait CollectiveBackend: SubmissionBackend {
     /// Backend-native collective group.
     type Group: ?Sized;
     /// Backend-specific collective failure.
-    type CollectiveError: std::error::Error + Send + Sync + 'static;
+    type CollectiveError: std::error::Error
+        + Send
+        + Sync
+        + 'static
+        + Into<oi_kit_inference_nn::Error>;
 
     /// Reduces a tensor across the selected group.
     fn all_reduce(

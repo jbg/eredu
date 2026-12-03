@@ -515,10 +515,10 @@ impl<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> VisionSta
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<Self, Error> {
         let selection =
-            super::VisionStaticSelection::all(declaration).map_err(Error::backend_source)?;
+            super::VisionStaticSelection::all(declaration).map_err(Error::invalid_input_source)?;
         let widths = selection
             .unsharded_merger_intermediates()
-            .map_err(Error::backend_source)?;
+            .map_err(Error::invalid_input_source)?;
         Self::from_selection(selection, &widths, context)
     }
     /// Binds pinned resources with selected merger widths.
@@ -528,7 +528,7 @@ impl<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> VisionSta
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<Self, Error> {
         let selection =
-            super::VisionStaticSelection::all(declaration).map_err(Error::backend_source)?;
+            super::VisionStaticSelection::all(declaration).map_err(Error::invalid_input_source)?;
         Self::from_selection(selection, widths, context)
     }
 

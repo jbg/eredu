@@ -356,7 +356,7 @@ impl Declaration {
     /// Validates complete references and geometry before backend allocation.
     pub fn validate(&self) -> Result<(), Error> {
         oi_kit_inference_nn::validate_logical_parameter_topology(&self.logical_parameters()?)
-            .map_err(Error::backend_source)
+            .map_err(Error::from)
     }
 
     /// Ordinary global bank placement; invocation and expert residency owners remain separate.
@@ -383,7 +383,7 @@ impl Declaration {
                 }
             },
         )
-        .map_err(Error::backend_source)?];
+        .map_err(Error::invalid_input_source)?];
         if let Some(spec) = self.compression() {
             groups.push(
                 oi_kit_inference_runtime::logical_parameter_group(
@@ -393,7 +393,7 @@ impl Declaration {
                     spec,
                     |_| MemberSharding::Replicated,
                 )
-                .map_err(Error::backend_source)?,
+                .map_err(Error::invalid_input_source)?,
             );
         }
         groups.push(
@@ -404,7 +404,7 @@ impl Declaration {
                 self.selector(),
                 |_| MemberSharding::Replicated,
             )
-            .map_err(Error::backend_source)?,
+            .map_err(Error::invalid_input_source)?,
         );
         Ok(groups)
     }

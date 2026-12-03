@@ -158,6 +158,13 @@ pub enum RefinementPolicyError {
     MaskedTemperature,
 }
 
+impl oi_kit_inference_nn::ClassifiedError for RefinementPolicyError {
+    fn failure_kind(&self) -> oi_kit_inference_nn::BackendFailureKind {
+        use oi_kit_inference_nn::BackendFailureKind as Kind;
+        Kind::InvalidInput
+    }
+}
+
 impl TryFrom<EntropyRefinementOptions> for EntropyRefinementConfig {
     type Error = RefinementPolicyError;
 

@@ -275,7 +275,11 @@ pub trait ObserverTensorMapping {
     /// Error returned by the invocation.
     type InvocationError;
     /// Error returned by the observer.
-    type ObserverError: std::error::Error + Send + Sync + 'static;
+    type ObserverError: std::error::Error
+        + Send
+        + Sync
+        + 'static
+        + oi_kit_inference_nn::ClassifiedError;
 
     /// Borrows the same native tensor through the observer's representation.
     fn borrow_tensor(value: &Self::InvocationTensor) -> &Self::ObserverTensor;

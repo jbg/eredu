@@ -105,7 +105,7 @@ impl common::linear::NativeProjectionInputObserver for NativeInputObserver<'_> {
                 .observe_generated(MlxTensor::ref_cast(prototype), source, &mut || {
                     generate()
                         .map(MlxTensor::from_array)
-                        .map_err(ComputeError::backend_source)
+                        .map_err(ComputeError::classified)
                 });
         self.result(result)
     }

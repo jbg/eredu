@@ -71,6 +71,24 @@ pub enum PartitionCaptureExchangeError {
     Protocol(&'static str),
 }
 
+impl PartitionCaptureExchangeError {
+    pub(super) fn neural_failure_kind(&self) -> oi_kit_inference_nn::BackendFailureKind {
+        use oi_kit_inference_nn::BackendFailureKind;
+        match self {
+            Self::Capture(error) | Self::PrepaidBound { source: error } => error.failure_kind(),
+            Self::Backend(error) => error.kind(),
+            Self::LocalRejected { source, .. } => source.neural_failure_kind(),
+            _ => BackendFailureKind::Other,
+        }
+    }
+}
+
+impl From<PartitionCaptureExchangeError> for oi_kit_inference_nn::Error {
+    fn from(error: PartitionCaptureExchangeError) -> Self {
+        Self::backend_source(error.neural_failure_kind(), error)
+    }
+}
+
 /// Move-only, prepaid exchange for one selected forward receipt.
 ///
 /// Admit this on every rank before forward work and agree admission through the

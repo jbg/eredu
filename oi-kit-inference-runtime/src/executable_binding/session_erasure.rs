@@ -755,7 +755,7 @@ where
         let context = self.native.context();
         let placements = &mut self.ingress.external_target;
         let admission = &self.ingress.admission;
-        let prepared = prepared.map_err(oi_kit_inference_nn::Error::backend_source);
+        let prepared = prepared.map_err(Into::into);
         let result = self.session.with_prediction_target_state::<_, M::Error>(
             &mut lane,
             context,

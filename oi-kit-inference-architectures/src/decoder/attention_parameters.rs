@@ -116,7 +116,7 @@ impl AttentionParameters {
             )?,
         };
         oi_kit_inference_nn::validate_logical_parameter_scope(&spec.logical_parameters()?)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         Ok(spec)
     }
     /// Affines in checkpoint/construction order, with absent provider slots omitted.

@@ -264,12 +264,10 @@ pub trait TensorParallelAssistantBodyDefinition<B: NeuralBackend + DistributedNe
     ) -> Result<AssistantBodyState<B::Tensor>, Error>;
 }
 
-fn acquire_error<P: std::error::Error + Send + Sync + 'static>(
-    error: LayerwiseAcquireError<Error, P>,
-) -> Error {
+fn acquire_error<P: Into<Error>>(error: LayerwiseAcquireError<Error, P>) -> Error {
     match error {
         LayerwiseAcquireError::Architecture(e) => e,
-        LayerwiseAcquireError::Policy(e) => Error::backend_source(e),
+        LayerwiseAcquireError::Policy(e) => e.into(),
     }
 }
 
@@ -299,7 +297,7 @@ where
         return Err(Error::backend("invalid assistant committed target taps"));
     }
     let mut forward = LayerwisePolicyForward::<B, D::Unit, P>::begin(policy, pending, context)
-        .map_err(Error::backend_source)?;
+        .map_err(Into::into)?;
     let unit = forward
         .acquire(0, g.layout.address(0).unwrap(), |ctx| {
             definition.build_unit(0, ctx)
@@ -308,7 +306,7 @@ where
     let encoded = definition.encode(unit, pending, context)?;
     forward
         .complete(&encoded, std::iter::empty(), std::iter::once(pending))
-        .map_err(Error::backend_source)?;
+        .map_err(Into::into)?;
     let mut projected = Vec::with_capacity(g.layers);
     for layer in 0..g.layers {
         let ordinal = layer + 1;
@@ -324,15 +322,13 @@ where
                 std::iter::once(&kv.values),
                 std::iter::once(&encoded),
             )
-            .map_err(Error::backend_source)?;
+            .map_err(Into::into)?;
         projected.push(kv);
     }
     let result = append_projected_context(previous, encoded, projected, end, g.window, context)?;
     // Compaction owns its state inputs; weight-dependent K/V outputs have
     // already crossed each unit's completion boundary above.
-    forward
-        .finish(&result.encoded)
-        .map_err(Error::backend_source)?;
+    forward.finish(&result.encoded).map_err(Into::into)?;
     Ok(result)
 }
 
@@ -445,7 +441,7 @@ where
     let (mut state, mask) = definition.begin_proposal(embeddings, committed, end, context)?;
     let mut forward =
         LayerwisePolicyForward::<B, D::Unit, P>::begin(policy, &state.hidden, context)
-            .map_err(Error::backend_source)?;
+            .map_err(Into::into)?;
     for (layer, prior) in committed.layers.iter().enumerate() {
         let ordinal = layer + 1;
         let unit = forward
@@ -467,7 +463,7 @@ where
                 [&prior.keys, &prior.values].into_iter(),
                 mask.iter().chain(state.residual.iter()),
             )
-            .map_err(Error::backend_source)?;
+            .map_err(Into::into)?;
     }
     let ordinal = g.layers + 1;
     let unit = forward
@@ -482,7 +478,7 @@ where
             state.residual.iter(),
             std::iter::once(&state.hidden),
         )
-        .map_err(Error::backend_source)?;
+        .map_err(Into::into)?;
     let output = match g.proposal {
         ProposalLayout::SampleFromAnchor => normalized,
         ProposalLayout::AnchorThenMasks => normalized.index(
@@ -490,6 +486,6 @@ where
             context,
         )?,
     };
-    forward.finish(&output).map_err(Error::backend_source)?;
+    forward.finish(&output).map_err(Into::into)?;
     Ok(output)
 }

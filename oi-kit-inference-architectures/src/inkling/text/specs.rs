@@ -147,7 +147,7 @@ impl AttentionParameters {
             value_convolution: convolution(args, &root, "v_sconv", heads.value_width())?,
         };
         oi_kit_inference_nn::validate_logical_parameter_topology(&parameters.logical_parameters()?)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         Ok(parameters)
     }
 
@@ -224,7 +224,7 @@ impl CommonParameters {
             feed_forward_convolution: convolution(args, block, "mlp_sconv", args.hidden_size)?,
         };
         oi_kit_inference_nn::validate_logical_parameter_topology(&parameters.logical_parameters()?)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         Ok(parameters)
     }
 
@@ -248,7 +248,7 @@ impl CommonParameters {
             spec.format = format;
         }
         oi_kit_inference_nn::validate_logical_parameter_topology(&self.logical_parameters()?)
-            .map_err(Error::backend_source)
+            .map_err(Error::from)
     }
     /// Projects only attention head extents; identities and replicated geometry remain source-owned.
     pub(in crate::inkling) fn localized(
@@ -281,7 +281,7 @@ impl CommonParameters {
         attention.key_convolution.channels = geometry.key_width();
         attention.value_convolution.channels = geometry.value_width();
         oi_kit_inference_nn::validate_logical_parameter_topology(&parameters.logical_parameters()?)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         Ok(parameters)
     }
 
@@ -292,8 +292,8 @@ impl CommonParameters {
             StateTensorPolicy, StateTensorRole,
         };
         oi_kit_inference_nn::validate_logical_parameter_topology(&self.logical_parameters()?)
-            .map_err(Error::backend_source)?;
-        let fixed = |n| D::fixed(n).map_err(Error::backend_source);
+            .map_err(Error::from)?;
+        let fixed = |n| D::fixed(n).map_err(Error::invalid_input_source);
         let tensors = [
             &self.attention.key_convolution,
             &self.attention.value_convolution,
@@ -313,7 +313,7 @@ impl CommonParameters {
                 StateTensorDtype::Floating,
                 MutableStateResidency::AlwaysDeviceMutable,
             )
-            .map_err(Error::backend_source)
+            .map_err(Error::invalid_input_source)
         })
         .collect::<Result<Vec<_>, _>>()?;
         let heads = self.attention.projection.geometry;
@@ -324,7 +324,7 @@ impl CommonParameters {
             tensors,
             Vec::new(),
         )
-        .map_err(Error::backend_source)
+        .map_err(Error::invalid_input_source)
     }
 
     pub fn replicated_parameters(&self) -> Result<Vec<LogicalParameterDeclaration<'_>>, Error> {
@@ -474,7 +474,7 @@ impl SparseParameters {
     }
     pub fn validate(&self) -> Result<(), Error> {
         oi_kit_inference_nn::validate_logical_parameter_topology(&self.logical_parameters()?)
-            .map_err(Error::backend_source)
+            .map_err(Error::from)
     }
     /// Binds independently localized banks while retaining the global joint router.
     pub fn with_banks(

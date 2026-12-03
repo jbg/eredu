@@ -119,7 +119,7 @@ const DSPARK_VOCABULARY: &str = "inkling2.dspark.vocabulary";
 impl DsparkAssistantGeometry {
     pub(crate) fn from_config(config: &Config) -> Result<Self, Error> {
         let plan = super::draft_plan(config)
-            .map_err(Error::backend_source)?
+            .map_err(Error::other_source)?
             .ok_or_else(|| Error::backend("Inkling 2 has no DSpark sidecar declaration"))?;
         let text = config.text();
         let draft = config
@@ -135,9 +135,9 @@ impl DsparkAssistantGeometry {
             ],
             DSPARK_VOCABULARY,
         )
-        .map_err(Error::backend_source)?;
-        let layout =
-            ExecutionUnitLayout::new(&graph, [layers + 1, 1, 1]).map_err(Error::backend_source)?;
+        .map_err(Error::invalid_input_source)?;
+        let layout = ExecutionUnitLayout::new(&graph, [layers + 1, 1, 1])
+            .map_err(Error::invalid_input_source)?;
         let shapes = plan
             .common_tensors
             .into_iter()
@@ -151,7 +151,7 @@ impl DsparkAssistantGeometry {
                     .into_iter()
                     .map(i32::try_from)
                     .collect::<Result<Vec<_>, _>>()
-                    .map_err(Error::backend_source)?;
+                    .map_err(Error::from)?;
                 let ordinal = match key.as_str() {
                     "mask_embed" | "fuse_weight" => 0,
                     TARGET_HEAD => layers + 2,
@@ -220,8 +220,8 @@ impl DsparkAssistantGeometry {
     ) -> Result<ExternalPredictionCaptureRequest, Error> {
         let source = &self.decoder;
         let text = &target.text;
-        let source_schedule = source.schedule().map_err(Error::backend_source)?;
-        let schedule = text.schedule().map_err(Error::backend_source)?;
+        let source_schedule = source.schedule().map_err(Error::other_source)?;
+        let schedule = text.schedule().map_err(Error::other_source)?;
         if target
             .draft
             .as_ref()

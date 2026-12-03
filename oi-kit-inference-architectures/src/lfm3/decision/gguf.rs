@@ -115,14 +115,14 @@ impl DecisionGgufLayouts {
                     ))?;
                 declaration
                     .processor(processor)
-                    .map_err(Error::backend_source)?;
+                    .map_err(Error::invalid_input_source)?;
                 declaration.prompt_admission()?;
                 let plan = gguf::decision_projector_plan(checkpoint, &declaration.vision, omni)?;
                 let resolved = resolve_gguf_plan(checkpoint, &plan).map_err(|report| {
                     Error::backend(format!("d1 GGUF projector schema differs: {report:?}"))
                 })?;
                 let checkpoint = crate::lfm3::checkpoint::packed_gguf_catalog(checkpoint.clone())
-                    .map_err(Error::backend_source)?;
+                    .map_err(Error::other_source)?;
                 let mut vision = declaration.vision.clone();
                 gguf::select_projector_formats(&checkpoint, &mut vision)?;
                 let audio = sidecars
@@ -133,25 +133,25 @@ impl DecisionGgufLayouts {
                             crate::lfm3::audio::Declaration::from_speech_config(&sidecars.config)?;
                         crate::lfm3::audio::gguf::select_input_formats(&checkpoint, &encoder)
                             .map(|(encoder, _)| encoder)
-                            .map_err(Error::backend_source)
+                            .map_err(Error::other_source)
                     })
                     .transpose()?;
                 let checkpoint = if let Some(encoder) = &audio {
                     crate::lfm3::audio::gguf::input_projector_catalog(checkpoint.clone(), encoder)
-                        .map_err(Error::backend_source)?
+                        .map_err(Error::other_source)?
                 } else {
                     checkpoint
                 };
                 let mapping = checkpoint
                     .translated_outputs(str::to_owned)
-                    .map_err(Error::backend_source)?;
+                    .map_err(Error::other_source)?;
                 let catalog =
                     GgufCatalog::from_resolved_checkpoint(&checkpoint, &resolved, &mapping)
-                        .map_err(Error::backend_source)?;
+                        .map_err(Error::from)?;
                 gguf::projector_recipes(&catalog, &vision)?;
                 if let Some(encoder) = &audio {
                     crate::lfm3::audio::gguf::input_encoder_recipes(encoder, &catalog)
-                        .map_err(Error::backend_source)?;
+                        .map_err(Error::other_source)?;
                 }
                 Ok::<_, DecisionError>(resolved)
             })
@@ -180,7 +180,7 @@ impl PreparedTextChoiceModel {
             &oi_kit_inference_checkpoint::prepared_cache::PreparedCheckpointCachePolicy,
         >,
     ) -> Result<Self, DecisionError> {
-        let checkpoint = Checkpoint::open(backbone).map_err(Error::backend_source)?;
+        let checkpoint = Checkpoint::open(backbone).map_err(Error::other_source)?;
         Self::from_gguf_checkpoint(
             checkpoint,
             projector,
@@ -202,7 +202,7 @@ impl PreparedTextChoiceModel {
             &oi_kit_inference_checkpoint::prepared_cache::PreparedCheckpointCachePolicy,
         >,
     ) -> Result<Option<Self>, DecisionError> {
-        let checkpoint = Checkpoint::open(backbone).map_err(Error::backend_source)?;
+        let checkpoint = Checkpoint::open(backbone).map_err(Error::other_source)?;
         if !declares_decision(&checkpoint) {
             return Ok(None);
         }

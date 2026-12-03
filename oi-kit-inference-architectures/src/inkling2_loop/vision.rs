@@ -34,8 +34,8 @@ impl PreparedSafetensors {
             .collect::<Vec<_>>();
         let selected = mask.iter().filter(|&&value| value == 1).count();
         let invalid = || Error::backend("Inkling 2 image features do not match the placeholders");
-        let count = i32::try_from(selected).map_err(Error::backend_source)?;
-        let width = i32::try_from(self.vision.text_hidden_size).map_err(Error::backend_source)?;
+        let count = i32::try_from(selected).map_err(Error::from)?;
+        let width = i32::try_from(self.vision.text_hidden_size).map_err(Error::from)?;
         if count == 0 || features.shape() != [count, width] {
             return Err(invalid());
         }
@@ -175,9 +175,10 @@ where
                     selection: TensorSelection::Full,
                     policy: ReadPolicy::RequireBounded,
                 })
-                .map_err(Error::backend_source)?;
-            let pending = B::materialize(lease, materialization).map_err(Error::backend_source)?;
-            B::finish_materialization(pending).map_err(Error::backend_source)
+                .map_err(Error::from)?;
+            let pending = B::materialize(lease, materialization)
+                .map_err(oi_kit_inference_nn::Error::classified)?;
+            B::finish_materialization(pending).map_err(oi_kit_inference_nn::Error::classified)
         },
         context,
     )
@@ -453,8 +454,10 @@ impl<'a, B: NeuralBackend> VisionOperators<'a, B> {
             let spec = LinearSpec {
                 input: weight.dim(1),
                 output: weight.dim(0),
-                weight: ParameterSpec::trainable(&key).map_err(Error::backend_source)?,
-                bias: Some(ParameterSpec::trainable(bias_name).map_err(Error::backend_source)?),
+                weight: ParameterSpec::trainable(&key).map_err(Error::invalid_input_source)?,
+                bias: Some(
+                    ParameterSpec::trainable(bias_name).map_err(Error::invalid_input_source)?,
+                ),
                 format: oi_kit_inference_nn::LinearFormatSpec::unscaled(
                     oi_kit_inference_checkpoint::LinearFormat::Dense,
                 )?
@@ -505,7 +508,7 @@ fn prepare_tower<B: NeuralBackend>(
         .filter(|&n| n != 0)
         .and_then(|n| i32::try_from(n).ok())
         .ok_or_else(malformed)?;
-    let dimension = |size| i32::try_from(size).map_err(Error::backend_source);
+    let dimension = |size| i32::try_from(size).map_err(Error::from);
     let patch = dimension(vision.native_patch_size)?;
     let merge = dimension(vision.adapter_merge_size)?;
     let width = dimension(vision.hidden_size)?;

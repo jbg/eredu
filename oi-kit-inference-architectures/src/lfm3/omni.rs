@@ -350,7 +350,7 @@ impl OmniVideoPrompt {
                 Some(fps),
                 video.sampling(),
             )
-            .map_err(Error::backend_source)?;
+            .map_err(Error::invalid_input_source)?;
         let fps = (fps * 1_000_000.0).round_ties_even() / 1_000_000.0;
         let capacity = visual_ids
             .len()
@@ -358,8 +358,7 @@ impl OmniVideoPrompt {
             .and_then(|n| n.checked_add(2))
             .ok_or_else(|| Error::backend("Omni video prompt length overflow"))?;
         let mut ids = Vec::new();
-        ids.try_reserve_exact(capacity)
-            .map_err(Error::backend_source)?;
+        ids.try_reserve_exact(capacity).map_err(Error::from)?;
         ids.push(self.tokens.vision_start_token_id);
         let mut visual = visual_ids;
         let mut audio_offset = 0;

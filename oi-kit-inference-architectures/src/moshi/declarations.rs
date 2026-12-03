@@ -181,7 +181,7 @@ impl Declarations {
         };
         let parameters = spec.logical_parameters()?;
         oi_kit_inference_nn::validate_logical_parameter_topology(&parameters)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         Ok(spec)
     }
 }
@@ -267,8 +267,7 @@ impl Declarations {
         }
         let before = self.logical_parameters()?;
         let after = projected.logical_parameters()?;
-        oi_kit_inference_nn::validate_logical_parameter_topology(&after)
-            .map_err(Error::backend_source)?;
+        oi_kit_inference_nn::validate_logical_parameter_topology(&after).map_err(Error::from)?;
         if before.len() != after.len()
             || before
                 .iter()

@@ -11,7 +11,7 @@ where
     B: GroupedNeuralBackend,
 {
     /// Indexed movement failure.
-    type Error: std::error::Error + Send + Sync + 'static;
+    type Error: std::error::Error + Send + Sync + 'static + Into<crate::Error>;
 
     /// Returns deterministic demand counts for integer indices below `upper_bound`.
     fn index_demands(
@@ -53,7 +53,7 @@ where
 /// they do not receive expert identities, topology, or model-family policy.
 pub trait ExpertRouteTensorMovement<T> {
     /// Tensor movement failure.
-    type Error: std::error::Error + Send + Sync + 'static;
+    type Error: std::error::Error + Send + Sync + 'static + Into<crate::Error>;
 
     /// Returns the logical tensor shape without materializing its values.
     fn shape(&self, value: &T) -> Vec<usize>;

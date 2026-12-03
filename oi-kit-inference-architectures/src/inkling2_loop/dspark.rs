@@ -35,7 +35,7 @@ impl<T: Tensor> DsparkUnit<T> {
         let placeholder = T::unloaded_f32(&[1], context)?;
         let parameters = slots
             .map(|(key, shape)| {
-                let spec = ParameterSpec::trainable(key).map_err(Error::backend_source)?;
+                let spec = ParameterSpec::trainable(key).map_err(Error::invalid_input_source)?;
                 Ok((
                     key.to_owned(),
                     Parameter::new(spec, placeholder.broadcast_to(shape, context)?),
@@ -256,7 +256,7 @@ where
         let end = check_positions(start, tokens, draft)?;
         let window = dim(draft.sliding_window_size)?;
         let mut forward = LayerwisePolicyForward::begin(&mut self.policy, &taps[0], context)
-            .map_err(Error::backend_source)?;
+            .map_err(Into::into)?;
         let stem = acquire(geometry, &mut forward, 0)?;
         let fusion = stem
             .weight("fuse_weight")?
@@ -265,7 +265,7 @@ where
             .cast_float(BF16, context)?;
         forward
             .complete(&fusion, std::iter::empty(), taps.iter())
-            .map_err(Error::backend_source)?;
+            .map_err(Into::into)?;
         let mut layers = Vec::with_capacity(draft.num_hidden_layers);
         for index in 0..draft.num_hidden_layers {
             let unit = acquire(geometry, &mut forward, index + 1)?;
@@ -307,7 +307,7 @@ where
                         .chain(taps.iter())
                         .chain(prior.into_iter().flatten()),
                 )
-                .map_err(Error::backend_source)?;
+                .map_err(Into::into)?;
             layers.push(retained);
         }
         let last = taps
@@ -329,10 +329,8 @@ where
                 std::iter::empty(),
                 last.iter().chain(std::iter::once(&fusion)),
             )
-            .map_err(Error::backend_source)?;
-        forward
-            .finish(&last_context)
-            .map_err(Error::backend_source)?;
+            .map_err(Into::into)?;
+        forward.finish(&last_context).map_err(Into::into)?;
         Ok(DsparkCommitted {
             layers,
             last_context,
@@ -366,7 +364,7 @@ where
         check_positions(committed.end, block, draft)?;
         let mut forward =
             LayerwisePolicyForward::begin(&mut self.policy, anchor_embedding, context)
-                .map_err(Error::backend_source)?;
+                .map_err(Into::into)?;
         let stem = acquire(geometry, &mut forward, 0)?;
         let masks = stem
             .weight("mask_embed")?
@@ -375,7 +373,7 @@ where
         let mut sum = B::Tensor::concatenate(&[anchor_embedding.clone(), masks], 1, context)?;
         forward
             .complete(&sum, std::iter::empty(), std::iter::once(anchor_embedding))
-            .map_err(Error::backend_source)?;
+            .map_err(Into::into)?;
         let heads = dim(draft.num_attention_heads)?;
         let dim_head = dim(draft.head_dim)?;
         for (index, prior) in committed.layers.iter().enumerate() {
@@ -446,7 +444,7 @@ where
             let next = residual.add(&feed_forward, context)?;
             forward
                 .complete(&next, prior.iter(), std::iter::once(&sum))
-                .map_err(Error::backend_source)?;
+                .map_err(Into::into)?;
             sum = next;
         }
         let count = dim(maximum)?;
@@ -491,7 +489,7 @@ where
                 std::iter::once(&recurrent).chain(basis.iter()),
                 [&sum, &committed.last_context].into_iter(),
             )
-            .map_err(Error::backend_source)?;
+            .map_err(Into::into)?;
 
         let vocabulary = acquire(geometry, &mut forward, draft.num_hidden_layers + 2)?;
         let head = vocabulary.weight(TARGET_HEAD)?;
@@ -507,8 +505,8 @@ where
                 folded.iter(),
                 std::iter::once(&hidden).chain(basis.iter()),
             )
-            .map_err(Error::backend_source)?;
-        forward.finish(&base).map_err(Error::backend_source)?;
+            .map_err(Into::into)?;
+        forward.finish(&base).map_err(Into::into)?;
         if let Some(folded) = folded {
             self.folded_head = Some(folded);
         }
@@ -539,7 +537,7 @@ where
         }
         let anchor_state = proposal.state.expand_dims(1, context)?;
         let mut forward = LayerwisePolicyForward::begin(&mut self.policy, &anchor_state, context)
-            .map_err(Error::backend_source)?;
+            .map_err(Into::into)?;
         let readout = acquire(geometry, &mut forward, geometry.draft.num_hidden_layers + 1)?;
         let token_table = readout
             .weight("markov_head.markov_w1.weight")?
@@ -618,8 +616,8 @@ where
                 ]
                 .into_iter(),
             )
-            .map_err(Error::backend_source)?;
-        forward.finish(&scores).map_err(Error::backend_source)?;
+            .map_err(Into::into)?;
+        forward.finish(&scores).map_err(Into::into)?;
         proposal.state = state;
         proposal.next += 1;
         Ok(scores)
@@ -647,7 +645,7 @@ where
         .map(|lease| &**lease)
         .map_err(|error| match error {
             LayerwiseAcquireError::Architecture(error) => error,
-            LayerwiseAcquireError::Policy(error) => Error::backend_source(error),
+            LayerwiseAcquireError::Policy(error) => Into::into(error),
         })
 }
 
@@ -687,7 +685,7 @@ fn fold_head<T: Tensor>(
 }
 
 fn dim(size: usize) -> Result<i32, Error> {
-    i32::try_from(size).map_err(Error::backend_source)
+    i32::try_from(size).map_err(Error::from)
 }
 
 fn check_positions(start: i32, positions: i32, draft: &Draft) -> Result<i32, Error> {

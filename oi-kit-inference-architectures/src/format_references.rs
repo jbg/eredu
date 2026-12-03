@@ -97,7 +97,7 @@ fn resolve<'a, 'p>(
         {
             if let (Some(format), Some(destination)) = (slot.linear_format, target.linear_format) {
                 if format.encoding() != destination.encoding() {
-                    return Err(Error::backend_source(ReferenceError::Sharing {
+                    return Err(Error::invalid_input_source(ReferenceError::Sharing {
                         identity: slot.parameter.id.to_string(),
                         target: target.parameter.id.to_string(),
                     }));
@@ -111,11 +111,11 @@ fn resolve<'a, 'p>(
     let mut sources = None;
     for (name, requested) in references {
         if let Some(format) = requested {
-            format.validate().map_err(Error::backend_source)?;
+            format.validate().map_err(Error::other_source)?;
         }
         if let Some(slot) = slots.get(name) {
             if matrix_only && slot.linear_format.is_none() {
-                return Err(Error::backend_source(ReferenceError::NotMatrix(
+                return Err(Error::invalid_input_source(ReferenceError::NotMatrix(
                     name.into(),
                 )));
             }
@@ -125,7 +125,7 @@ fn resolve<'a, 'p>(
                     .map(|f| f.encoding())
                     .unwrap_or(LinearFormat::Dense);
                 if format != declared {
-                    return Err(Error::backend_source(ReferenceError::Incompatible {
+                    return Err(Error::invalid_input_source(ReferenceError::Incompatible {
                         identity: name.into(),
                         format,
                     }));
@@ -138,14 +138,14 @@ fn resolve<'a, 'p>(
             for (name, format) in source_references
                 .take()
                 .expect("source references are prepared once")()
-            .map_err(|reason| Error::backend_source(ReferenceError::Extension(reason)))?
+            .map_err(|reason| Error::invalid_input_source(ReferenceError::Extension(reason)))?
             {
-                format.validate().map_err(Error::backend_source)?;
+                format.validate().map_err(Error::other_source)?;
                 if resolved
                     .insert(name.clone(), format)
                     .is_some_and(|old| old != format)
                 {
-                    return Err(Error::backend_source(ReferenceError::Conflict(name)));
+                    return Err(Error::invalid_input_source(ReferenceError::Conflict(name)));
                 }
             }
             declared_sources = Some(resolved);
@@ -156,7 +156,7 @@ fn resolve<'a, 'p>(
             .get(name)
         {
             if let Some(format) = requested.filter(|f| f != declared) {
-                return Err(Error::backend_source(ReferenceError::Incompatible {
+                return Err(Error::invalid_input_source(ReferenceError::Incompatible {
                     identity: name.into(),
                     format,
                 }));
@@ -168,11 +168,11 @@ fn resolve<'a, 'p>(
                 extensions
                     .take()
                     .expect("source extensions are prepared once")()
-                .map_err(|reason| Error::backend_source(ReferenceError::Extension(reason)))?,
+                .map_err(|reason| Error::invalid_input_source(ReferenceError::Extension(reason)))?,
             );
         }
         let Some(sources) = sources.as_ref().expect("prepared source extensions") else {
-            return Err(Error::backend_source(ReferenceError::Unresolved(
+            return Err(Error::invalid_input_source(ReferenceError::Unresolved(
                 name.into(),
             )));
         };
@@ -201,12 +201,12 @@ fn resolve<'a, 'p>(
             }
         }
         if !found {
-            return Err(Error::backend_source(ReferenceError::Unresolved(
+            return Err(Error::invalid_input_source(ReferenceError::Unresolved(
                 name.into(),
             )));
         }
         if !compatible {
-            return Err(Error::backend_source(ReferenceError::Incompatible {
+            return Err(Error::invalid_input_source(ReferenceError::Incompatible {
                 identity: name.into(),
                 format: requested.expect("incompatible encoding is present"),
             }));

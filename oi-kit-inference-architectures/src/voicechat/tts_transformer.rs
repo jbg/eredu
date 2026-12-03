@@ -119,7 +119,7 @@ impl TransformerConfig {
             .map(|p| (p.parameter.id.as_str(), p))
             .collect::<BTreeMap<_, _>>();
         for (name, format) in &self.formats {
-            format.validate().map_err(Error::backend_source)?;
+            format.validate().map_err(Error::other_source)?;
             let slot = slots.get(name.as_str()).ok_or_else(|| {
                 Error::backend(format!(
                     "speech transformer format references undeclared slot {name}"

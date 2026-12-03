@@ -700,7 +700,7 @@ pub trait ArchitectureStateFactory<B: NeuralBackend> {
     /// Concrete state returned by this realization mechanism.
     type State: RuntimeState<B>;
     /// Backend-specific construction failure.
-    type Error;
+    type Error: oi_kit_inference_nn::ClassifiedError;
 
     /// Allocates native state for the exact selected architecture layout.
     fn realize(&mut self, layout: &StateLayout) -> Result<Self::State, Self::Error>;
@@ -1119,6 +1119,11 @@ pub enum StateError {
     /// A fixed-state token frontier could not be advanced safely.
     #[error("invalid fixed-state advance: {0}")]
     InvalidAdvance(String),
+}
+impl From<StateError> for oi_kit_inference_nn::Error {
+    fn from(error: StateError) -> Self {
+        Self::invalid_input_source(error)
+    }
 }
 
 #[cfg(test)]

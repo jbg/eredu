@@ -65,7 +65,7 @@ impl LayerSpec {
             spatial_fold,
         };
         oi_kit_inference_nn::validate_logical_parameter_topology(&spec.logical_parameters()?)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         Ok(spec)
     }
 }
@@ -117,7 +117,7 @@ impl Parameters {
             final_norm: final_norm_spec(config)?,
         };
         oi_kit_inference_nn::validate_logical_parameter_topology(&parameters.logical_parameters()?)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         parameters.validate_formats(config)?;
         Ok(parameters)
     }
@@ -164,7 +164,7 @@ impl Parameters {
             spec.format = format;
         }
         oi_kit_inference_nn::validate_logical_parameter_topology(&self.logical_parameters()?)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         self.validate_formats(config)
     }
 }

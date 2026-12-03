@@ -202,7 +202,7 @@ impl RowDecode<CandleNeuralBackend, CandleWeightResidency> for CandleRowDecoder 
                 &values.iter().map(|value| &value.value).collect::<Vec<_>>(),
                 0,
             )
-            .map_err(Error::backend_source)?;
+            .map_err(Error::other_source)?;
             loan.retain(&CandleTensor::wrap(Ok(encoded.clone()))?);
             let decoded = match *geometry.encoding {
                 RowEncoding::Dense => encoded,
@@ -216,7 +216,7 @@ impl RowDecode<CandleNeuralBackend, CandleWeightResidency> for CandleRowDecoder 
                 )?,
                 RowEncoding::Gguf { encoding, endian } => {
                     crate::quantized::decode_block_rows(&encoded, rows, width, encoding, endian)
-                        .map_err(Error::backend_source)?
+                        .map_err(Error::other_source)?
                 }
             };
             if decoded.dims() != [rows, width] {

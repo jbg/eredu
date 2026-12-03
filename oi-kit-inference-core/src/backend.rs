@@ -970,7 +970,7 @@ impl<M> std::ops::DerefMut for PreparedModel<M> {
 /// Native backend identity, device capabilities, and prepared model resources.
 pub trait BackendProvider: Sized {
     /// Backend error.
-    type Error: std::error::Error + Send + Sync + 'static;
+    type Error: oi_kit_inference_nn::ClassifiedError + std::error::Error + Send + Sync + 'static;
 
     /// Backend identity.
     fn descriptor(&self) -> BackendDescriptor;
@@ -2541,7 +2541,13 @@ pub trait NativeTextValues: 'static {
     /// Exact native execution context.
     type Context: Clone;
     /// Failure of model invocation or native resource access.
-    type Error: std::error::Error + Send + Sync + From<BackendFailure> + 'static;
+    type Error: std::error::Error
+        + Send
+        + Sync
+        + From<BackendFailure>
+        + Into<oi_kit_inference_nn::Error>
+        + 'static
+        + oi_kit_inference_nn::ClassifiedError;
     /// Failure reading an installed native state observation.
     type StateError: std::error::Error + Send + Sync + 'static;
     /// Exact native group used for coordinated token sampling.
@@ -2656,7 +2662,13 @@ pub trait TextExecutableTypes: 'static {
     /// Exact native execution context.
     type Context;
     /// Failure of model invocation or native resource access.
-    type Error: std::error::Error + Send + Sync + From<BackendFailure> + 'static;
+    type Error: std::error::Error
+        + Send
+        + Sync
+        + From<BackendFailure>
+        + Into<oi_kit_inference_nn::Error>
+        + 'static
+        + oi_kit_inference_nn::ClassifiedError;
     /// Failure reading an installed native state observation.
     type StateError: std::error::Error + Send + Sync + 'static;
     /// Native state retained by an independently advancing prediction lane.
@@ -3018,7 +3030,11 @@ pub trait TextSamplingNative<B: TextGenerationBackend>: TextSessionNative<B> {
 /// Device-native numerical operations for a causal text submission.
 pub trait DeviceTextSampling<B: TextGenerationBackend>: TextSamplingNative<B> {
     /// Exact native numerical failure.
-    type SamplingError: std::error::Error + Send + Sync + 'static;
+    type SamplingError: std::error::Error
+        + oi_kit_inference_nn::ClassifiedError
+        + Send
+        + Sync
+        + 'static;
 
     /// Numerical operations over native scores and the native random stream.
     type Sampling: crate::sampling::SamplingBackend<
@@ -3654,10 +3670,10 @@ fn unreachable_unconstrained_error<B>(
     error: ControlledTextGenerationError<B, std::convert::Infallible>,
 ) -> BackendFailure
 where
-    B: std::error::Error + Send + Sync + 'static,
+    B: oi_kit_inference_nn::ClassifiedError + std::error::Error + Send + Sync + 'static,
 {
     match error {
-        ControlledTextGenerationError::Backend(error) => BackendFailure::from_error(error),
+        ControlledTextGenerationError::Backend(error) => BackendFailure::classified(error),
         ControlledTextGenerationError::Preparation(error) => error,
         ControlledTextGenerationError::Operation(error) => BackendFailure::from_error(error),
         ControlledTextGenerationError::Controller(error) => match error {},

@@ -50,7 +50,7 @@ impl BlockProjection {
         let (encoding, scale) = match spec.encoding() {
             LinearFormat::NvFp4 => {
                 let geometry = NvFp4MatrixFormat::new(rows, columns, partitions)
-                    .map_err(Error::backend_source)?;
+                    .map_err(Error::invalid_input_source)?;
                 (
                     Encoding::NvFp4 {
                         outer_factor: spec.nvfp4_outer_factor(),
@@ -214,7 +214,7 @@ impl BlockProjection {
         if matches!(self.encoding, Encoding::GgufNvFp4) {
             let matrix = packed.ok_or_else(|| Error::backend("missing GGUF NVFP4 geometry"))?;
             let value = matrix.embed(ids, weight, context)?;
-            let (_, scales) = self.companions(None).map_err(Error::backend_source)?;
+            let (_, scales) = self.companions(None).map_err(Error::other_source)?;
             return CandleTensor::wrap(value.value.affine(scales[0].into(), 0.));
         }
         CandleTensor::wrap((|| {

@@ -364,8 +364,7 @@ where
         input: TextPromptView<'_, M::InputTensor>,
         stream: &M::Context,
     ) -> Result<M::Scores, M::Error> {
-        let tokens =
-            text_tokens::<M>(input, stream).map_err(oi_kit_inference_nn::Error::backend_source);
+        let tokens = text_tokens::<M>(input, stream).map_err(Into::into);
         let committed = self.session.tracks_local_tokens().then(|| {
             tokens
                 .as_ref()
@@ -566,7 +565,7 @@ where
     ) -> Result<M::Scores, M::Error> {
         let tokens = input
             .and_then(|input| text_tokens::<M>(input, stream))
-            .map_err(oi_kit_inference_nn::Error::backend_source);
+            .map_err(Into::into);
         let committed = self.session.tracks_local_tokens().then(|| {
             tokens
                 .as_ref()
@@ -614,9 +613,7 @@ where
             crate::inspection::MappedActivationObserver::<_, M::TensorObserver>::new(observer);
         let output = self
             .execute_text(
-                ReplicatedTextInvocation::Decode(
-                    tokens.map_err(oi_kit_inference_nn::Error::backend_source),
-                ),
+                ReplicatedTextInvocation::Decode(tokens.map_err(Into::into)),
                 stream,
                 &mut observer,
             )
@@ -728,7 +725,7 @@ where
             },
             true,
         )
-        .map_err(oi_kit_inference_nn::Error::backend_source);
+        .map_err(Into::into);
         let fragment_identity = input
             .is_prefill_fragment()
             .then(|| input.cache_identity().cloned());
@@ -760,7 +757,7 @@ where
         );
         self.session
             .start_composite_prefill(
-                prepared.map_err(oi_kit_inference_nn::Error::backend_source),
+                prepared.map_err(Into::into),
                 max_tokens.get(),
                 capture_geometry,
                 stream,
@@ -972,7 +969,7 @@ where
         let output = self
             .execute_composite_text(
                 CompositeTextInvocation::Prefill {
-                    prompt: prepared.map_err(oi_kit_inference_nn::Error::backend_source),
+                    prompt: prepared.map_err(Into::into),
                     capture: capture_geometry,
                     prediction: P::INSTALLED,
                 },
@@ -1001,9 +998,7 @@ where
             crate::inspection::MappedActivationObserver::<_, M::TensorObserver>::new(observer);
         let output = self
             .execute_composite_text(
-                CompositeTextInvocation::Decode(
-                    prepared.map_err(oi_kit_inference_nn::Error::backend_source),
-                ),
+                CompositeTextInvocation::Decode(prepared.map_err(Into::into)),
                 stream,
                 &mut observer,
             )

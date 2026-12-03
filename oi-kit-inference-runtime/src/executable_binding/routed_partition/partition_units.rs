@@ -115,7 +115,7 @@ where
                 .forward_compact_grouped_uncombined(resident, request, context)
                 .map_err(RoutedTextExecutionError::from_error)
         })
-        .map_err(oi_kit_inference_nn::Error::backend_source)
+        .map_err(oi_kit_inference_nn::Error::from)
     }
 
     fn forward_grouped_uncombined(
@@ -129,7 +129,7 @@ where
                 .forward_grouped_uncombined(resident, request, context)
                 .map_err(RoutedTextExecutionError::from_error)
         })
-        .map_err(oi_kit_inference_nn::Error::backend_source)
+        .map_err(oi_kit_inference_nn::Error::from)
     }
 
     fn forward_grouped(
@@ -192,7 +192,7 @@ where
                 )
                 .map_err(RoutedTextExecutionError::from_error)
         })
-        .map_err(oi_kit_inference_nn::Error::backend_source)
+        .map_err(oi_kit_inference_nn::Error::from)
     }
 
     fn forward_grouped_uncombined_tensor_parallel(
@@ -207,7 +207,7 @@ where
                 .forward_grouped_uncombined_tensor_parallel(resident, request, partitions, context)
                 .map_err(RoutedTextExecutionError::from_error)
         })
-        .map_err(oi_kit_inference_nn::Error::backend_source)
+        .map_err(oi_kit_inference_nn::Error::from)
     }
 
     fn forward_grouped_tensor_parallel(

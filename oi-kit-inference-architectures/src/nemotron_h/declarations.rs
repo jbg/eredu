@@ -63,7 +63,7 @@ impl TargetBlockParameters {
             operator,
         };
         oi_kit_inference_nn::validate_logical_parameter_topology(&spec.logical_parameters()?)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         Ok(spec)
     }
     pub(crate) fn geometry(&self) -> LayerGeometry {
@@ -170,7 +170,7 @@ impl TargetBlockParameters {
             }
         };
         oi_kit_inference_nn::validate_logical_parameter_topology(&self.logical_parameters()?)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         Ok(self)
     }
     pub(crate) fn with_formats(mut self, args: &ModelArgs) -> Result<Self, Error> {
@@ -245,7 +245,7 @@ pub struct Declaration {
 impl Declaration {
     /// Declares target and prediction components without source values or backend allocation.
     pub fn new(args: ModelArgs) -> Result<Self, Error> {
-        args.validate().map_err(Error::backend_source)?;
+        args.validate().map_err(Error::invalid_input_source)?;
         let statics = super::static_spec(&args).construction_specs()?;
         let blocks = (0..args.num_hidden_layers as usize)
             .map(|i| TargetBlockParameters::new(&args, i))
@@ -265,7 +265,7 @@ impl Declaration {
             &blocks,
             &predictions,
         )
-        .map_err(Error::backend_source)?;
+        .map_err(Error::invalid_input_source)?;
         let policies = blocks
             .iter()
             .zip(args.layer_schedule.iter().copied())
@@ -277,7 +277,7 @@ impl Declaration {
             )
             .collect::<Result<Vec<_>, _>>()?;
         let state = super::config::state_layout_from_policies(blocks.len(), policies)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::invalid_input_source)?;
         let definition = Arc::new(super::parameters::component_definition(parameters, state)?);
         let scope = Self {
             args,
@@ -287,7 +287,7 @@ impl Declaration {
             definition,
         };
         oi_kit_inference_nn::validate_logical_parameter_topology(&scope.logical_parameters()?)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         let formats = scope
             .args
             .quantized_weight_configs
@@ -379,7 +379,7 @@ impl Declaration {
             )
             .collect::<Result<Vec<_>, _>>()?;
         super::config::state_layout_from_policies(self.blocks.len(), policies)
-            .map_err(Error::backend_source)
+            .map_err(Error::invalid_input_source)
     }
     /// Validated family equations and storage selection.
     pub fn args(&self) -> &ModelArgs {
@@ -394,7 +394,7 @@ impl Declaration {
         let args = self
             .args
             .prediction_target()
-            .map_err(Error::backend_source)?;
+            .map_err(Error::invalid_input_source)?;
         Self::from_parts(args, self.statics.clone(), self.blocks.clone(), Vec::new())
     }
     /// Projects exact physical formats without reconstructing logical geometry or identities.
@@ -405,7 +405,7 @@ impl Declaration {
             a.quantized_weight_configs = None;
             a
         }
-        args.validate().map_err(Error::backend_source)?;
+        args.validate().map_err(Error::invalid_input_source)?;
         if logical(args.clone()) != logical(self.args.clone()) {
             return Err(Error::backend(
                 "target format projection changes retained architecture policy",

@@ -30,7 +30,7 @@ impl oi_kit_inference_nn::DeclareLogicalParameters for DepthConstruction {
             oi_kit_inference_nn::DeclareLogicalParameters::logical_parameters(&self.output)?,
         );
         oi_kit_inference_nn::validate_logical_parameter_topology(&parameters)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         Ok(parameters)
     }
 }

@@ -44,6 +44,17 @@ pub enum KeyValueStateError {
     Native(#[from] BackendFailure),
 }
 
+impl oi_kit_inference_nn::ClassifiedError for KeyValueStateError {
+    fn failure_kind(&self) -> oi_kit_inference_nn::BackendFailureKind {
+        use oi_kit_inference_nn::BackendFailureKind;
+        match self {
+            Self::Cache(e) => e.failure_kind(),
+            Self::Native(e) => e.kind(),
+            Self::InvalidState(_) => BackendFailureKind::InvalidSession,
+        }
+    }
+}
+
 pub(super) fn invalid_state(message: impl Into<String>) -> KeyValueStateError {
     KeyValueStateError::InvalidState(message.into())
 }

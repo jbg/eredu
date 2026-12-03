@@ -56,7 +56,7 @@ impl Declaration {
                     };
                     let metadata = recipe
                         .infer(source.as_ref())
-                        .map_err(Error::backend_source)?;
+                        .map_err(Error::invalid_input_source)?;
                     if metadata.shape != parameter.shape || recipes.insert(name, recipe).is_some() {
                         return Err(Error::backend(format!(
                             "Invalid parameter geometry in LFM3 vision {unit:?}"
@@ -71,7 +71,7 @@ impl Declaration {
                     format!("LFM3 vision {unit:?}"),
                     recipes.keys().cloned().collect(),
                 )
-                .map_err(Error::backend_source)?;
+                .map_err(Error::from)?;
                 Ok(PreparedVisionWeights {
                     unit,
                     source: Arc::new(source),
@@ -132,7 +132,7 @@ impl PreparedVlDecoder {
                 ))
             },
         )
-        .map_err(Error::backend_source)?;
+        .map_err(Error::from)?;
         Ok(Self {
             declaration,
             parameters,
@@ -183,9 +183,7 @@ impl PreparedVlDecoder {
                 "selected VL rank differs from the retained decoder configuration",
             ));
         }
-        placement
-            .bind(self.parameters)
-            .map_err(Error::backend_source)
+        placement.bind(self.parameters).map_err(Error::from)
     }
 
     /// Constructs the architecture with its retained resource and state geometry.
@@ -292,7 +290,7 @@ impl VisionLanguageDeclaration {
         }
         let declaration =
             Self::from_checkpoint_config(config, "d1 vision SafeTensors", omni_tokens)?;
-        let catalog = SafetensorsMetadataCatalog::discover(root).map_err(Error::backend_source)?;
+        let catalog = SafetensorsMetadataCatalog::discover(root).map_err(Error::other_source)?;
         let resolve = |plan: &SafetensorsCheckpointPlan| {
             resolve_safetensors_plan(&catalog, plan).map_err(|report| {
                 Error::backend(format!("d1 checkpoint schema differs: {report:?}"))
@@ -321,7 +319,7 @@ impl VisionLanguageDeclaration {
                 plan.layout_groups,
                 policy,
             )
-            .map_err(Error::backend_source)?;
+            .map_err(Error::invalid_input_source)?;
             audio_processor.map(|processor| (encoder, input_resolution, processor))
         } else {
             None
@@ -342,7 +340,7 @@ impl VisionLanguageDeclaration {
             max_cached_shards,
             None,
         )
-        .map_err(Error::backend_source)?;
+        .map_err(Error::from)?;
         let audio = audio
             .map(|(encoder, resolution, processor)| {
                 crate::lfm3::decision::PreparedDecisionAudio::new(
@@ -360,10 +358,10 @@ impl VisionLanguageDeclaration {
                 let admission = declaration.prompt_admission()?;
                 let processor = declaration
                     .processor(bytes)
-                    .map_err(Error::backend_source)?;
+                    .map_err(Error::invalid_input_source)?;
                 let vision_source = Arc::new(
                     RestrictedCheckpointSource::including(source.clone(), "d1 vision", vision_keys)
-                        .map_err(Error::backend_source)?,
+                        .map_err(Error::from)?,
                 );
                 let vision_source: SharedCheckpointSource = vision_source;
                 let vision = super::PreparedVisionExecution::new(
@@ -382,7 +380,7 @@ impl VisionLanguageDeclaration {
             })
             .transpose()?;
         let source = RestrictedCheckpointSource::including(source, "d1 decoder", decoder_keys)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         let decoder = PreparedVlDecoder::prepare(
             "lfm3/decision/decoder",
             declaration.language,
@@ -424,7 +422,7 @@ impl VisionLanguageDeclaration {
                 let admission = declaration.prompt_admission()?;
                 let processor = declaration
                     .processor(processor)
-                    .map_err(Error::backend_source)?;
+                    .map_err(Error::invalid_input_source)?;
                 let encoder = audio_processor
                     .as_ref()
                     .map(|_| crate::lfm3::audio::Declaration::from_speech_config(config))
@@ -480,14 +478,14 @@ impl VisionLanguageDeclaration {
         tokens: Option<MediaTokens>,
     ) -> Result<Self, Error> {
         let args = crate::lfm3::model_args_from_config_value(&config["text_config"])
-            .map_err(Error::backend_source)?;
+            .map_err(Error::invalid_input_source)?;
         let projector = ProjectorConfig::from_config_value(config)?;
         if projector.text_hidden_size != args.hidden_size {
             return Err(Error::backend("vision projector and decoder widths differ"));
         }
         let tokens = match tokens {
             Some(tokens) => tokens,
-            None => serde_json::from_value(config.clone()).map_err(Error::backend_source)?,
+            None => serde_json::from_value(config.clone()).map_err(Error::other_source)?,
         };
         let mut ids = [
             tokens.image_token_id,
@@ -506,8 +504,7 @@ impl VisionLanguageDeclaration {
             crate::lfm3::decision::is_d1_config(config),
         )?);
         let vision = Declaration::new(
-            serde_json::from_value(config["vision_config"].clone())
-                .map_err(Error::backend_source)?,
+            serde_json::from_value(config["vision_config"].clone()).map_err(Error::other_source)?,
             projector,
             "model.vision_tower",
             "model.multi_modal_projector",
@@ -541,10 +538,9 @@ impl VisionLanguageDeclaration {
             language_plan.layout_groups,
             CatalogPolicy::strict(),
         )
-        .map_err(Error::backend_source)?;
+        .map_err(Error::invalid_input_source)?;
         use sha2::Digest;
-        let digest =
-            sha2::Sha256::digest(serde_json::to_vec(config).map_err(Error::backend_source)?);
+        let digest = sha2::Sha256::digest(serde_json::to_vec(config).map_err(Error::other_source)?);
         let digest: String = digest.iter().map(|byte| format!("{byte:02x}")).collect();
         let architecture_fingerprint = format!("lfm3-vl-v2:{digest}");
         let component = Arc::new(super::component::definition(&language, &vision)?);
@@ -661,7 +657,7 @@ impl PreparedVisionLanguage {
     /// Inspects and retains the released generative VL checkpoint.
     pub fn open(directory: &Path, max_cached_shards: usize) -> Result<Self, Error> {
         let inspection =
-            crate::configuration::inspect_artifact(directory).map_err(Error::backend_source)?;
+            crate::configuration::inspect_artifact(directory).map_err(Error::other_source)?;
         Self::from_inspection(&inspection, max_cached_shards)
     }
 
@@ -672,15 +668,14 @@ impl PreparedVisionLanguage {
         assets: &Path,
         max_cached_readers: usize,
     ) -> Result<Self, Error> {
-        let config = std::fs::read(assets.join("config.json")).map_err(Error::backend_source)?;
+        let config = std::fs::read(assets.join("config.json")).map_err(Error::from)?;
         let declaration = VisionLanguageDeclaration::from_config(
-            &serde_json::from_slice(&config).map_err(Error::backend_source)?,
+            &serde_json::from_slice(&config).map_err(Error::other_source)?,
         )?;
-        let processor =
-            std::fs::read(assets.join("processor_config.json")).map_err(Error::backend_source)?;
+        let processor = std::fs::read(assets.join("processor_config.json")).map_err(Error::from)?;
         let processor = declaration
             .processor(&processor)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::invalid_input_source)?;
         let (language, decoder_source, language_recipes) =
             super::gguf::retain_backbone(backbone, &declaration.language, max_cached_readers)?;
         let (vision, vision_source, vision_recipes) =
@@ -711,10 +706,10 @@ impl PreparedVisionLanguage {
             return Err(Error::backend("expected a generative LFM3 VL admission"));
         }
         let declarations = crate::artifact_preparation::source_declarations(inspection)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::other_source)?;
         let bound = declarations
             .bind(max_cached_shards, None)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::other_source)?;
         Self::from_roles(inspection.architecture_plan(), &bound.roles)
     }
 
@@ -802,7 +797,7 @@ impl PreparedVisionLanguage {
                 ))
             },
         )
-        .map_err(Error::backend_source)
+        .map_err(Error::from)
     }
 
     pub(super) fn component_source(&self) -> Result<SharedCheckpointSource, Error> {
@@ -810,7 +805,7 @@ impl PreparedVisionLanguage {
             self.vision_source.clone(),
             self.decoder_source.clone(),
         ])
-        .map_err(Error::backend_source)?;
+        .map_err(Error::from)?;
         Ok(Arc::new(source))
     }
 
@@ -883,7 +878,7 @@ impl PreparedVisionLanguage {
                 "lfm3/vision-language/decoder",
                 self.language.definition().clone(),
             )
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         Ok((
             vision,
             PreparedVlDecoder {

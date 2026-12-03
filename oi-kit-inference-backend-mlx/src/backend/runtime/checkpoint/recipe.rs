@@ -799,6 +799,21 @@ pub enum WeightRecipeError {
     Mlx(#[from] safemlx::error::Exception),
 }
 
+impl oi_kit_inference_nn::ClassifiedError for WeightRecipeError {
+    fn failure_kind(&self) -> oi_kit_inference_nn::BackendFailureKind {
+        use oi_kit_inference_nn::BackendFailureKind;
+        match self {
+            Self::CheckpointStore(e) => e.failure_kind(),
+            Self::CheckpointMaterialization(e) => e.failure_kind(),
+            Self::UnsupportedDtype { .. } | Self::SelectionPushdownUnsupported { .. } => {
+                BackendFailureKind::Unsupported
+            }
+            Self::Mlx(e) => e.failure_kind(),
+            _ => BackendFailureKind::InvalidInput,
+        }
+    }
+}
+
 /// Copies final storage on the destination stream while preserving a selected
 /// physical matrix layout. Only the returned logical view survives publication.
 pub(crate) fn copy_parameter_storage(

@@ -36,7 +36,7 @@ impl<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> ImageStat
             .vision
             .as_ref()
             .ok_or_else(|| Error::backend("the admitted diffusion artifact has no image tower"))?;
-        vision.validate().map_err(Error::backend_source)?;
+        vision.validate().map_err(Error::invalid_input_source)?;
         Ok(Self {
             config: vision.clone(),
             tower: tower

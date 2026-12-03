@@ -134,7 +134,7 @@ impl Declaration {
         &self,
         quantization: oi_kit_inference_checkpoint::WeightQuantization,
     ) -> Result<Self, Error> {
-        quantization.validate().map_err(Error::backend_source)?;
+        quantization.validate().map_err(Error::other_source)?;
         let mut config = self.config.clone();
         config.linear_formats.clear();
         let group_size = quantization.group_size() as usize;
@@ -182,7 +182,7 @@ impl Declaration {
                 "vision format projection changes invocation policy",
             ));
         }
-        config.validate().map_err(Error::backend_source)?;
+        config.validate().map_err(Error::invalid_input_source)?;
         let mut result = self.clone();
         let apply = |spec: &mut oi_kit_inference_nn::LinearSpec| -> Result<(), Error> {
             let name = spec.weight.id.as_str();
@@ -209,7 +209,7 @@ impl Declaration {
         result.config = config;
         result.validate_formats()?;
         oi_kit_inference_nn::validate_logical_parameter_topology(&result.logical_parameters()?)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         validate_storage(&result)?;
         Ok(result)
     }
@@ -222,7 +222,7 @@ fn validate_storage(spec: &(impl DeclareLogicalParameters + ?Sized)) -> Result<(
         spec,
         |_| oi_kit_inference_runtime::MemberSharding::Replicated,
     )
-    .map_err(Error::backend_source)?;
+    .map_err(Error::invalid_input_source)?;
     Ok(())
 }
 impl DeclareLogicalParameters for Declaration {

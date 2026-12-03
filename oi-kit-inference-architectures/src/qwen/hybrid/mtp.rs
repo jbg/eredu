@@ -134,7 +134,7 @@ impl PredictionSharedSpec {
             final_norm: norm("mtp.norm.weight")?,
         };
         oi_kit_inference_nn::validate_logical_parameter_topology(&spec.logical_parameters()?)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         Ok(spec)
     }
 
@@ -176,7 +176,7 @@ impl<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> Pr
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<Self, Error> {
         oi_kit_inference_nn::validate_logical_parameter_topology(&spec.logical_parameters()?)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         Ok(Self {
             hidden_norm: B::normalization(spec.hidden_norm, context)?,
             embedding_norm: B::normalization(spec.embedding_norm, context)?,

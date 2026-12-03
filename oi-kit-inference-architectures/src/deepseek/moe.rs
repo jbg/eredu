@@ -32,7 +32,7 @@ impl DeclareLogicalParameters for RoutedSpec {
         let mut parameters = self.parameters.logical_parameters()?;
         parameters.extend(self.shared.logical_parameters()?);
         oi_kit_inference_nn::validate_logical_parameter_topology(&parameters)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         Ok(parameters)
     }
 }
@@ -167,7 +167,7 @@ impl<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> Ro
                 1,
                 context,
             )
-            .map_err(Error::backend_source)?;
+            .map_err(Into::into)?;
         let shared = self.forward_shared(
             input,
             context,
@@ -298,7 +298,7 @@ impl<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> Ro
     where
         O: ActivationObserver<B::Tensor, Error> + ?Sized,
         F: FnMut(B::Tensor, &<B::Tensor as Tensor>::Context) -> Result<B::Tensor, Error>,
-        E: std::error::Error + Send + Sync + 'static,
+        E: std::error::Error + Send + Sync + Into<Error> + 'static,
     {
         let routes = match source {
             RouteSource::Learned => oi_kit_inference_runtime::select_routes_with_observer(

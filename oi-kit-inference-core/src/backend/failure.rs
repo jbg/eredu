@@ -1,26 +1,6 @@
 use std::error::Error;
 
-/// Backend-independent reason a model operation failed.
-///
-/// No error kind establishes successful settlement or safe session reuse.
-#[derive(Debug, Clone, Copy, Eq, PartialEq)]
-#[non_exhaustive]
-pub enum BackendFailureKind {
-    /// Another submission still owns the session; settle it before retrying.
-    Busy,
-    /// The session is poisoned, mismatched, or otherwise invalid for this operation.
-    InvalidSession,
-    /// The backend identified insufficient memory or another exhausted resource.
-    ResourceExhausted,
-    /// The request requires an unavailable backend capability.
-    Unsupported,
-    /// The backend rejected invalid input or configuration.
-    InvalidInput,
-    /// A filesystem or host I/O operation failed.
-    Io,
-    /// The backend failed without a more precise portable classification.
-    Other,
-}
+pub use oi_kit_inference_nn::BackendFailureKind;
 
 /// Common backend failure used by the application API on every backend.
 ///
@@ -47,6 +27,14 @@ impl BackendFailure {
             model_state_preserved: false,
             source: Box::new(source),
         }
+    }
+
+    /// Converts a classified mechanism failure, retaining an existing backend failure intact.
+    pub fn classified(
+        source: impl oi_kit_inference_nn::ClassifiedError + Error + Send + Sync + 'static,
+    ) -> Self {
+        let kind = source.failure_kind();
+        Self::from_boxed_with_kind(Box::new(source), kind)
     }
 
     /// Returns the portable reason for failure.
@@ -85,48 +73,59 @@ impl BackendFailure {
 
     /// Preserves an already boxed failure and its original dynamic type.
     pub fn from_boxed_error(source: Box<dyn Error + Send + Sync>) -> Self {
-        match source.downcast::<Self>() {
-            Ok(error) => *error,
-            Err(source) => {
-                let kind = if let Some(error) =
-                    source.downcast_ref::<crate::SessionAuthorityError>()
-                {
-                    match error {
-                        crate::SessionAuthorityError::Busy => BackendFailureKind::Busy,
-                        crate::SessionAuthorityError::TicketExhausted => {
-                            BackendFailureKind::ResourceExhausted
-                        }
-                    }
-                } else if source.is::<crate::SessionAdmissionError>() {
-                    BackendFailureKind::InvalidSession
-                } else if let Some(error) = source.downcast_ref::<std::io::Error>() {
-                    match error.kind() {
-                        std::io::ErrorKind::OutOfMemory => BackendFailureKind::ResourceExhausted,
-                        std::io::ErrorKind::InvalidInput => BackendFailureKind::InvalidInput,
-                        std::io::ErrorKind::Unsupported => BackendFailureKind::Unsupported,
-                        _ => BackendFailureKind::Io,
-                    }
-                } else {
-                    BackendFailureKind::Other
-                };
-                Self {
-                    kind,
-                    operation: "backend operation",
-                    model_state_preserved: false,
-                    source,
-                }
-            }
+        let kind = failure_kind(source.as_ref());
+        Self::from_boxed_with_kind(source, kind)
+    }
+
+    fn from_boxed_with_kind(
+        source: Box<dyn Error + Send + Sync>,
+        kind: BackendFailureKind,
+    ) -> Self {
+        let source = match source.downcast::<Self>() {
+            Ok(error) => return *error,
+            Err(source) => source,
+        };
+        Self {
+            kind,
+            operation: "backend operation",
+            model_state_preserved: false,
+            source,
         }
+    }
+}
+
+impl oi_kit_inference_nn::ClassifiedError for BackendFailure {
+    fn failure_kind(&self) -> BackendFailureKind {
+        self.kind()
+    }
+}
+
+fn failure_kind(source: &(dyn Error + 'static)) -> BackendFailureKind {
+    if let Some(error) = source.downcast_ref::<BackendFailure>() {
+        error.kind()
+    } else if let Some(error) = source.downcast_ref::<oi_kit_inference_nn::Error>() {
+        error.kind()
+    } else if let Some(error) = source.downcast_ref::<crate::SessionAuthorityError>() {
+        authority_failure_kind(*error)
+    } else if source.is::<crate::SessionAdmissionError>() {
+        BackendFailureKind::InvalidSession
+    } else if let Some(error) = source.downcast_ref::<std::io::Error>() {
+        error.kind().into()
+    } else {
+        BackendFailureKind::Other
+    }
+}
+
+fn authority_failure_kind(error: crate::SessionAuthorityError) -> BackendFailureKind {
+    match error {
+        crate::SessionAuthorityError::Busy => BackendFailureKind::Busy,
+        crate::SessionAuthorityError::TicketExhausted => BackendFailureKind::ResourceExhausted,
     }
 }
 
 impl From<crate::SessionAuthorityError> for BackendFailure {
     fn from(source: crate::SessionAuthorityError) -> Self {
-        let kind = match source {
-            crate::SessionAuthorityError::Busy => BackendFailureKind::Busy,
-            crate::SessionAuthorityError::TicketExhausted => BackendFailureKind::ResourceExhausted,
-        };
-        Self::new(kind, source)
+        Self::new(authority_failure_kind(source), source)
     }
 }
 
@@ -138,19 +137,37 @@ impl From<crate::SessionAdmissionError> for BackendFailure {
 
 impl From<crate::parameters::ParameterError> for BackendFailure {
     fn from(error: crate::parameters::ParameterError) -> Self {
-        Self::from_error(error)
+        Self::new(error.failure_kind(), error)
     }
 }
 
 impl From<oi_kit_inference_nn::Error> for BackendFailure {
     fn from(error: oi_kit_inference_nn::Error) -> Self {
-        Self::from_error(error)
+        Self::new(error.kind(), error)
+    }
+}
+
+impl From<BackendFailure> for oi_kit_inference_nn::Error {
+    fn from(error: BackendFailure) -> Self {
+        Self::backend_source(error.kind(), error)
+    }
+}
+
+impl From<crate::SessionAuthorityError> for oi_kit_inference_nn::Error {
+    fn from(error: crate::SessionAuthorityError) -> Self {
+        Self::backend_source(authority_failure_kind(error), error)
+    }
+}
+
+impl From<crate::SessionAdmissionError> for oi_kit_inference_nn::Error {
+    fn from(error: crate::SessionAdmissionError) -> Self {
+        Self::backend_source(BackendFailureKind::InvalidSession, error)
     }
 }
 
 impl From<crate::capture::CaptureError> for BackendFailure {
     fn from(error: crate::capture::CaptureError) -> Self {
-        Self::from_error(error)
+        Self::new(error.failure_kind(), error)
     }
 }
 

@@ -60,11 +60,11 @@ pub fn v3_expert_realization_plan(
     oi_kit_inference_nn::Error,
 > {
     args.validate()
-        .map_err(oi_kit_inference_nn::Error::backend_source)?;
+        .map_err(oi_kit_inference_nn::Error::invalid_input_source)?;
     if let Some(geometry) = geometry {
         geometry
             .validate_for(args)
-            .map_err(oi_kit_inference_nn::Error::backend_source)?;
+            .map_err(oi_kit_inference_nn::Error::invalid_input_source)?;
     }
     let banks = v3::expert_bank_specs(args)?;
     if banks.is_empty() {
@@ -75,7 +75,7 @@ pub fn v3_expert_realization_plan(
         usize::try_from(args.num_nextn_predict_layers)
             .map_err(oi_kit_inference_nn::Error::backend)?,
     )
-    .map_err(oi_kit_inference_nn::Error::backend_source)?;
+    .map_err(oi_kit_inference_nn::Error::invalid_input_source)?;
     declared_expert_realization(
         banks,
         &layout,
@@ -95,18 +95,18 @@ pub fn v4_expert_realization_plan(
     oi_kit_inference_nn::Error,
 > {
     args.validate()
-        .map_err(oi_kit_inference_nn::Error::backend_source)?;
+        .map_err(oi_kit_inference_nn::Error::invalid_input_source)?;
     if let Some(geometry) = geometry {
         geometry
             .validate_for(args)
-            .map_err(oi_kit_inference_nn::Error::backend_source)?;
+            .map_err(oi_kit_inference_nn::Error::invalid_input_source)?;
     }
     let (_, layout) = parallel::execution_layout(
         usize::try_from(args.num_hidden_layers).map_err(oi_kit_inference_nn::Error::backend)?,
         usize::try_from(args.num_nextn_predict_layers)
             .map_err(oi_kit_inference_nn::Error::backend)?,
     )
-    .map_err(oi_kit_inference_nn::Error::backend_source)?;
+    .map_err(oi_kit_inference_nn::Error::invalid_input_source)?;
     declared_expert_realization(
         v4::expert_bank_specs(args)?,
         &layout,

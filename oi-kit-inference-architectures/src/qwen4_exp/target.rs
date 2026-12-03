@@ -87,7 +87,7 @@ impl TargetLimits {
                 workspace_bytes: self.selection_workspace,
             }
             .validate()
-            .map_err(Error::backend_source)?;
+            .map_err(Error::other_source)?;
         }
         Ok(())
     }
@@ -126,7 +126,7 @@ impl MixerSpec {
                     spec.parameters.projection.geometry.key_value_heads(),
                     spec.parameters.projection.geometry.key_dimensions(),
                 )
-                .map_err(Error::backend_source),
+                .map_err(Error::other_source),
         }
     }
 }
@@ -204,7 +204,7 @@ impl DeclareLogicalParameters for UnitSpec {
             }
         };
         oi_kit_inference_nn::validate_logical_parameter_topology(&parameters)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         Ok(parameters)
     }
 }
@@ -264,7 +264,7 @@ impl TargetSpec {
                             table,
                             limits.lookup_rows,
                         )
-                        .map_err(Error::backend_source)?;
+                        .map_err(Error::other_source)?;
                         if spec.embedding.max_tokens() < limits.invocation_tokens {
                             return Err(Error::backend(
                                 "lexical lookup cannot cover admitted invocation tokens",
@@ -444,7 +444,7 @@ impl DeclareLogicalParameters for TargetSpec {
             parameters.extend(unit.logical_parameters()?);
         }
         oi_kit_inference_nn::validate_logical_parameter_topology(&parameters)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         Ok(parameters)
     }
 }
@@ -464,7 +464,7 @@ impl<B: GroupedNeuralBackend + DistributedNeuralBackend> Mixer<B> {
         match spec {
             MixerSpec::Recurrent(s) => Ok(Self::Recurrent(RecurrentSublayer::new(s, context)?)),
             MixerSpec::Indexed(s) => Ok(Self::Indexed(
-                IndexedSublayer::new(s, context).map_err(Error::backend_source)?,
+                IndexedSublayer::new(s, context).map_err(Error::other_source)?,
             )),
         }
     }
@@ -519,7 +519,7 @@ impl BoundTargetSpec {
                 lexical
                     .embedding
                     .validate_hash(hash)
-                    .map_err(Error::backend_source)?;
+                    .map_err(Error::other_source)?;
                 if spec.config.eos.first().is_none_or(|&eos| {
                     !hash.matches_geometry(
                         spec.config.vocabulary as u64,
@@ -528,7 +528,7 @@ impl BoundTargetSpec {
                         spec.config.ngram.heads as usize,
                     )
                 }) {
-                    return Err(Error::backend_source(super::ngram::NGramError::Constants));
+                    return Err(Error::other_source(super::ngram::NGramError::Constants));
                 }
             }
         }
@@ -643,7 +643,7 @@ impl<B: GroupedNeuralBackend + DistributedNeuralBackend> TargetKernel<B> {
                 indexed
                     .limits
                     .validate::<B::Tensor>(indexed.state)
-                    .map_err(Error::backend_source)?;
+                    .map_err(Error::other_source)?;
             }
         }
         B::require_operator_capabilities("qwen4_exp target", spec.required_operators())?;
@@ -804,7 +804,7 @@ impl<B: GroupedNeuralBackend + DistributedNeuralBackend> TargetKernel<B> {
                 Some(request.position_delta()),
                 context,
             )
-            .map_err(Error::backend_source)?;
+            .map_err(Error::invalid_input_source)?;
         }
         let spec = self
             .spec
@@ -831,7 +831,7 @@ impl<B: GroupedNeuralBackend + DistributedNeuralBackend> TargetKernel<B> {
                     context,
                     instrumentation,
                 )
-                .map_err(Error::backend_source)?,
+                .map_err(Error::other_source)?,
             (
                 UnitSpec::Decoder {
                     layer,
@@ -869,7 +869,7 @@ impl<B: GroupedNeuralBackend + DistributedNeuralBackend> TargetKernel<B> {
                             context,
                             instrumentation,
                         )
-                        .map_err(Error::backend_source)?,
+                        .map_err(Error::other_source)?,
                     _ => return Err(Error::backend("target mixer does not match declared unit")),
                 };
                 forward_feed_forward(
@@ -893,7 +893,7 @@ impl<B: GroupedNeuralBackend + DistributedNeuralBackend> TargetKernel<B> {
         };
         if index == 0 {
             super::position::commit::<B, _>(state, request.position_delta(), context)
-                .map_err(Error::backend_source)?;
+                .map_err(Error::invalid_input_source)?;
         }
         Ok(result)
     }

@@ -131,7 +131,7 @@ pub fn prepared_semantic_tokens<T: Tensor>(
                         .metadata_value(oi_kit_inference_core::InputMetadataKey::OriginalTokenIds)
                     {
                         if ids.shape() != [1, i32::try_from(*positions).map_err(Error::backend)?] {
-                            return Err(Error::backend_source(
+                            return Err(Error::invalid_input_source(
                                 oi_kit_inference_runtime::TokenInputError::Geometry,
                             ));
                         }
@@ -142,7 +142,7 @@ pub fn prepared_semantic_tokens<T: Tensor>(
                                     | oi_kit_inference_nn::TensorElementType::U32
                             )
                         ) {
-                            return Err(Error::backend_source(
+                            return Err(Error::invalid_input_source(
                                 oi_kit_inference_runtime::TokenInputError::ScalarType,
                             ));
                         }
@@ -150,7 +150,7 @@ pub fn prepared_semantic_tokens<T: Tensor>(
                     }
                     match policy {
                         ProjectedTokenPolicy::Placeholder(id) => placeholder(id, *positions),
-                        ProjectedTokenPolicy::Required => Err(Error::backend_source(
+                        ProjectedTokenPolicy::Required => Err(Error::invalid_input_source(
                             oi_kit_inference_core::PreparedInputError::MissingMetadata {
                                 part: index,
                                 modality: part.modality(),

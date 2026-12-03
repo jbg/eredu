@@ -105,8 +105,8 @@ impl ProcessorConfig {
 
     /// Decoder positions occupied by a finite clip after the encoder's final flush.
     pub fn audio_positions(self, frames: usize) -> Result<usize, Error> {
-        let frames = i32::try_from(frames).map_err(Error::backend_source)?;
-        usize::try_from(encoder::frame_tokens(frames, true)).map_err(Error::backend_source)
+        let frames = i32::try_from(frames).map_err(Error::from)?;
+        usize::try_from(encoder::frame_tokens(frames, true)).map_err(Error::from)
     }
 
     /// Builds the portable host transform for mono PCM at the checkpoint rate.

@@ -35,12 +35,12 @@ impl Declaration {
         }
         args.vision
             .validate_for(crate::qwen::vision::VisionMode::DeepStack)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::invalid_input_source)?;
         if args.vision.out_hidden_size != args.text.hidden_size {
             return Err(Error::backend("VL vision output differs from text width"));
         }
         let state = super::state_layout_with_text_state(&text, text.common().state_layout())
-            .map_err(Error::backend_source)?;
+            .map_err(Error::invalid_input_source)?;
         Ok(Self {
             args,
             text_scope: text,

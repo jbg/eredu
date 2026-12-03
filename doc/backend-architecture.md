@@ -20,13 +20,17 @@ application → oi-kit-inference facade and feature-gated wiring → concrete ba
 | --- | --- |
 | GGUF bytes and encodings, checkpoint views, recipes and leases | `oi-kit-inference-gguf` defines the encoding. `oi-kit-inference-checkpoint` supplies prepared sources. |
 | Tokenization, templates, host image/audio preparation | `oi-kit-inference-text` and `oi-kit-inference-media`. Application generation policy belongs in the facade. |
-| Tensor operations and shared neural components | `oi-kit-inference-nn` defines operands, arithmetic, shapes and results. |
+| Tensor operations and shared neural components | `oi-kit-inference-nn` defines operands, arithmetic, shapes and results. Its error carries the portable failure kind explicitly. Core re-exports the kind and retains the neural error as the source when converting it to an application failure. |
 | Execution capabilities, submission authority, completion and transport contracts | `oi-kit-inference-core`. Keep errors crossing the public API backend-neutral. |
 | Planning, scheduling, cache transactions, residency, budgets and controlled advancement | `oi-kit-inference-runtime`. Selection can inspect native capability facts before allocating a device or tensor. |
 | Model equations, logical layer visits, parameter ownership, processor and partition semantics | `oi-kit-inference-architectures` for language and multimodal families, `oi-kit-inference-codec` for audio codecs. |
 | Materialization, kernels, native cache buffers, transfers, collectives and resource lifetime | `oi-kit-inference-backend-*`. Select kernels from operand encodings, arithmetic, layout and device capabilities. |
 | Artifact-to-session orchestration, then public entry points and feature selection | `oi-kit-inference/src/runtime`, then `oi-kit-inference/src/api` and the facade's backend wiring. |
 | Reference comparisons and application decisions | `oi-kit-inference-evaluation` owns metrics. `oi-kit-inference-recommendation`, CLI clients and downstream applications own application policy. |
+
+The dependency-free `oi-kit-inference-failure` crate owns the shared failure kind and classification trait used by neural contracts, checkpoint storage and safemlx. MLX sampling preserves typed Rust causes and classifies native C++ exceptions at the C error callback. A native failure with no recognized category carries `Other`.
+
+Mechanisms that pass errors into neural execution supply the kind through `ClassifiedError` or a typed conversion to `nn::Error`. A wrapper forwards the kind of its underlying failure and keeps the source available for diagnostics.
 
 Portable crates build independently of native runtimes. Native implementations depend on neutral contracts and supply mechanisms to the portable driver. The default workspace lint forbids unsafe Rust. The exceptions cover the `safemlx` native wrapper, raw `safemlx-sys` bindings and the `oi-kit-inference-ios` example's C ABI. [Repository boundary rules](../AGENTS.md#dependency-direction)
 

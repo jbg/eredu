@@ -978,7 +978,7 @@ where
         Self: 'a,
         B::Tensor: 'a;
     /// Concrete architecture or backend failure.
-    type Error: std::error::Error + Send + Sync + 'static;
+    type Error: std::error::Error + Send + Sync + 'static + oi_kit_inference_nn::ClassifiedError;
 
     /// Meaning of the complete output for this invocation. Context-only outputs
     /// return `None` and never enter the model-score observation seam.
@@ -1979,7 +1979,7 @@ where
     pub fn into_architecture(self) -> E {
         match self {
             Self::Architecture(error) => error,
-            error => oi_kit_inference_nn::Error::backend_source(error).into(),
+            error => oi_kit_inference_nn::Error::other_source(error).into(),
         }
     }
 }
@@ -2395,8 +2395,8 @@ where
 {
     /// Concrete lease owning one populated unit and all residency guards.
     type Lease: std::ops::DerefMut<Target = U>;
-    /// Concrete acquisition or completion failure.
-    type Error;
+    /// Concrete acquisition or completion failure with its neural classification.
+    type Error: Into<oi_kit_inference_nn::Error> + oi_kit_inference_nn::ClassifiedError;
 
     /// Allows dependent groups in a serial graph to remain lazy on the caller's
     /// executor. All unit parameters remain owned through the surrounding
@@ -2646,6 +2646,35 @@ where
     /// Backend-native graph submission or dependency ordering failed.
     #[error("layerwise backend submission failed: {0}")]
     Submission(String),
+}
+
+impl<A, P> oi_kit_inference_nn::ClassifiedError for LayerwiseRuntimeError<A, P>
+where
+    A: std::error::Error + Send + Sync + oi_kit_inference_nn::ClassifiedError + 'static,
+    P: std::error::Error + Send + Sync + oi_kit_inference_nn::ClassifiedError + 'static,
+{
+    fn failure_kind(&self) -> oi_kit_inference_nn::BackendFailureKind {
+        use oi_kit_inference_nn::BackendFailureKind;
+        match self {
+            Self::Architecture(error) => oi_kit_inference_nn::ClassifiedError::failure_kind(error),
+            Self::Policy(error) => oi_kit_inference_nn::ClassifiedError::failure_kind(error),
+            Self::State(_) | Self::Layout(_) => BackendFailureKind::InvalidInput,
+            Self::Submission(_) => BackendFailureKind::Other,
+        }
+    }
+}
+
+impl<A, P> From<LayerwiseRuntimeError<A, P>> for oi_kit_inference_nn::Error
+where
+    A: std::error::Error + Send + Sync + oi_kit_inference_nn::ClassifiedError + 'static,
+    P: std::error::Error + Send + Sync + oi_kit_inference_nn::ClassifiedError + 'static,
+{
+    fn from(error: LayerwiseRuntimeError<A, P>) -> Self {
+        Self::backend_source(
+            oi_kit_inference_nn::ClassifiedError::failure_kind(&error),
+            error,
+        )
+    }
 }
 
 impl<A: std::fmt::Display, P: std::fmt::Display> From<crate::ArchitectureExecutionLayoutError<A>>
@@ -4611,6 +4640,21 @@ pub enum ResidentUnitWindowError {
         /// Conflicting index.
         index: usize,
     },
+}
+impl oi_kit_inference_nn::ClassifiedError for ResidentUnitWindowError {
+    fn failure_kind(&self) -> oi_kit_inference_nn::BackendFailureKind {
+        use oi_kit_inference_nn::BackendFailureKind;
+        match self {
+            Self::AlreadyAcquired { .. } => BackendFailureKind::Busy,
+            _ => BackendFailureKind::InvalidInput,
+        }
+    }
+}
+
+impl From<ResidentUnitWindowError> for oi_kit_inference_nn::Error {
+    fn from(error: ResidentUnitWindowError) -> Self {
+        Self::invalid_input_source(error)
+    }
 }
 
 #[cfg(test)]

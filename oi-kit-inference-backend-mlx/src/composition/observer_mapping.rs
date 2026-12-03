@@ -65,7 +65,7 @@ impl ObserverTensorMapping for TensorToArray {
     }
 
     fn invocation_error(error: Error) -> oi_kit_inference_nn::Error {
-        oi_kit_inference_nn::Error::backend_source(error)
+        oi_kit_inference_nn::Error::from(error)
     }
 
     fn observer_error(error: oi_kit_inference_nn::Error) -> Error {

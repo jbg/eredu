@@ -48,7 +48,7 @@ pub(crate) fn import_matrix_bytes(
         .is_cuda()
         .then(|| bind_native_blocks(bytes, format, rows, row_bytes, device).map(Arc::new))
         .transpose()
-        .map_err(Error::backend_source)?;
+        .map_err(Error::other_source)?;
     value.packed = Some(PackedParameter { format, cuda });
     Ok(value)
 }
@@ -282,7 +282,7 @@ pub(crate) fn matrix_slot(
                 .weight_quantization()
                 .expect("packed word encoding")
                 .packed_word_geometry(columns as usize)
-                .map_err(Error::backend_source)?
+                .map_err(Error::other_source)?
                 .word_columns();
             Ok((
                 CandleTensor::wrap(
@@ -312,7 +312,7 @@ pub(crate) fn matrix_slot(
             ggml_type,
             endian: Endian::Little,
         } if supports_packed_matrix(context.placement(), ggml_type, 2) => {
-            let (block, bytes) = ggml_type.block_and_bytes().map_err(Error::backend_source)?;
+            let (block, bytes) = ggml_type.block_and_bytes().map_err(Error::other_source)?;
             let (rows, columns) = (rows as usize, columns as usize);
             if !columns.is_multiple_of(block as usize) {
                 return Err(Error::backend(
@@ -320,7 +320,7 @@ pub(crate) fn matrix_slot(
                 ));
             }
             let row_bytes = columns / block as usize * bytes as usize;
-            i32::try_from(row_bytes).map_err(Error::backend_source)?;
+            i32::try_from(row_bytes).map_err(Error::from)?;
             let mut slot = CandleTensor::wrap(packed_slot(&[rows, row_bytes], &context.device))?;
             if context.device.is_cuda() {
                 slot.packed = Some(PackedParameter {
@@ -613,7 +613,7 @@ impl PackedMatrix {
         context: &CandleContext,
     ) -> Result<CandleTensor, Error> {
         self.check_weight(weight, &context.device)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::other_source)?;
         if let Some(weight) = self.cuda_weights(weight) {
             return CandleTensor::wrap((|| {
                 let ids = crate::tensor::checked_gather_indices(&input.value, self.rows as i64)?;
@@ -633,11 +633,11 @@ impl PackedMatrix {
         #[cfg(all(feature = "metal", target_os = "macos"))]
         if context.placement().is_metal() && optimized_metal(self.ggml_type) {
             let ids = crate::tensor::checked_gather_indices(&input.value, self.rows as i64)
-                .map_err(Error::backend_source)?
+                .map_err(Error::other_source)?
                 .into_iter()
                 .map(u32::try_from)
                 .collect::<Result<Vec<_>, _>>()
-                .map_err(Error::backend_source)?;
+                .map_err(Error::from)?;
             let mut shape = input.value.dims().to_vec();
             shape.push(self.columns);
             return CandleTensor::wrap(crate::metal_quantized::embedding(
@@ -650,7 +650,7 @@ impl PackedMatrix {
             ));
         }
         let ids = crate::tensor::checked_gather_indices(&input.value, self.rows as i64)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::other_source)?;
         let mut shape = input.value.dims().to_vec();
         shape.push(self.columns);
         if ids.is_empty() {
@@ -676,7 +676,7 @@ impl PackedMatrix {
             })());
         }
         let decoder = oi_kit_inference_gguf::BlockDecoder::new(self.ggml_type, Endian::Little)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::other_source)?;
         let count = ids
             .len()
             .checked_mul(self.columns)
@@ -693,7 +693,7 @@ impl PackedMatrix {
                 }
                 Ok(())
             })
-            .map_err(Error::backend_source)?;
+            .map_err(Error::other_source)?;
         } else {
             // Materialize at most one encoded row when the view is strided.
             for (id, row) in ids.into_iter().zip(output.chunks_exact_mut(self.columns)) {
@@ -701,13 +701,13 @@ impl PackedMatrix {
                     .value
                     .narrow(0, id as usize, 1)
                     .and_then(|row| row.contiguous())
-                    .map_err(Error::backend_source)?;
+                    .map_err(Error::other_source)?;
                 self.with_blocks(&encoded, 1, |encoded| {
                     decoder
                         .decode_into(encoded, row)
                         .map_err(candle_core::Error::wrap)
                 })
-                .map_err(Error::backend_source)?;
+                .map_err(Error::other_source)?;
             }
         }
         CandleTensor::wrap(NativeTensor::from_vec(output, shape, &context.device))

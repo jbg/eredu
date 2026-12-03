@@ -58,6 +58,21 @@ pub enum RefinementError<E> {
     Backend(#[source] E),
 }
 
+impl<E: oi_kit_inference_nn::ClassifiedError> oi_kit_inference_nn::ClassifiedError
+    for RefinementError<E>
+{
+    fn failure_kind(&self) -> oi_kit_inference_nn::BackendFailureKind {
+        use oi_kit_inference_nn::BackendFailureKind as Kind;
+        match self {
+            Self::Backend(e) => e.failure_kind(),
+            Self::Policy(e) => e.failure_kind(),
+            Self::Geometry | Self::MaskedNumerical(_) => Kind::InvalidInput,
+            Self::Finished => Kind::InvalidSession,
+            Self::MaskedExhausted { .. } => Kind::ResourceExhausted,
+        }
+    }
+}
+
 /// Complete single-block sampler state, excluding retained model context.
 ///
 /// Native values are immutable. Copying the structure copies the random stream

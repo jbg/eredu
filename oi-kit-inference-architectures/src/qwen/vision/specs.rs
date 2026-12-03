@@ -163,8 +163,7 @@ impl DeclareLogicalParameters for AttentionSpec {
         }
         let mut p = self.qkv.logical_parameters()?;
         p.extend(self.output.logical_parameters()?);
-        oi_kit_inference_nn::validate_logical_parameter_topology(&p)
-            .map_err(Error::backend_source)?;
+        oi_kit_inference_nn::validate_logical_parameter_topology(&p).map_err(Error::from)?;
         Ok(p)
     }
 }
@@ -276,8 +275,7 @@ impl DeclareLogicalParameters for BlockSpec {
         p.extend(self.norms[1].logical_parameters()?);
         p.extend(self.attention.logical_parameters()?);
         p.extend(self.feed_forward.logical_parameters()?);
-        oi_kit_inference_nn::validate_logical_parameter_topology(&p)
-            .map_err(Error::backend_source)?;
+        oi_kit_inference_nn::validate_logical_parameter_topology(&p).map_err(Error::from)?;
         Ok(p)
     }
 }
@@ -426,7 +424,6 @@ pub(super) fn parameter_construction(
         .into_iter()
         .flatten()
         .collect::<Vec<_>>();
-    oi_kit_inference_nn::validate_logical_parameter_topology(&declarations)
-        .map_err(Error::backend_source)?;
+    oi_kit_inference_nn::validate_logical_parameter_topology(&declarations).map_err(Error::from)?;
     Ok(specs)
 }

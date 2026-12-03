@@ -220,10 +220,6 @@ impl Retention for SnapshotRetention {
     fn observe(&self, _: Status) {}
 }
 
-fn failure(error: impl std::error::Error + Send + Sync + 'static) -> BackendFailure {
-    BackendFailure::from_error(error)
-}
-
 impl oi_kit_inference_core::realtime_mechanisms::RealtimeGraphResources for MlxComponentBinder {
     type Backend = MlxNeuralBackend;
     type Sampling = MlxSamplingBackend;
@@ -235,14 +231,14 @@ impl oi_kit_inference_core::realtime_mechanisms::RealtimeGraphResources for MlxC
     fn open_input_recovery(
         _context: &Stream,
     ) -> Result<impl Sized + 'static + use<>, BackendFailure> {
-        Recovery::begin(Vec::<safemlx::Array>::new()).map_err(failure)
+        Recovery::begin(Vec::<safemlx::Array>::new()).map_err(BackendFailure::classified)
     }
 
     fn hold_fork_retention(
         _context: &Stream,
         retention: SnapshotRetention,
     ) -> Result<impl Sized + 'static + use<>, BackendFailure> {
-        Recovery::begin(retention).map_err(failure)
+        Recovery::begin(retention).map_err(BackendFailure::classified)
     }
 }
 
@@ -251,7 +247,7 @@ impl oi_kit_inference_core::realtime_mechanisms::RealtimeStartupMechanisms for M
     type Completion = super::realtime::MlxRealtimeCompletion;
 
     fn realize_random(&self, seed: u64) -> Result<Self::Random, BackendFailure> {
-        RandomState::with_seed(seed).map_err(failure)
+        RandomState::with_seed(seed).map_err(BackendFailure::classified)
     }
 }
 

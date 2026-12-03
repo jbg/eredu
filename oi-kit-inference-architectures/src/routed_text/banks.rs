@@ -300,7 +300,7 @@ where
             Self::Gated(p) => ParameterProvider::<B>::forward_compact_grouped_uncombined(
                 p, resident, request, context,
             ),
-            _ => Err(oi_kit_inference_nn::Error::backend_source(
+            _ => Err(oi_kit_inference_nn::Error::from(
                 oi_kit_inference_nn::UncombinedGroupedOutputUnavailable,
             )),
         }
@@ -316,7 +316,7 @@ where
             Self::Gated(p) => {
                 ParameterProvider::<B>::forward_grouped_uncombined(p, resident, request, context)
             }
-            _ => Err(oi_kit_inference_nn::Error::backend_source(
+            _ => Err(oi_kit_inference_nn::Error::from(
                 oi_kit_inference_nn::UncombinedGroupedOutputUnavailable,
             )),
         }
@@ -444,7 +444,7 @@ where
             Self::Gated(p) => ParameterProvider::<B>::forward_compact_grouped_uncombined(
                 p, resident, request, context,
             ),
-            _ => Err(oi_kit_inference_nn::Error::backend_source(
+            _ => Err(oi_kit_inference_nn::Error::from(
                 oi_kit_inference_nn::UncombinedGroupedOutputUnavailable,
             )),
         }
@@ -460,7 +460,7 @@ where
             Self::Gated(p) => {
                 ParameterProvider::<B>::forward_grouped_uncombined(p, resident, request, context)
             }
-            _ => Err(oi_kit_inference_nn::Error::backend_source(
+            _ => Err(oi_kit_inference_nn::Error::from(
                 oi_kit_inference_nn::UncombinedGroupedOutputUnavailable,
             )),
         }
@@ -701,7 +701,7 @@ where
     > {
         match self {
             Self::Gated(p) => oi_kit_inference_runtime::TensorParallelParameterProvider::<B>::forward_compact_grouped_uncombined_tensor_parallel(p, resident, request, partitions, context),
-            _ => Err(oi_kit_inference_nn::Error::backend_source(oi_kit_inference_nn::UncombinedGroupedOutputUnavailable)),
+            _ => Err(oi_kit_inference_nn::Error::from(oi_kit_inference_nn::UncombinedGroupedOutputUnavailable)),
         }
     }
 
@@ -717,7 +717,7 @@ where
     > {
         match self {
             Self::Gated(p) => oi_kit_inference_runtime::TensorParallelParameterProvider::<B>::forward_grouped_uncombined_tensor_parallel(p, resident, request, partitions, context),
-            _ => Err(oi_kit_inference_nn::Error::backend_source(oi_kit_inference_nn::UncombinedGroupedOutputUnavailable)),
+            _ => Err(oi_kit_inference_nn::Error::from(oi_kit_inference_nn::UncombinedGroupedOutputUnavailable)),
         }
     }
 
@@ -796,7 +796,7 @@ where
     > {
         match self {
             Self::Gated(p) => oi_kit_inference_runtime::TensorParallelParameterProvider::<B>::forward_compact_grouped_uncombined_tensor_parallel(p, resident, request, partitions, context),
-            _ => Err(oi_kit_inference_nn::Error::backend_source(oi_kit_inference_nn::UncombinedGroupedOutputUnavailable)),
+            _ => Err(oi_kit_inference_nn::Error::from(oi_kit_inference_nn::UncombinedGroupedOutputUnavailable)),
         }
     }
 
@@ -812,7 +812,7 @@ where
     > {
         match self {
             Self::Gated(p) => oi_kit_inference_runtime::TensorParallelParameterProvider::<B>::forward_grouped_uncombined_tensor_parallel(p, resident, request, partitions, context),
-            _ => Err(oi_kit_inference_nn::Error::backend_source(oi_kit_inference_nn::UncombinedGroupedOutputUnavailable)),
+            _ => Err(oi_kit_inference_nn::Error::from(oi_kit_inference_nn::UncombinedGroupedOutputUnavailable)),
         }
     }
 

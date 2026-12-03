@@ -189,7 +189,7 @@ impl DsparkHeadDefinition {
             }
         }
         oi_kit_inference_nn::validate_logical_parameter_topology(&projected.logical_parameters()?)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         Ok(projected)
     }
     /// Validates geometry without creating native parameters or allocating a tensor.
@@ -222,7 +222,7 @@ impl DsparkHeadDefinition {
             layout,
         };
         oi_kit_inference_nn::validate_logical_parameter_topology(&definition.logical_parameters()?)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         Ok(definition)
     }
     pub(super) fn append_parameters(

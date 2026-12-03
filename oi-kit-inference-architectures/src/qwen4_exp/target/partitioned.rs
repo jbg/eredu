@@ -279,7 +279,7 @@ where
         match incoming {
             Some((hidden, boundary)) => {
                 if hidden.shape().get(..2) != Some(&[input.batch, input.tokens]) {
-                    return Err(Error::backend_source(
+                    return Err(Error::other_source(
                         super::super::input::RequestError::Boundary,
                     ));
                 }

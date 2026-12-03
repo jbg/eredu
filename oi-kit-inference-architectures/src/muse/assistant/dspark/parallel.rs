@@ -11,7 +11,7 @@ impl DsparkHeadDefinition {
     /// Exact I64 token mapping remains separate from floating-point projections.
     pub fn parameter_description(&self) -> Result<ArchitectureParameterDescription, Error> {
         let graph = ExecutionGraph::chain(self.units.iter().map(|unit| unit.group))
-            .map_err(Error::backend_source)?;
+            .map_err(Error::invalid_input_source)?;
         let mut owned = Vec::new();
         for unit in &self.units {
             let group = logical_parameter_group(
@@ -21,14 +21,14 @@ impl DsparkHeadDefinition {
                 &unit.module,
                 |_| MemberSharding::Replicated,
             )
-            .map_err(Error::backend_source)?;
+            .map_err(Error::invalid_input_source)?;
             let owner = ParameterGroupOwner::execution_unit(
-                ExecutionGroupId::new(unit.group).map_err(Error::backend_source)?,
+                ExecutionGroupId::new(unit.group).map_err(Error::invalid_input_source)?,
                 0,
             );
             owned.push(OwnedParameterGroupSpec::new(owner, group));
         }
         ArchitectureParameterDescription::from_owned(&graph, &self.layout, owned)
-            .map_err(Error::backend_source)
+            .map_err(Error::invalid_input_source)
     }
 }

@@ -15,9 +15,9 @@ pub(crate) fn ordered_lookup_sum(
     #[cfg(all(feature = "metal", not(feature = "cuda")))]
     if stream
         .get_device()
-        .map_err(Error::backend_source)?
+        .map_err(Error::classified)?
         .get_type()
-        .map_err(Error::backend_source)?
+        .map_err(Error::classified)?
         == safemlx::DeviceType::Gpu
     {
         use safemlx::{
@@ -47,22 +47,20 @@ pub(crate) fn ordered_lookup_sum(
                     stream,
                 )
             })
-            .map_err(Error::backend_source)?;
+            .map_err(Error::classified)?;
         super::tensor::register_device_validation(
             valid
                 .logical_not(stream)
                 .and_then(|invalid| invalid.any(false, stream))
-                .map_err(Error::backend_source)?,
+                .map_err(Error::classified)?,
             "ordered codebook index is outside its signed gather domain and PAD",
         )
-        .map_err(Error::backend_source)?;
+        .map_err(Error::classified)?;
         let table = table
             .as_array()
             .contiguous(false, stream)
-            .map_err(Error::backend_source)?;
-        let ids = ids
-            .contiguous(false, stream)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::classified)?;
+        let ids = ids.contiguous(false, stream).map_err(Error::classified)?;
         let config = CustomKernelConfig::new()
             .with_template_arg_int("DEPTH", depth)
             .with_template_arg_int("VOCABULARY", vocabulary)
@@ -89,7 +87,7 @@ pub(crate) fn ordered_lookup_sum(
                     .expect("initialized codebook kernel")
                     .apply_one_device([&table, &ids], &config, stream)
             })
-            .map_err(Error::backend_source)?;
+            .map_err(Error::classified)?;
         return Ok(MlxTensor::from_array(output));
     }
     oi_kit_inference_nn::codebooks::ordered_codebook_lookup_sum(table, codes, stream)

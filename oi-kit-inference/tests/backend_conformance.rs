@@ -166,6 +166,17 @@ enum MockError {
     Speculative(#[source] Box<dyn std::error::Error + Send + Sync>),
 }
 
+impl oi_kit_inference_nn::ClassifiedError for MockError {
+    fn failure_kind(&self) -> oi_kit_inference_nn::BackendFailureKind {
+        use oi_kit_inference_nn::BackendFailureKind;
+        match self {
+            Self::Authority(e) => oi_kit_inference_core::BackendFailure::from(*e).kind(),
+            Self::Admission(_) => BackendFailureKind::InvalidSession,
+            Self::Capture(_) | Self::Token(_) | Self::Speculative(_) => BackendFailureKind::Other,
+        }
+    }
+}
+
 impl TokenOutput for MockToken {
     type Error = MockError;
 

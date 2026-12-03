@@ -1454,6 +1454,11 @@ pub enum ArchitectureBoundaryError {
         detail: String,
     },
 }
+impl From<ArchitectureBoundaryError> for oi_kit_inference_nn::Error {
+    fn from(error: ArchitectureBoundaryError) -> Self {
+        Self::invalid_input_source(error)
+    }
+}
 
 /// Input, output, and pinned static-module ownership for one partition.
 #[derive(Debug, Clone, Eq, PartialEq)]
@@ -2689,6 +2694,19 @@ where
     /// Architecture-owned partition entry failed.
     #[error("partition architecture entry failed: {0}")]
     Architecture(#[source] E),
+}
+impl<E: std::error::Error + Send + Sync + oi_kit_inference_nn::ClassifiedError + 'static>
+    From<LayeredPartitionBeginError<E>> for oi_kit_inference_nn::Error
+{
+    fn from(error: LayeredPartitionBeginError<E>) -> Self {
+        let kind = match &error {
+            LayeredPartitionBeginError::Architecture(error) => error.failure_kind(),
+            LayeredPartitionBeginError::MissingState { .. } => {
+                oi_kit_inference_nn::BackendFailureKind::InvalidSession
+            }
+        };
+        Self::backend_source(kind, error)
+    }
 }
 
 /// Invalid concrete realization or boundary use of a layered partition.

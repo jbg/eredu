@@ -133,7 +133,7 @@ pub fn parameter_description(
 ) -> Result<ArchitectureParameterDescription, Error> {
     let (graph, units) = graph(config)?;
     let mut owned = super::parallel::parameter_description(config)
-        .map_err(Error::backend_source)?
+        .map_err(Error::invalid_input_source)?
         .groups()
         .to_vec();
     let vision = config
@@ -142,7 +142,7 @@ pub fn parameter_description(
         .ok_or_else(|| Error::backend("composite requires an image tower"))?;
     for group in
         crate::gemma4::vision::parameters::static_groups(vision, "model.encoder.vision_tower")
-            .map_err(Error::backend_source)?
+            .map_err(Error::invalid_input_source)?
     {
         owned.push(OwnedParameterGroupSpec::new(
             ParameterGroupOwner::static_role("vision"),
@@ -163,7 +163,7 @@ pub fn parameter_description(
             "model.encoder.vision_tower",
             index,
         )
-        .map_err(Error::backend_source)?
+        .map_err(Error::invalid_input_source)?
         {
             owned.push(OwnedParameterGroupSpec::new(
                 ParameterGroupOwner::execution_unit(units.group_id(0).unwrap().clone(), index),
@@ -172,7 +172,7 @@ pub fn parameter_description(
         }
     }
     ArchitectureParameterDescription::from_owned(&graph, &units, owned)
-        .map_err(Error::backend_source)
+        .map_err(Error::invalid_input_source)
 }
 
 const COMPONENT_ID: &str = "diffusion_gemma_composite";
@@ -224,7 +224,7 @@ fn component_state(
             geometry
                 .text
                 .validate_for(config)
-                .map_err(Error::backend_source)?;
+                .map_err(Error::invalid_input_source)?;
             let range = geometry.text.units();
             if geometry.vision_units.start > geometry.vision_units.end
                 || geometry.vision_units.end > vision_layers
@@ -251,7 +251,7 @@ fn component_state(
             }
             Ok(geometry.complete_state.clone())
         }
-        None => super::state_layout(config).map_err(Error::backend_source),
+        None => super::state_layout(config).map_err(Error::invalid_input_source),
     }
 }
 

@@ -22,6 +22,7 @@ targets = [
 ]
 
 [dependencies]
+oi-kit-inference-failure.workspace = true
 safemlx-sys = { workspace = true, default-features = false }
 safemlx-internal-macros.workspace = true
 half = "2"

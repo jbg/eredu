@@ -32,7 +32,11 @@ pub trait RealtimeGraphMechanisms<B: NeuralBackend>: Sized {
     fn components(&self) -> &Self::Components;
 
     /// Native sampling failure retained as a source.
-    type SamplingError: std::error::Error + Send + Sync + 'static;
+    type SamplingError: std::error::Error
+        + oi_kit_inference_nn::ClassifiedError
+        + Send
+        + Sync
+        + 'static;
     /// Existing sampling mechanism on the same context.
     type Sampling: DenseSamplingBackend<
         Logits = B::Tensor,

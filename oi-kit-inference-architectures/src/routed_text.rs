@@ -3909,7 +3909,7 @@ where
             GroupedRouteKind::OwnerLocal,
             context,
         )
-        .map_err(oi_kit_inference_nn::Error::backend_source)
+        .map_err(oi_kit_inference_nn::Error::from)
     }
 
     fn forward_grouped_uncombined(
@@ -3925,7 +3925,7 @@ where
             GroupedRouteKind::Original,
             context,
         )
-        .map_err(oi_kit_inference_nn::Error::backend_source)
+        .map_err(oi_kit_inference_nn::Error::from)
     }
 
     fn forward_grouped(
@@ -4031,7 +4031,7 @@ where
             GroupedRouteKind::OwnerLocal,
             context,
         )
-        .map_err(oi_kit_inference_nn::Error::backend_source)
+        .map_err(oi_kit_inference_nn::Error::from)
     }
 
     fn forward_grouped_uncombined_tensor_parallel(
@@ -4052,7 +4052,7 @@ where
             GroupedRouteKind::Original,
             context,
         )
-        .map_err(oi_kit_inference_nn::Error::backend_source)
+        .map_err(oi_kit_inference_nn::Error::from)
     }
 
     fn forward_grouped_tensor_parallel(
@@ -4374,7 +4374,7 @@ pub trait RoutedGroupedOperationValidation {
             &declarations,
             |_| oi_kit_inference_runtime::MemberSharding::Replicated,
         )
-        .map_err(oi_kit_inference_nn::Error::backend_source)?;
+        .map_err(oi_kit_inference_nn::Error::invalid_input_source)?;
         let mut shapes = group
             .members()
             .iter()
@@ -4419,7 +4419,7 @@ where
         Bank: AddressableGroupedBank<B>,
         Bank::Error: std::fmt::Display,
     {
-        Err(oi_kit_inference_nn::Error::backend_source(
+        Err(oi_kit_inference_nn::Error::from(
             oi_kit_inference_nn::UncombinedGroupedOutputUnavailable,
         ))
     }
@@ -4462,7 +4462,7 @@ where
         Bank: AddressableGroupedBank<B>,
         Bank::Error: std::fmt::Display,
     {
-        Err(oi_kit_inference_nn::Error::backend_source(
+        Err(oi_kit_inference_nn::Error::from(
             oi_kit_inference_nn::UncombinedGroupedOutputUnavailable,
         ))
     }
@@ -4524,7 +4524,7 @@ where
         Bank::Error: std::fmt::Display,
     {
         bank.gated_product_groups(acquisition, spec, context)
-            .map_err(oi_kit_inference_nn::Error::backend_source)?
+            .map_err(oi_kit_inference_nn::Error::classified)?
             .forward_uncombined(input, routes, context, observer)
     }
 
@@ -4543,10 +4543,8 @@ where
     {
         let mut groups = bank
             .gated_product_groups(acquisition, spec, context)
-            .map_err(oi_kit_inference_nn::Error::backend_source)?;
-        groups
-            .forward_grouped_with_unit_observer(input, routes, context, observer)
-            .map_err(oi_kit_inference_nn::Error::backend_source)
+            .map_err(oi_kit_inference_nn::Error::classified)?;
+        groups.forward_grouped_with_unit_observer(input, routes, context, observer)
     }
 }
 
@@ -4573,7 +4571,7 @@ where
     {
         let mut groups = bank
             .gated_product_groups(acquisition, spec, context)
-            .map_err(oi_kit_inference_nn::Error::backend_source)?;
+            .map_err(oi_kit_inference_nn::Error::classified)?;
         B::gated_product_groups_uncombined_tensor_parallel(
             &mut groups,
             input,
@@ -4603,7 +4601,7 @@ where
     {
         let mut groups = bank
             .gated_product_groups(acquisition, spec, context)
-            .map_err(oi_kit_inference_nn::Error::backend_source)?;
+            .map_err(oi_kit_inference_nn::Error::classified)?;
         B::gated_product_groups_tensor_parallel_with_unit_observer(
             &mut groups,
             input,
@@ -4612,7 +4610,6 @@ where
             context,
             observer,
         )
-        .map_err(oi_kit_inference_nn::Error::backend_source)
     }
 }
 
@@ -4655,10 +4652,8 @@ where
     {
         let mut groups = bank
             .relu2_groups(acquisition, spec, context)
-            .map_err(oi_kit_inference_nn::Error::backend_source)?;
-        groups
-            .forward_grouped_with_unit_observer(input, routes, context, observer)
-            .map_err(oi_kit_inference_nn::Error::backend_source)
+            .map_err(oi_kit_inference_nn::Error::classified)?;
+        groups.forward_grouped_with_unit_observer(input, routes, context, observer)
     }
 }
 
@@ -4685,7 +4680,7 @@ where
     {
         let mut groups = bank
             .relu2_groups(acquisition, spec, context)
-            .map_err(oi_kit_inference_nn::Error::backend_source)?;
+            .map_err(oi_kit_inference_nn::Error::classified)?;
         B::relu2_groups_tensor_parallel_with_unit_observer(
             &mut groups,
             input,
@@ -4694,7 +4689,6 @@ where
             context,
             observer,
         )
-        .map_err(oi_kit_inference_nn::Error::backend_source)
     }
 }
 
@@ -5261,7 +5255,7 @@ where
             GroupedRouteKind::OwnerLocal,
             context,
         )
-        .map_err(oi_kit_inference_nn::Error::backend_source)
+        .map_err(oi_kit_inference_nn::Error::from)
     }
 
     fn forward_grouped_uncombined(
@@ -5276,7 +5270,7 @@ where
             GroupedRouteKind::Original,
             context,
         )
-        .map_err(oi_kit_inference_nn::Error::backend_source)
+        .map_err(oi_kit_inference_nn::Error::from)
     }
 
     fn forward_grouped(
@@ -5594,7 +5588,7 @@ where
             context,
         )
         .map(oi_kit_inference_runtime::RoutedExpertTensorParallelOutput::Partial)
-        .map_err(oi_kit_inference_nn::Error::backend_source)
+        .map_err(oi_kit_inference_nn::Error::from)
     }
 
     fn forward_grouped_uncombined_tensor_parallel(
@@ -5615,7 +5609,7 @@ where
             context,
         )
         .map(oi_kit_inference_runtime::RoutedExpertTensorParallelOutput::Partial)
-        .map_err(oi_kit_inference_nn::Error::backend_source)
+        .map_err(oi_kit_inference_nn::Error::from)
     }
 
     fn forward_grouped_tensor_parallel(
@@ -6091,16 +6085,14 @@ impl<B: GroupedNeuralBackend> RoutedGroupedOperation<B> for LinearOperation {
         Bank::Error: std::fmt::Display,
     {
         if observer.is_some() {
-            return Err(oi_kit_inference_nn::Error::backend_source(
+            return Err(oi_kit_inference_nn::Error::from(
                 oi_kit_inference_nn::GroupedUnitError::Unavailable,
             ));
         }
         let mut groups = bank
             .linear_groups(acquisition, spec, context)
-            .map_err(oi_kit_inference_nn::Error::backend_source)?;
-        groups
-            .forward_grouped(input, routes, context)
-            .map_err(oi_kit_inference_nn::Error::backend_source)
+            .map_err(oi_kit_inference_nn::Error::classified)?;
+        groups.forward_grouped(input, routes, context)
     }
 }
 

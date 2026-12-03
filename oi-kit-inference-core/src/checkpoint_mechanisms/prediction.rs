@@ -12,7 +12,12 @@ where
     B: NeuralBackend,
 {
     /// Backend materialization failure.
-    type Error: std::error::Error + Send + Sync + From<BackendFailure> + 'static;
+    type Error: std::error::Error
+        + Send
+        + Sync
+        + From<BackendFailure>
+        + 'static
+        + oi_kit_inference_nn::ClassifiedError;
     /// Supplies native parameter metadata and exact encoders.
     type Parameters: ExactParameterMaterializer<B>;
     /// Native storage operations for a portable pooling-attention layer.

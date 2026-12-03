@@ -153,7 +153,7 @@ impl<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> Ro
                 },
                 context,
             )
-            .map_err(Error::backend_source)
+            .map_err(Into::into)
     }
 
     /// Executes provider-backed rank-local TP work and performs one reduction.
@@ -184,7 +184,7 @@ impl<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> Ro
                 B::parallel_size(parallel),
                 context,
             )
-            .map_err(Error::backend_source)?;
+            .map_err(Into::into)?;
         oi_kit_inference_runtime::reduce_routed_expert_tensor_parallel::<B>(
             output, parallel, context,
         )
@@ -196,7 +196,7 @@ pub(crate) fn routed_spec(
     args: &ModelArgs,
     layer: usize,
 ) -> Result<oi_kit_inference_nn::RoutedGatedProductSpec, Error> {
-    args.validate().map_err(Error::backend_source)?;
+    args.validate().map_err(Error::invalid_input_source)?;
     let layers = usize::try_from(args.num_hidden_layers).map_err(Error::backend)?;
     if layer >= layers {
         return Err(Error::backend(format!(
@@ -260,11 +260,11 @@ pub fn expert_realization_plan(
     topology: oi_kit_inference_core::ParallelRankTopology,
 ) -> Result<crate::ExpertRealizationPlan<GroupedGatedProductSpec>, Error> {
     let args = declaration.args();
-    args.validate().map_err(Error::backend_source)?;
+    args.validate().map_err(Error::invalid_input_source)?;
     if let Some(geometry) = geometry {
         geometry
             .validate_with_declaration(args, declaration.common())
-            .map_err(Error::backend_source)?;
+            .map_err(Error::invalid_input_source)?;
     }
     let banks = declaration.expert_banks()?;
     let global_experts = banks

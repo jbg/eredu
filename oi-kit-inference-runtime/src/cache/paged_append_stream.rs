@@ -14,7 +14,7 @@ use oi_kit_inference_nn::Tensor;
 use std::ops::Range;
 
 fn cache_error(error: CacheResidencyError) -> AppendStreamError {
-    AppendStreamError::Tensor(oi_kit_inference_nn::Error::backend_source(error))
+    AppendStreamError::Tensor(oi_kit_inference_nn::Error::from(error))
 }
 
 /// Bounded lane-local append storage sharing the model's ordinary paging manager.
@@ -149,9 +149,8 @@ impl<M: CacheTensorStorage + LiveCacheSelectedReadBackend<Event: 'static>> Paged
     ) -> Result<Self, AppendStreamError> {
         let mut snapshot = self.clone();
         if let Some([records, reserved]) = &self.cursor.tail {
-            let copy = |tensor| {
-                M::copy_tensor(tensor, queue).map_err(oi_kit_inference_nn::Error::backend_source)
-            };
+            let copy =
+                |tensor| M::copy_tensor(tensor, queue).map_err(oi_kit_inference_nn::Error::from);
             snapshot.cursor.tail = Some([copy(records)?, copy(reserved)?]);
         }
         snapshot.manager = manager;
@@ -185,7 +184,7 @@ impl<M: CacheTensorStorage + LiveCacheSelectedReadBackend<Event: 'static>>
         let entries = values.dim(0);
         let records = M::into_storage(values.reshape(&[1, 1, entries, self.spec.width], stream)?);
         let reserved = M::zeroed_cache_tensor(&[1, 1, entries, 0], &records, stream)
-            .map_err(oi_kit_inference_nn::Error::backend_source)?;
+            .map_err(oi_kit_inference_nn::Error::from)?;
         let CacheRepresentation::AppendStream { slot, lane } = self.stream.representation else {
             return Err(AppendStreamError::Geometry);
         };

@@ -433,7 +433,7 @@ impl<B: GroupedNeuralBackend> decoder::BlockFactory<B, ModelArgs> for BlockFacto
             std::sync::Arc::new(common.clone()),
             projections.cloned(),
         )?)
-        .map_err(Error::backend_source)
+        .map_err(Error::invalid_input_source)
     }
     fn build_feed_forward(
         _global: &ModelArgs,
@@ -582,7 +582,7 @@ impl ProjectionParameters {
         oi_kit_inference_nn::validate_logical_parameter_scope(
             &oi_kit_inference_nn::DeclareLogicalParameters::logical_parameters(&self)?,
         )
-        .map_err(Error::backend_source)?;
+        .map_err(Error::from)?;
         Ok(self)
     }
 }

@@ -125,7 +125,7 @@ impl AttentionParameters {
             norms,
         };
         oi_kit_inference_nn::validate_logical_parameter_topology(&parameters.logical_parameters()?)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         Ok(parameters)
     }
     pub fn projections(&self) -> [&LinearSpec; 5] {
@@ -165,7 +165,7 @@ impl AttentionParameters {
                 }
             },
         )
-        .map_err(Error::backend_source)?;
+        .map_err(Error::invalid_input_source)?;
         let mut key_group = oi_kit_inference_runtime::logical_parameter_group(
             format!("{}.key_value_heads", self.root),
             ParameterRole::AttentionHeads,
@@ -173,16 +173,16 @@ impl AttentionParameters {
             &keys,
             |_| MemberSharding::Partitioned { axis: 0 },
         )
-        .map_err(Error::backend_source)?;
+        .map_err(Error::invalid_input_source)?;
         if repeat_keys {
             query_group = query_group
                 .with_partition_unit_assignment(PartitionUnitAssignment::Even)
-                .map_err(Error::backend_source)?;
+                .map_err(Error::invalid_input_source)?;
             key_group = key_group
                 .with_partition_unit_assignment(PartitionUnitAssignment::Repeat {
                     semantic_units: self.projection.geometry.key_value_heads() as usize,
                 })
-                .map_err(Error::backend_source)?;
+                .map_err(Error::invalid_input_source)?;
         }
         let mut groups = vec![query_group, key_group];
         if !self.norms.is_empty() {
@@ -194,7 +194,7 @@ impl AttentionParameters {
                     self.norms.as_slice(),
                     |_| MemberSharding::Replicated,
                 )
-                .map_err(Error::backend_source)?,
+                .map_err(Error::invalid_input_source)?,
             );
         }
         Ok(groups)
@@ -259,7 +259,7 @@ impl AttentionSpec {
             heads.key_value_heads(),
             heads.key_dimensions(),
         )
-        .map_err(Error::backend_source)
+        .map_err(Error::invalid_input_source)
     }
 
     pub fn with_parameters(
@@ -362,7 +362,7 @@ pub(crate) fn dense_parameter_group(
             }
         },
     )
-    .map_err(Error::backend_source)
+    .map_err(Error::invalid_input_source)
 }
 
 use crate::muse::equations::{
@@ -546,7 +546,7 @@ impl BlockScalarSpec {
     }
     fn validate(&self) -> Result<(), Error> {
         oi_kit_inference_nn::validate_logical_parameter_topology(&self.logical_parameters()?)
-            .map_err(Error::backend_source)
+            .map_err(Error::from)
     }
     pub fn norm_parameters(&self) -> Result<Vec<LogicalParameterDeclaration<'_>>, Error> {
         let mut parameters = self.input.logical_parameters()?;
@@ -608,7 +608,7 @@ impl DsparkEdgeSpec {
             ],
         };
         oi_kit_inference_nn::validate_logical_parameter_topology(&spec.logical_parameters()?)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         Ok(spec)
     }
 }
@@ -653,7 +653,7 @@ impl DsparkBlockParameters {
             scalar: BlockScalarSpec::dspark_geometry(geometry.hidden, layer, policy)?,
         };
         oi_kit_inference_nn::validate_logical_parameter_scope(&parameters.logical_parameters()?)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         Ok(parameters)
     }
     /// Applies placement-selected dimensions while retaining identities, formats and equations.
@@ -690,7 +690,7 @@ impl DsparkBlockParameters {
         local.dense.up.output = intermediate;
         local.dense.down.input = intermediate;
         oi_kit_inference_nn::validate_logical_parameter_scope(&local.logical_parameters()?)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         Ok(local)
     }
 }

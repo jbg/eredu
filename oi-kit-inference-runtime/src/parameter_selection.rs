@@ -56,7 +56,7 @@ pub enum ParameterSelectionLayoutError {
 
 impl From<ParameterSelectionLayoutError> for oi_kit_inference_nn::Error {
     fn from(error: ParameterSelectionLayoutError) -> Self {
-        Self::backend_source(error)
+        Self::backend_source(oi_kit_inference_nn::BackendFailureKind::InvalidInput, error)
     }
 }
 

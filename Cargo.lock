@@ -2580,6 +2580,7 @@ name = "oi-kit-inference-checkpoint"
 version = "0.1.1"
 dependencies = [
  "half",
+ "oi-kit-inference-failure",
  "oi-kit-inference-gguf",
  "safetensors",
  "serde",
@@ -2668,6 +2669,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "oi-kit-inference-failure"
+version = "0.1.0"
+
+[[package]]
 name = "oi-kit-inference-gguf"
 version = "0.1.0"
 dependencies = [
@@ -2708,6 +2713,7 @@ dependencies = [
  "half",
  "libm",
  "oi-kit-inference-checkpoint",
+ "oi-kit-inference-failure",
  "oi-kit-inference-gguf",
  "oi-kit-inference-nn-macros",
  "thiserror 2.0.20",
@@ -3468,6 +3474,7 @@ dependencies = [
  "num-complex",
  "num-traits",
  "num_enum",
+ "oi-kit-inference-failure",
  "parking_lot",
  "paste",
  "pretty_assertions",

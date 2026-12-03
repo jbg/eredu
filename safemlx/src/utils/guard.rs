@@ -34,19 +34,9 @@ pub(crate) trait Guarded: Sized {
                 guard.set_init_success(true);
                 guard.try_into_guarded()
             }
-            _ => {
-                // Err(crate::error::get_and_clear_last_mlx_error()
-                // .expect("MLX operation failed but no error was set"))
-                let what = crate::error::get_and_clear_last_mlx_error()
-                    .expect("MLX operation failed but no error was set")
-                    .what;
-                let location = std::panic::Location::caller();
-                Err(Exception {
-                    what,
-                    location,
-                    source: None,
-                })
-            }
+            _ => Err(crate::error::get_and_clear_last_mlx_error()
+                .expect("MLX operation failed but no error was set")
+                .into()),
         }
     }
 }
@@ -329,11 +319,10 @@ impl Guard<crate::DeviceType> for safemlx_sys::mlx_device_type {
         match self {
             safemlx_sys::mlx_device_type__MLX_CPU => Ok(crate::DeviceType::Cpu),
             safemlx_sys::mlx_device_type__MLX_GPU => Ok(crate::DeviceType::Gpu),
-            _ => Err(Exception {
-                what: "Unknown device type".to_string(),
-                location: std::panic::Location::caller(),
-                source: None,
-            }),
+            _ => Err(Exception::new(
+                crate::error::BackendFailureKind::Unsupported,
+                "Unknown device type",
+            )),
         }
     }
 }

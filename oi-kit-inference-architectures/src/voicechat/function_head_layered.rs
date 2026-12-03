@@ -99,7 +99,7 @@ impl FunctionHeadSpec {
     }
     fn validate(&self) -> Result<(), ChannelError> {
         oi_kit_inference_nn::validate_logical_parameter_topology(&self.logical_parameters()?)
-            .map_err(oi_kit_inference_nn::Error::backend_source)?;
+            .map_err(oi_kit_inference_nn::Error::from)?;
         Ok(())
     }
     /// Selects exact storage companions while preserving logical geometry and ownership.

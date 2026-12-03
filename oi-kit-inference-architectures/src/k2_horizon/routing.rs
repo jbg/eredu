@@ -20,7 +20,7 @@ pub(super) fn router_spec(
     layer: usize,
     bank: ExpertBank,
 ) -> Result<TopKGroupSelectorSpec, Error> {
-    args.validate().map_err(Error::backend_source)?;
+    args.validate().map_err(Error::invalid_input_source)?;
     if !(match bank {
         ExpertBank::AttentionValue => args.is_mova_layer(layer),
         ExpertBank::FeedForward => args.is_sparse_layer(layer),
@@ -51,7 +51,7 @@ pub(super) fn router_spec(
         spec = spec.with_correction_bias(parameter(&format!("{root}.bias"))?)?;
     }
     oi_kit_inference_nn::validate_logical_parameter_topology(&spec.logical_parameters()?)
-        .map_err(Error::backend_source)?;
+        .map_err(Error::from)?;
     Ok(spec)
 }
 

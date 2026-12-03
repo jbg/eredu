@@ -150,7 +150,7 @@ impl Text {
             input,
             output,
             weight: oi_kit_inference_nn::ParameterSpec::trainable(name)
-                .map_err(oi_kit_inference_nn::Error::backend_source)?,
+                .map_err(oi_kit_inference_nn::Error::invalid_input_source)?,
             bias: None,
             format,
         }))
@@ -856,13 +856,13 @@ pub(super) fn packed_projector_spec(
         LinearArithmetic::Q8Blocks(oi_kit_inference_nn::Q8BlockReduction::Serial)
     };
     Ok(Some(LinearSpec {
-        input: i32::try_from(input).map_err(Error::backend_source)?,
-        output: i32::try_from(output).map_err(Error::backend_source)?,
-        weight: ParameterSpec::trainable(name).map_err(Error::backend_source)?,
+        input: i32::try_from(input).map_err(Error::from)?,
+        output: i32::try_from(output).map_err(Error::from)?,
+        weight: ParameterSpec::trainable(name).map_err(Error::invalid_input_source)?,
         bias: bias
             .map(ParameterSpec::trainable)
             .transpose()
-            .map_err(Error::backend_source)?,
+            .map_err(Error::invalid_input_source)?,
         format: LinearFormatSpec::unscaled(
             oi_kit_inference_checkpoint::LinearFormat::GgufIQuant {
                 ggml_type: GgmlType::Q8_0,

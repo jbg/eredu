@@ -36,14 +36,13 @@ impl JointGroupSelectorSpec {
             selection,
         };
         crate::validate_logical_parameter_scope(&spec.logical_parameters()?)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         Ok(spec)
     }
 
     /// Resolves identities, sharing and geometry before allocation.
     pub fn validate(&self) -> Result<(), Error> {
-        crate::validate_logical_parameter_topology(&self.logical_parameters()?)
-            .map_err(Error::backend_source)
+        crate::validate_logical_parameter_topology(&self.logical_parameters()?).map_err(Error::from)
     }
 
     /// Full input width, independent of local expert ownership.

@@ -124,7 +124,7 @@ impl<B: NeuralBackend> Lstm<B> {
         }
         use crate::DeclareLogicalParameters;
         crate::validate_logical_parameter_topology(&specs[..].logical_parameters()?)
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         let layers = specs
             .into_iter()
             .map(|spec| {

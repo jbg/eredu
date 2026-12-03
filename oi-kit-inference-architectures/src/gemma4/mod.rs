@@ -68,11 +68,11 @@ pub fn expert_realization_plan(
     oi_kit_inference_nn::Error,
 > {
     args.validate()
-        .map_err(oi_kit_inference_nn::Error::backend_source)?;
+        .map_err(oi_kit_inference_nn::Error::invalid_input_source)?;
     if let Some(geometry) = geometry {
         geometry
             .validate_for(args)
-            .map_err(oi_kit_inference_nn::Error::backend_source)?;
+            .map_err(oi_kit_inference_nn::Error::invalid_input_source)?;
     }
     let declarations = args.routed_layers();
     let Some((_, first)) = args.routed_layers().next() else {

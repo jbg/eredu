@@ -419,7 +419,7 @@ impl Declaration {
     /// Validates identities and adjacent geometry, including retained local bank geometry.
     pub fn validate(&self) -> Result<(), Error> {
         oi_kit_inference_nn::validate_logical_parameter_topology(&self.logical_parameters()?)
-            .map_err(Error::backend_source)
+            .map_err(Error::from)
     }
     fn validate_geometry(&self) -> Result<(), Error> {
         let width = self.routed.selector.input_dimensions();
@@ -480,7 +480,7 @@ impl Declaration {
                     }
                 },
             )
-            .map_err(Error::backend_source)?,
+            .map_err(Error::invalid_input_source)?,
             logical_parameter_group(
                 format!("{root}.router"),
                 ParameterRole::Replicated,
@@ -488,7 +488,7 @@ impl Declaration {
                 &self.router_parameters()?,
                 |_| MemberSharding::Replicated,
             )
-            .map_err(Error::backend_source)?,
+            .map_err(Error::invalid_input_source)?,
         ])
     }
 }

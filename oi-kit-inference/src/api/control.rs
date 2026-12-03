@@ -88,7 +88,7 @@ impl From<oi_kit_inference_core::run_preparation::TextCaptureSetupError>
     }
 }
 
-impl<E: std::error::Error + Send + Sync + 'static>
+impl<E: oi_kit_inference_nn::ClassifiedError + std::error::Error + Send + Sync + 'static>
     From<TextContinuationError<E, ControlConstraintError>> for ControlledGenerationError
 {
     fn from(error: TextContinuationError<E, ControlConstraintError>) -> Self {
@@ -99,7 +99,7 @@ impl<E: std::error::Error + Send + Sync + 'static>
             TextContinuationError::Generation(error) => {
                 TextContinuationError::Generation(match error {
                     ControlledTextGenerationError::Backend(error) => {
-                        ControlledTextGenerationError::Backend(BackendFailure::from_error(error))
+                        ControlledTextGenerationError::Backend(BackendFailure::classified(error))
                     }
                     ControlledTextGenerationError::Controller(error) => {
                         ControlledTextGenerationError::Controller(error)
@@ -116,8 +116,8 @@ impl<E: std::error::Error + Send + Sync + 'static>
     }
 }
 
-impl<E: std::error::Error + Send + Sync + 'static> From<SamplingOverrideError<E>>
-    for ControlledGenerationError
+impl<E: oi_kit_inference_nn::ClassifiedError + std::error::Error + Send + Sync + 'static>
+    From<SamplingOverrideError<E>> for ControlledGenerationError
 {
     fn from(error: SamplingOverrideError<E>) -> Self {
         Self::Sampling(match error {
@@ -126,7 +126,7 @@ impl<E: std::error::Error + Send + Sync + 'static> From<SamplingOverrideError<E>
                 SamplingOverrideError::RequiresCausalConditionalScores
             }
             SamplingOverrideError::Backend(error) => {
-                SamplingOverrideError::Backend(BackendFailure::from_error(error))
+                SamplingOverrideError::Backend(BackendFailure::classified(error))
             }
         })
     }

@@ -123,7 +123,7 @@ impl LexicalParameters {
             ));
         }
         oi_kit_inference_nn::validate_logical_parameter_topology(&self.logical_parameters()?)
-            .map_err(Error::backend_source)
+            .map_err(Error::from)
     }
 }
 impl DeclareLogicalParameters for LexicalParameters {

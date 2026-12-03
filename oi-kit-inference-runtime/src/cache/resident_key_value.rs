@@ -894,7 +894,7 @@ impl<M: ResidentKeyValueStorage> oi_kit_inference_nn::AttentionCache<M::Value>
     ) -> Result<(M::Value, M::Value), oi_kit_inference_nn::Error> {
         let (keys, values) = self
             .update_and_fetch(M::into_storage(keys), M::into_storage(values), context)
-            .map_err(oi_kit_inference_nn::Error::backend_source)?;
+            .map_err(oi_kit_inference_nn::Error::from)?;
         Ok((M::into_value(keys), M::into_value(values)))
     }
 
@@ -942,7 +942,7 @@ impl<M: ResidentKeyValueStorage> oi_kit_inference_nn::ReadOnlyAttentionCache<M::
                 M::storage_ref(&request.values),
                 context,
             )
-            .map_err(Error::backend_source)?;
+            .map_err(Error::from)?;
         M::resident_attention(
             oi_kit_inference_nn::AttentionRequest {
                 keys: M::into_value(keys),
