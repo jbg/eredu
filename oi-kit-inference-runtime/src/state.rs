@@ -521,6 +521,24 @@ impl StateLayout {
     /// Selects a contiguous architecture-global range while preserving the
     /// intersecting segment identities, lifetimes, and token frontiers.
     pub fn slice(&self, layers: Range<usize>) -> Result<Self, StateError> {
+        self.slice_where(layers, |_| true)
+    }
+
+    pub(crate) fn selected_slice(
+        &self,
+        layers: Range<usize>,
+        selected: &[Range<usize>],
+    ) -> Result<Self, StateError> {
+        self.slice_where(layers, |layer| {
+            selected.iter().any(|range| range.contains(&layer))
+        })
+    }
+
+    fn slice_where(
+        &self,
+        layers: Range<usize>,
+        include: impl Fn(usize) -> bool,
+    ) -> Result<Self, StateError> {
         if layers.is_empty() || layers.end > self.len() {
             return Err(StateError::InvalidLayoutSlice {
                 start: layers.start,
@@ -531,9 +549,16 @@ impl StateLayout {
         let policies = self
             .layers
             .iter()
+            .enumerate()
             .skip(layers.start)
             .take(layers.len())
-            .cloned()
+            .map(|(layer, policy)| {
+                if include(layer) {
+                    policy.clone()
+                } else {
+                    LayerCachePolicy::NoState
+                }
+            })
             .collect::<Vec<_>>();
         let mut segments = Vec::new();
         for segment in &self.segments {
@@ -552,34 +577,6 @@ impl StateLayout {
             LayerSchedule::new(policies.len(), policies)
                 .map_err(|error| StateError::InvalidResidency(error.to_string()))?,
             segments,
-        )
-    }
-
-    pub(crate) fn selected_slice(
-        &self,
-        layers: Range<usize>,
-        selected: &[Range<usize>],
-    ) -> Result<Self, StateError> {
-        let sliced = self.slice(layers.clone())?;
-        let policies = sliced
-            .layers
-            .iter()
-            .enumerate()
-            .map(|(local, policy)| {
-                if selected
-                    .iter()
-                    .any(|range| range.contains(&(layers.start + local)))
-                {
-                    policy.clone()
-                } else {
-                    LayerCachePolicy::NoState
-                }
-            })
-            .collect::<Vec<_>>();
-        Self::segmented(
-            LayerSchedule::new(policies.len(), policies)
-                .map_err(|error| StateError::InvalidResidency(error.to_string()))?,
-            sliced.segments,
         )
     }
 }
