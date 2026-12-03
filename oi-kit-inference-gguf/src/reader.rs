@@ -650,6 +650,7 @@ impl<R: Read + Seek> Reader<R> {
             .map_err(|source| Error::Io { offset: 0, source })?;
         let mut parser = Parser {
             inner,
+            offset: 0,
             endian: Endian::Little,
             version: 0,
             limits: &limits,
@@ -735,7 +736,7 @@ impl<R: Read + Seek> Reader<R> {
             let relative_offset = parser.u64()?;
             raw.push((name, dimensions, ggml_type, relative_offset));
         }
-        let descriptor_end = parser.pos()?;
+        let descriptor_end = parser.offset;
         let data_start = align_up(descriptor_end, alignment)?;
         // A metadata-only GGUF has no tensor-data section, so writers are not
         // required to materialize padding up to the aligned data start.
@@ -1016,22 +1017,23 @@ fn check_limit(resource: &'static str, actual: u64, limit: u64) -> Result<()> {
 
 struct Parser<'a, R> {
     inner: R,
+    offset: u64,
     endian: Endian,
     version: u32,
     limits: &'a Limits,
 }
 
-impl<R: Read + Seek> Parser<'_, R> {
-    fn pos(&mut self) -> Result<u64> {
-        self.inner
-            .stream_position()
-            .map_err(|source| Error::Io { offset: 0, source })
-    }
+impl<R: Read> Parser<'_, R> {
     fn exact(&mut self, out: &mut [u8]) -> Result<()> {
-        let offset = self.pos()?;
-        self.inner
-            .read_exact(out)
-            .map_err(|source| Error::Io { offset, source })
+        self.inner.read_exact(out).map_err(|source| Error::Io {
+            offset: self.offset,
+            source,
+        })?;
+        self.offset = self
+            .offset
+            .checked_add(out.len() as u64)
+            .ok_or(Error::Overflow("GGUF header offset"))?;
+        Ok(())
     }
     fn u8(&mut self) -> Result<u8> {
         let mut b = [0];
