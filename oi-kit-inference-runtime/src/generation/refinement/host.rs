@@ -54,7 +54,7 @@ impl ScoreMatrix {
 
     pub(crate) fn from_row(row: &HostScores) -> Self {
         Self {
-            values: Arc::new(row.values().to_vec()),
+            values: row.shared_values(),
             shape: [1, row.values().len()],
             element: None,
         }
@@ -73,7 +73,12 @@ impl ScoreMatrix {
     }
 
     pub(crate) fn row(&self, position: usize) -> Result<HostScores, BackendFailure> {
-        HostScores::from_row(self.row_slice(position)?.to_vec())
+        let row = self.row_slice(position)?;
+        if self.shape[0] == 1 {
+            HostScores::from_shared_row(Arc::clone(&self.values))
+        } else {
+            HostScores::from_row(row.to_vec())
+        }
     }
 
     pub(crate) fn read_selected(
