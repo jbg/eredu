@@ -7,7 +7,7 @@ use oi_kit_inference_nn::{Tensor, TensorElementType};
 use crate::{BackendFailure, TokenFilter};
 
 use super::{
-    host::{exclude_below, filter_top_p, HostSampling, HostScoreRow, HostScores},
+    host::{exclude_below, filter_min_p, filter_top_p, HostSampling, HostScoreRow, HostScores},
     host_random::HostRandomState,
     validate_dense_draw_shape, validate_gumbel_epsilon, DenseSamplingBackend, GumbelTruncation,
     PenaltyConfig, SamplingBackend, TokenDomain,
@@ -186,7 +186,14 @@ impl<T: Tensor> SamplingBackend for HostTensorSampling<T> {
         })
     }
     fn apply_min_p(logits: T, p: f32, ctx: &T::Context) -> Result<T, BackendFailure> {
-        Self::transform(&logits, ctx, |row| HostSampling::apply_min_p(row, p, &()))
+        Self::transform_rows(&logits, ctx, |row| {
+            if p <= 0.0 {
+                return Ok(());
+            }
+            let (_, maximum) = HostScoreRow::new(row)?.best()?;
+            filter_min_p(row, p, maximum);
+            Ok(())
+        })
     }
     fn apply_token_filter(
         logits: &T,
