@@ -2437,6 +2437,29 @@ fn push_coalesced_range(ranges: &mut Vec<Range<usize>>, range: Range<usize>) {
     ranges.push(range);
 }
 
+// Coordinates have already been validated against the source shape. Preserve
+// repeated and reordered indices as distinct runs.
+fn selected_axis_runs<'a>(
+    key: &str,
+    selection: &'a TensorSelection,
+) -> Result<(usize, impl Clone + Iterator<Item = Range<usize>> + 'a), StoreError> {
+    let (axis, range, indices): (_, _, &[usize]) = match selection {
+        TensorSelection::Range { axis, start, end } => (*axis, Some(*start..*end), &[]),
+        TensorSelection::Indices { axis, indices } => (*axis, None, indices),
+        TensorSelection::Contiguous { .. } => {
+            return Err(StoreError::BoundedSelectionUnavailable {
+                key: key.into(),
+                message: "packed contiguous selection is not byte aligned".into(),
+            });
+        }
+        TensorSelection::Full => unreachable!(),
+    };
+    let runs = indices
+        .chunk_by(|a, b| *a + 1 == *b)
+        .map(|run| run[0]..run[run.len() - 1] + 1);
+    Ok((axis, range.into_iter().chain(runs)))
+}
+
 fn plan_safetensors_reads(
     key: &str,
     dtype: Dtype,
@@ -2508,17 +2531,7 @@ fn plan_safetensors_reads(
     if !bounded {
         return Ok(SafetensorsReadPlan::single(0..payload_len, false));
     }
-    let (axis, indices): (usize, Vec<usize>) = match selection {
-        TensorSelection::Range { axis, start, end } => (*axis, (*start..*end).collect()),
-        TensorSelection::Indices { axis, indices } => (*axis, indices.clone()),
-        TensorSelection::Contiguous { .. } => {
-            return Err(StoreError::BoundedSelectionUnavailable {
-                key: key.into(),
-                message: "packed contiguous selection is not byte aligned".into(),
-            });
-        }
-        TensorSelection::Full => unreachable!(),
-    };
+    let (axis, runs) = selected_axis_runs(key, selection)?;
     let axis_len = shape[axis];
     let outer = shape[..axis].iter().product::<usize>();
     let inner = shape[axis + 1..].iter().product::<usize>();
@@ -2534,11 +2547,7 @@ fn plan_safetensors_reads(
         });
     }
     let block_bytes = if bits == 4 {
-        if !inner.is_multiple_of(2)
-            || indices
-                .iter()
-                .any(|index| !(index * inner).is_multiple_of(2))
-        {
+        if !inner.is_multiple_of(2) {
             return Err(StoreError::BoundedSelectionUnavailable {
                 key: key.into(),
                 message: "FP4 selection crosses a nibble boundary".into(),
@@ -2559,13 +2568,7 @@ fn plan_safetensors_reads(
     };
     // Coalesce adjacent coordinates once rather than rebuilding the same run
     // for every outer row of a column-partitioned matrix.
-    let mut runs = Vec::new();
-    for index in indices {
-        let end = index.checked_add(1).ok_or_else(|| StoreError::Overflow {
-            context: format!("selection index end for {key:?}"),
-        })?;
-        push_coalesced_range(&mut runs, index..end);
-    }
+    let runs: Vec<_> = runs.collect();
     let mut ranges = Vec::new();
     for outer_index in 0..outer {
         for run in &runs {
