@@ -59,24 +59,36 @@ pub(crate) fn copy_array(
         _retention: retention.clone(),
     })))
     .map_err(BackendFailure::from_error)?;
-    // Snapshot payloads use independent host storage. Explicit CPU compaction
-    // preserves arbitrary logical strides before the host deep copy; consuming
-    // model operations retain their own selected execution streams.
     let resources = &recovery.retention().0;
     let contiguous = resources
         .source
         .contiguous(false, &resources.stream)
         .map_err(BackendFailure::from_error)?;
     recovery.retention_mut().0.contiguous = Some(contiguous);
-    let copied = recovery
-        .retention()
-        .0
+    let resources = &recovery.retention().0;
+    let compact = resources
         .contiguous
         .as_ref()
-        .expect("retained compact source")
-        .clone()
-        .deep_clone()
+        .expect("retained compact source");
+    let evaluated = compact.evaluated().map_err(BackendFailure::from_error)?;
+    // CPU compaction copies strided inputs into fresh row-major storage.
+    // For row-contiguous inputs MLX may share the source allocation.
+    let source = resources
+        .source
+        .evaluated()
         .map_err(BackendFailure::from_error)?;
+    let copied = if source
+        .is_row_contiguous()
+        .map_err(BackendFailure::from_error)?
+    {
+        evaluated
+            .deep_clone()
+            .map_err(BackendFailure::from_error)?
+            .into_array()
+            .expect("deep clone owns its array")
+    } else {
+        compact.clone()
+    };
     recovery.retention_mut().0.copied = Some(copied);
     recovery.seal();
     let status = recovery.wait();

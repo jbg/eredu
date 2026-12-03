@@ -13,12 +13,6 @@ use std::{borrow::Cow, ffi::c_void};
 mod element;
 mod storage;
 
-fn row_contiguous(array: &Array) -> crate::error::Result<bool> {
-    let _guard = runtime_lock::enter_for_metadata();
-    bool::try_from_op(|result| unsafe {
-        safemlx_sys::_mlx_array_is_row_contiguous(result, array.as_ptr())
-    })
-}
 fn host_contiguous_copy(array: &Array) -> crate::error::Result<EvaluatedArray<'static>> {
     thread_local! {
         static CPU: Stream = Stream::new_with_device(&crate::Device::new(crate::DeviceType::Cpu, 0));
@@ -854,6 +848,14 @@ impl<'a> EvaluatedArray<'a> {
         }
     }
 
+    /// Whether the evaluated elements are contiguous in row-major order.
+    pub fn is_row_contiguous(&self) -> crate::error::Result<bool> {
+        let _guard = runtime_lock::enter_for_metadata();
+        bool::try_from_op(|result| unsafe {
+            safemlx_sys::_mlx_array_is_row_contiguous(result, self.as_array().as_ptr())
+        })
+    }
+
     /// Access the value of a scalar array.
     pub fn item<T: ArrayElement>(&self) -> T {
         self.try_item().unwrap()
@@ -922,7 +924,7 @@ impl<'a> EvaluatedArray<'a> {
     /// ```
     pub fn try_as_slice<T: ArrayElement>(&self) -> Result<&[T], AsSliceError> {
         let array = self.as_array();
-        if !row_contiguous(array)? {
+        if !self.is_row_contiguous()? {
             return Err(AsSliceError::NonContiguous);
         }
         if array.dtype() != T::DTYPE {
@@ -990,7 +992,7 @@ impl<'a> EvaluatedArray<'a> {
     /// is not aligned for a Rust slice. The copy uses byte alignment.
     pub fn try_to_vec<T: ArrayElement + Copy>(&self) -> Result<Vec<T>, AsSliceError> {
         let array = self.as_array();
-        if !row_contiguous(array)? {
+        if !self.is_row_contiguous()? {
             return host_contiguous_copy(array)?.try_to_vec();
         }
         if array.dtype() != T::DTYPE {
@@ -1031,7 +1033,7 @@ impl<'a> EvaluatedArray<'a> {
     ///
     /// This is named `deep_clone` to avoid confusion with the `Clone` trait.
     pub fn deep_clone(&self) -> crate::error::Result<EvaluatedArray<'static>> {
-        if !row_contiguous(self.as_array())? {
+        if !self.is_row_contiguous()? {
             return host_contiguous_copy(self.as_array());
         }
         unsafe {
