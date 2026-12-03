@@ -204,6 +204,14 @@ impl<'a> HostScoreRow<'a> {
     }
 }
 
+pub(super) fn filter_min_p(scores: &mut [f32], p: f32, maximum: f32) {
+    for score in scores {
+        if weight(*score, maximum) < f64::from(p) {
+            *score = f32::NEG_INFINITY;
+        }
+    }
+}
+
 pub(super) fn filter_top_p(
     scores: &mut [f32],
     p: f32,
@@ -484,11 +492,7 @@ impl SamplingBackend for HostSampling {
             return Ok(logits);
         }
         let (_, maximum) = logits.best()?;
-        for score in Arc::make_mut(&mut logits.0) {
-            if weight(*score, maximum) < f64::from(p) {
-                *score = f32::NEG_INFINITY;
-            }
-        }
+        filter_min_p(Arc::make_mut(&mut logits.0).as_mut_slice(), p, maximum);
         Ok(logits)
     }
 
