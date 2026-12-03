@@ -782,20 +782,18 @@ impl GgufWeightStore {
         let source = match cache.policy.prepare(&key, &[layout], TILE_BYTES as u64)? {
             PreparedCheckpointEntry::Cached(source) => source,
             PreparedCheckpointEntry::Vacant(mut writer) => {
+                let decoder = oi_kit_inference_gguf::BlockDecoder::new(ggml_type, endian)
+                    .map_err(|error| gguf_error(&request.key, error))?;
+                let mut decoded = vec![0; encoded.len() / bytes * values * 4];
                 for offset in (0..length).step_by(encoded_tile) {
                     let size = (length - offset).min(encoded_tile);
-                    read(offset, &mut encoded[..size])?;
-                    let tensor = oi_kit_inference_gguf::IQuantTensor {
-                        shape: vec![(size / bytes * values) as u64],
-                        ggml_type,
-                        endian,
-                        data: encoded[..size].to_vec(),
-                    };
-                    let decoded = tensor
-                        .dequantize_f32()
+                    let input = &mut encoded[..size];
+                    read(offset, input)?;
+                    let output = &mut decoded[..size / bytes * values * 4];
+                    decoder
+                        .decode_bytes_into(input, output, oi_kit_inference_gguf::Endian::Little)
                         .map_err(|error| gguf_error(&request.key, error))?;
-                    let output: Vec<_> = decoded.into_iter().flat_map(f32::to_le_bytes).collect();
-                    writer.write(&request.key, (offset / bytes * values * 4) as u64, &output)?;
+                    writer.write(&request.key, (offset / bytes * values * 4) as u64, output)?;
                 }
                 writer.finish()?
             }
