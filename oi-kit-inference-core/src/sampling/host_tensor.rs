@@ -7,7 +7,7 @@ use oi_kit_inference_nn::{Tensor, TensorElementType};
 use crate::{BackendFailure, TokenFilter};
 
 use super::{
-    host::{HostSampling, HostScoreRow, HostScores},
+    host::{exclude_below, HostSampling, HostScoreRow, HostScores},
     host_random::HostRandomState,
     validate_dense_draw_shape, validate_gumbel_epsilon, DenseSamplingBackend, GumbelTruncation,
     PenaltyConfig, SamplingBackend, TokenDomain,
@@ -152,7 +152,16 @@ impl<T: Tensor> SamplingBackend for HostTensorSampling<T> {
         })
     }
     fn apply_top_k(logits: T, k: i32, ctx: &T::Context) -> Result<T, BackendFailure> {
-        Self::transform(&logits, ctx, |row| HostSampling::apply_top_k(row, k, &()))
+        let (mut scores, width) = Self::rows(&logits, ctx)?;
+        if k > 0 && (k as usize) < width {
+            let mut scratch = Vec::new();
+            for row in scores.chunks_exact_mut(width) {
+                let threshold =
+                    HostScoreRow::new(row)?.top_k_threshold(k as usize, &mut scratch)?;
+                exclude_below(row, threshold);
+            }
+        }
+        T::from_f32_slice(&scores, logits.shape(), ctx).map_err(BackendFailure::from_error)
     }
     fn apply_top_p(logits: T, p: f32, ctx: &T::Context) -> Result<T, BackendFailure> {
         Self::transform(&logits, ctx, |row| HostSampling::apply_top_p(row, p, &()))
@@ -262,10 +271,11 @@ impl<T: Tensor> DenseSamplingBackend for HostTensorSampling<T> {
         if uniform.iter().any(|u| !(0.0..1.0).contains(u)) {
             return Err(Self::error("Gumbel uniforms must lie in [0, 1)".into()));
         }
+        let mut top_k_scratch = Vec::new();
         let ids = scores
             .chunks_exact_mut(width)
             .zip(uniform.chunks_exact(width))
-            .map(|(row, uniform)| gumbel_row(row, uniform, truncation, epsilon))
+            .map(|(row, uniform)| gumbel_row(row, uniform, truncation, epsilon, &mut top_k_scratch))
             .collect::<Result<Vec<_>, _>>()?;
         T::from_i32_slice(&ids, &logits.shape()[..logits.shape().len() - 1], ctx)
             .map_err(BackendFailure::from_error)
@@ -277,17 +287,14 @@ fn gumbel_row(
     uniforms: &[f32],
     truncation: GumbelTruncation,
     epsilon: f32,
+    top_k_scratch: &mut Vec<f32>,
 ) -> Result<i32, BackendFailure> {
     if let GumbelTruncation::TopK(k) = truncation {
         // The host top-k contract uses an i32 count.
         let k = k.min(i32::MAX as usize);
         if k < row.len() {
-            let threshold = HostScoreRow::new(row)?.top_k_threshold(k)?;
-            for score in row.iter_mut() {
-                if *score < threshold {
-                    *score = f32::NEG_INFINITY;
-                }
-            }
+            let threshold = HostScoreRow::new(row)?.top_k_threshold(k, top_k_scratch)?;
+            exclude_below(row, threshold);
         }
     }
     if let GumbelTruncation::TopP(p) = truncation {
