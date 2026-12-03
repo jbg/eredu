@@ -1568,19 +1568,20 @@ impl ReplicatedTextRequirements {
                 )));
             }
         }
-        for target in recipes.keys() {
-            let recipe = recipes
-                .get(target)
-                .expect("recipe target came from the same map");
-            let parameter = self
-                .parameters
-                .iter_mut()
-                .find(|parameter| parameter.name == *target)
-                .ok_or_else(|| {
-                    ReplicatedTextContractError::invalid(format!(
-                        "derived recipe target {target:?} is not a declared parameter"
-                    ))
-                })?;
+        let mut targets: HashMap<_, _> = recipes.keys().map(|name| (name.as_str(), None)).collect();
+        if !targets.is_empty() {
+            for parameter in &mut self.parameters {
+                if let Some(slot) = targets.get_mut(parameter.name()) {
+                    *slot = Some(parameter);
+                }
+            }
+        }
+        for (target, recipe) in &recipes {
+            let parameter = targets.remove(target.as_str()).flatten().ok_or_else(|| {
+                ReplicatedTextContractError::invalid(format!(
+                    "derived recipe target {target:?} is not a declared parameter"
+                ))
+            })?;
             if matches!(
                 parameter.presence,
                 ReplicatedTextParameterPresence::OptionalAbsent
