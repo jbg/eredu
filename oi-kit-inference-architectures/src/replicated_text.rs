@@ -6452,6 +6452,12 @@ pub enum CompositeTextDecoderStrategy {
     Routed,
 }
 
+#[derive(Debug, Clone, PartialEq)]
+enum CompositeExecutionRequirements {
+    Text(ReplicatedTextRequirements),
+    Routed(crate::RoutedTextRequirements),
+}
+
 /// Exact admitted graph and artifact facts for replicated composite execution.
 ///
 /// The complete inspection is retained privately so typed architecture dispatch
@@ -6466,8 +6472,7 @@ pub struct CompositeTextRequirements {
     raw_processor: bool,
     media_projector: bool,
     processor: oi_kit_inference_runtime::ProcessorExecutionRequirements,
-    execution: ReplicatedTextRequirements,
-    routed: Option<crate::RoutedTextRequirements>,
+    execution: CompositeExecutionRequirements,
     inspection: ArtifactInspection<ArtifactArchitecturePlan>,
 }
 
@@ -6480,7 +6485,6 @@ impl PartialEq for CompositeTextRequirements {
             && self.media_projector == other.media_projector
             && self.processor == other.processor
             && self.execution == other.execution
-            && self.routed == other.routed
             && self.inspection.format() == other.inspection.format()
             && self.inspection.tensors() == other.inspection.tensors()
             && self.inspection.safetensors_shards() == other.inspection.safetensors_shards()
@@ -6501,7 +6505,6 @@ impl CompositeTextRequirements {
         let routed = routed
             .with_pipeline_boundaries(boundaries)
             .map_err(|error| error.to_string())?;
-        let execution = routed.text().clone();
         Ok(Self {
             architecture_identity,
             input_modalities,
@@ -6512,8 +6515,7 @@ impl CompositeTextRequirements {
                 .gguf_media_projector()
                 .is_some(),
             processor,
-            execution,
-            routed: Some(routed),
+            execution: CompositeExecutionRequirements::Routed(routed),
             inspection: inspection
                 .clone()
                 .map_architecture_plan(ArtifactArchitecturePlan::without_validation),
@@ -6524,11 +6526,14 @@ impl CompositeTextRequirements {
         mut self,
         layout: oi_kit_inference_runtime::StateLayout,
     ) -> Result<Self, oi_kit_inference_runtime::ReplicatedTextContractError> {
-        self.execution = self.execution.with_state_layout(layout.clone())?;
-        self.routed = self
-            .routed
-            .map(|routed| routed.with_state_layout(layout.clone()))
-            .transpose()?;
+        self.execution = match self.execution {
+            CompositeExecutionRequirements::Text(text) => {
+                CompositeExecutionRequirements::Text(text.with_state_layout(layout)?)
+            }
+            CompositeExecutionRequirements::Routed(routed) => {
+                CompositeExecutionRequirements::Routed(routed.with_state_layout(layout)?)
+            }
+        };
         Ok(self)
     }
 
@@ -6548,22 +6553,22 @@ impl CompositeTextRequirements {
 
     /// Canonical composite execution graph.
     pub const fn execution_graph(&self) -> &oi_kit_inference_runtime::ExecutionGraph {
-        self.execution.execution_graph()
+        self.execution().execution_graph()
     }
 
     /// Exact unit geometry in canonical group order.
     pub const fn execution_units(&self) -> &oi_kit_inference_runtime::ExecutionUnitLayout {
-        self.execution.execution_units()
+        self.execution().execution_units()
     }
 
     /// Architecture-owned transport, kind, and optional-root declarations.
     pub fn group_transports(&self) -> &[oi_kit_inference_runtime::ArchitectureGroupTransport] {
-        self.execution.group_transports()
+        self.execution().group_transports()
     }
 
     /// Complete target mutable-state geometry.
     pub const fn state_layout(&self) -> &oi_kit_inference_runtime::StateLayout {
-        self.execution.state_layout()
+        self.execution().state_layout()
     }
 
     /// Modalities admitted by the normalized architecture and artifact.
@@ -6595,12 +6600,18 @@ impl CompositeTextRequirements {
 
     /// Complete parameter, format, operator, state, and graph requirements.
     pub const fn execution(&self) -> &ReplicatedTextRequirements {
-        &self.execution
+        match &self.execution {
+            CompositeExecutionRequirements::Text(text) => text,
+            CompositeExecutionRequirements::Routed(routed) => routed.text(),
+        }
     }
 
     /// Exact grouped-bank requirements when the target decoder is routed.
     pub const fn routed_execution(&self) -> Option<&crate::RoutedTextRequirements> {
-        self.routed.as_ref()
+        match &self.execution {
+            CompositeExecutionRequirements::Text(_) => None,
+            CompositeExecutionRequirements::Routed(routed) => Some(routed),
+        }
     }
 }
 
@@ -7459,17 +7470,19 @@ fn replicated_expert_topology() -> Result<oi_kit_inference_core::ParallelRankTop
     .map_err(|error| error.to_string())
 }
 
-fn composite_routed_requirements(
+fn composite_execution_requirements(
     inspection: &ArtifactInspection<ArtifactArchitecturePlan>,
     config: &CompositeConfig<'_>,
     execution: ReplicatedTextRequirements,
-) -> Result<Option<crate::RoutedTextRequirements>, ReplicatedTextRequirementsError> {
+) -> Result<CompositeExecutionRequirements, ReplicatedTextRequirementsError> {
     if !config.routed() {
-        return Ok(None);
+        return Ok(CompositeExecutionRequirements::Text(execution));
     }
     let recipe_source = artifact::target_catalog(inspection)?;
     let (owner_group, plan, catalog, routes_per_token) = match config {
-        CompositeConfig::NemotronLabsDiffusion(_) => return Ok(None),
+        CompositeConfig::NemotronLabsDiffusion(_) => {
+            return Ok(CompositeExecutionRequirements::Text(execution))
+        }
         CompositeConfig::Diffusion(args) => {
             let owner = oi_kit_inference_runtime::ExecutionGroupId::new(
                 crate::diffusion_gemma::model::TEXT_EXECUTION_GROUP,
@@ -7645,7 +7658,7 @@ fn composite_routed_requirements(
                 routes_by_unit,
                 recipe_source.as_ref(),
             )
-            .map(Some)
+            .map(CompositeExecutionRequirements::Routed)
             .map_err(|error| {
                 ReplicatedTextRequirementsError::InvalidArchitecture(error.to_string())
             });
@@ -7659,7 +7672,7 @@ fn composite_routed_requirements(
         routes_per_token,
         recipe_source.as_ref(),
     )
-    .map(Some)
+    .map(CompositeExecutionRequirements::Routed)
     .map_err(|error| ReplicatedTextRequirementsError::InvalidArchitecture(error.to_string()))
 }
 
@@ -7718,21 +7731,24 @@ fn derive_composite_text_requirements(
             },
         );
     }
-    let routed = composite_routed_requirements(inspection, &config, execution.clone())?;
+    let execution = composite_execution_requirements(inspection, &config, execution)?;
     let partition_boundaries =
         crate::composite_partitioned::composite_partition_boundaries(&config)
             .map_err(ReplicatedTextRequirementsError::InvalidArchitecture)?;
-    if let Some(routed) = routed {
-        return CompositeTextRequirements::from_routed(
-            inspection,
-            config.architecture_identity(),
-            routed,
-            processor,
-            config.input_modalities(),
-            partition_boundaries,
-        )
-        .map_err(ReplicatedTextRequirementsError::InvalidArchitecture);
-    }
+    let execution = match execution {
+        CompositeExecutionRequirements::Text(text) => text,
+        CompositeExecutionRequirements::Routed(routed) => {
+            return CompositeTextRequirements::from_routed(
+                inspection,
+                config.architecture_identity(),
+                routed,
+                processor,
+                config.input_modalities(),
+                partition_boundaries,
+            )
+            .map_err(ReplicatedTextRequirementsError::InvalidArchitecture);
+        }
+    };
     let execution = execution
         .with_pipeline_boundaries(partition_boundaries)
         .map_err(|error| ReplicatedTextRequirementsError::InvalidArchitecture(error.to_string()))?;
@@ -7750,8 +7766,7 @@ fn derive_composite_text_requirements(
             .gguf_media_projector()
             .is_some(),
         processor,
-        execution,
-        routed: None,
+        execution: CompositeExecutionRequirements::Text(execution),
         inspection: inspection
             .clone()
             .map_architecture_plan(ArtifactArchitecturePlan::without_validation),
