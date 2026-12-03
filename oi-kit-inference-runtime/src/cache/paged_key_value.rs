@@ -218,7 +218,7 @@ impl<M: PagedKeyValueStorage> PagedKeyValueCache<M> {
 
     /// Resets the local cursor after a model-wide catalog clear.
     pub fn reset_local_after_manager_clear(&mut self) {
-        self.cursor = CacheStreamState::at_offset(0);
+        self.cursor.reset();
     }
 
     /// Seals a partially filled tail so it is safe to persist.

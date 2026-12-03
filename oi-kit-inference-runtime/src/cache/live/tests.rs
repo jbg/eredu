@@ -240,11 +240,7 @@ fn independent_backend_spills_and_reloads_exact_bytes() {
         rank: None,
         protected_prefix: 0,
     };
-    let mut state = CacheStreamState {
-        tail: None,
-        tail_start: 0,
-        offset: 0,
-    };
+    let mut state = CacheStreamState::at_offset(0);
     for value in [16_777_217, -24, 123, 345] {
         cache
             .append_pages(&stream, &mut state, page(value), None, &())

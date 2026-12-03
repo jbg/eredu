@@ -24,6 +24,7 @@ pub(super) type LiveCacheBlockStorage<M> = CacheBlockStorage<
 
 #[derive(Debug, Clone)]
 pub(super) struct CacheBlockRecord<M: LiveCacheBackend> {
+    pub(super) publication: u64,
     pub(super) physical: LiveCacheBlockStorage<M>,
     pub(super) bytes: u64,
     pub(super) shapes: [Vec<i32>; 2],

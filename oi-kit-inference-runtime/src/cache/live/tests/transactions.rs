@@ -46,6 +46,7 @@ fn manager_drop_does_not_lock_worker_retained_state_and_final_owner_cleans_files
         insert_test_record(
             &mut state,
             TestRecord {
+                publication: next_page_publication(),
                 physical: TestStorage::disk(disk_test_id(0), location),
                 bytes: 0,
                 shapes: [vec![1], vec![1]],
@@ -139,6 +140,7 @@ fn disk_backed_device_blocks_bypass_a_zero_host_budget() {
             insert_test_record(
                 &mut state,
                 TestRecord {
+                    publication: next_page_publication(),
                     physical: TestStorage::device(id.clone(), test_device_block(), disk),
                     bytes: 16,
                     shapes: [vec![1], vec![1]],
@@ -220,6 +222,7 @@ fn promoted_and_cancelled_writes_retain_host_reservations_until_release() {
         insert_test_record(
             &mut state,
             TestRecord {
+                publication: next_page_publication(),
                 physical: test_host_writing(host_block, ticket.clone()),
                 bytes: 16,
                 shapes: [vec![1], vec![1]],
@@ -311,6 +314,7 @@ fn failed_asynchronous_host_demotion_restores_the_device_state() {
     insert_test_record(
         &mut manager.lock().unwrap(),
         TestRecord {
+            publication: next_page_publication(),
             physical: test_demoting(test_device_block(), ticket.clone()),
             bytes: 8,
             shapes: [vec![1], vec![1]],
@@ -351,6 +355,7 @@ fn retiring_host_demotion_remains_charged_during_generation_reset() {
     insert_test_record(
         &mut manager.lock().unwrap(),
         TestRecord {
+            publication: next_page_publication(),
             physical: test_demoting(test_device_block(), ticket),
             bytes: 8,
             shapes: [vec![1], vec![1]],
