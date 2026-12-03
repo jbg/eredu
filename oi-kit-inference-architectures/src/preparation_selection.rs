@@ -642,9 +642,9 @@ fn select_text_preparation(
 ) -> Result<SelectedPreparation, PreparationSelectionError> {
     let projection = inspection
         .architecture_plan()
-        .prediction_target_projection()
+        .prediction_target_projection_ref()
         .map_err(|error| PreparationSelectionError::PredictionProjection(error.into()))?;
-    let discovered_extension = projection.as_ref().map(|(_, extension)| extension.clone());
+    let discovered_extension = projection.map(|(_, extension)| extension);
     let prediction_extension = match request.drafting() {
         DraftingLoadRequest::ArchitectureDefault => discovered_extension,
         DraftingLoadRequest::Disabled | DraftingLoadRequest::ExternalTarget => None,
@@ -653,12 +653,12 @@ fn select_text_preparation(
         ),
     };
     let prediction_realization = prediction_extension
-        .as_ref()
         .map(|extension| {
             select_embedded_prediction_realization(inspection, extension, request, mechanisms)
         })
         .transpose()?;
     let projected_inspection = projection.map(|(target, _)| {
+        let target = target.clone();
         let target = if prediction_extension.is_some() {
             target
         } else {
@@ -754,7 +754,7 @@ fn select_text_preparation(
             None,
         )
     };
-    if let (Some(extension), Some(topology)) = (prediction_extension.as_ref(), parallel) {
+    if let (Some(extension), Some(topology)) = (prediction_extension, parallel) {
         validate_partitioned_prediction_extension(extension, topology)
             .map_err(|error| PreparationSelectionError::Prediction(error.into()))?;
     }
@@ -820,7 +820,7 @@ fn select_text_preparation(
             SelectedExecution::ordinary(selected)
         }
     };
-    if let Some(extension) = prediction_extension.as_ref() {
+    if let Some(extension) = prediction_extension {
         let rank = request.parallel_topology().unwrap_or(
             oi_kit_inference_core::ParallelRankTopology::new(
                 oi_kit_inference_core::ParallelTopology::new(1, 1, 1, 1)
@@ -845,7 +845,7 @@ fn select_text_preparation(
         inspection.admission_token(),
         execution,
         admission,
-        prediction_extension,
+        prediction_extension.cloned(),
         prediction_realization,
     )
     .with_retained_architecture(inspection.architecture_plan().clone()))
