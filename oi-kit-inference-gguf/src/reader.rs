@@ -612,6 +612,12 @@ impl Default for Limits {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum MetadataRetention {
+    All,
+    LayoutOnly,
+}
+
 pub struct Reader<R> {
     payload: PayloadReader<R>,
     version: u32,
@@ -632,8 +638,17 @@ impl Reader<BufReader<File>> {
         Self::open_with_limits(path, Limits::default())
     }
     pub fn open_with_limits(path: impl AsRef<Path>, limits: Limits) -> Result<Self> {
+        Self::open_file(path.as_ref(), limits, MetadataRetention::All)
+    }
+
+    /// Revalidates every header field, retaining only metadata used for payload layout.
+    pub(crate) fn reopen_layout(path: &Path, limits: Limits) -> Result<Self> {
+        Self::open_file(path, limits, MetadataRetention::LayoutOnly)
+    }
+
+    fn open_file(path: &Path, limits: Limits, retention: MetadataRetention) -> Result<Self> {
         let file = File::open(path).map_err(|source| Error::Io { offset: 0, source })?;
-        Self::with_limits(BufReader::new(file), limits)
+        Self::parse_reader(BufReader::new(file), limits, retention)
     }
 }
 
@@ -642,14 +657,27 @@ impl<R: Read + Seek> Reader<R> {
         Self::with_limits(inner, Limits::default())
     }
 
-    pub fn with_limits(mut inner: R, limits: Limits) -> Result<Self> {
+    pub fn with_limits(inner: R, limits: Limits) -> Result<Self> {
+        Self::parse_reader(inner, limits, MetadataRetention::All)
+    }
+
+    fn parse_reader(mut inner: R, limits: Limits, retention: MetadataRetention) -> Result<Self> {
         let file_size = inner
             .seek(SeekFrom::End(0))
             .map_err(|source| Error::Io { offset: 0, source })?;
-        Self::with_file_size(inner, limits, file_size)
+        Self::parse_header(inner, limits, file_size, retention)
     }
 
-    pub(crate) fn with_file_size(mut inner: R, limits: Limits, file_size: u64) -> Result<Self> {
+    pub(crate) fn with_file_size(inner: R, limits: Limits, file_size: u64) -> Result<Self> {
+        Self::parse_header(inner, limits, file_size, MetadataRetention::All)
+    }
+
+    fn parse_header(
+        mut inner: R,
+        limits: Limits,
+        file_size: u64,
+        retention: MetadataRetention,
+    ) -> Result<Self> {
         inner
             .seek(SeekFrom::Start(0))
             .map_err(|source| Error::Io { offset: 0, source })?;
@@ -682,6 +710,8 @@ impl<R: Read + Seek> Reader<R> {
         )?;
 
         let mut metadata = BTreeMap::new();
+        let mut discarded_keys = HashSet::new();
+        let mut scratch = Vec::new();
         for _ in 0..metadata_count {
             let key = parser.string()?;
             if key.len() > u16::MAX as usize || !key.is_ascii() {
@@ -691,6 +721,14 @@ impl<R: Read + Seek> Reader<R> {
                 });
             }
             let ty = parser.u32()?;
+            if retention == MetadataRetention::LayoutOnly && key != "general.alignment" {
+                parser.validate_value(ty, 0, &mut scratch)?;
+                if discarded_keys.contains(&key) {
+                    return Err(Error::DuplicateMetadata(key));
+                }
+                discarded_keys.insert(key);
+                continue;
+            }
             let value = parser.value(ty, 0)?;
             if metadata.insert(key.clone(), value).is_some() {
                 return Err(Error::DuplicateMetadata(key));
@@ -1102,15 +1140,39 @@ impl<R: Read> Parser<'_, R> {
     fn dimension(&mut self) -> Result<u64> {
         self.count()
     }
-    fn string(&mut self) -> Result<String> {
+    fn string_len(&mut self) -> Result<usize> {
         let len = self.count()?;
         check_limit("string bytes", len, self.limits.max_string_bytes)?;
-        let mut bytes =
-            vec![0; usize::try_from(len).map_err(|_| Error::Overflow("string length"))?];
+        usize::try_from(len).map_err(|_| Error::Overflow("string length"))
+    }
+    fn string(&mut self) -> Result<String> {
+        let mut bytes = vec![0; self.string_len()?];
         self.exact(&mut bytes)?;
         String::from_utf8(bytes)
             .map_err(|e| Error::InvalidHeader(format!("invalid UTF-8 string: {e}")))
     }
+
+    fn validate_value(&mut self, ty: u32, depth: u32, scratch: &mut Vec<u8>) -> Result<()> {
+        match ty {
+            8 => {
+                scratch.resize(self.string_len()?, 0);
+                self.exact(scratch)?;
+                std::str::from_utf8(scratch)
+                    .map_err(|e| Error::InvalidHeader(format!("invalid UTF-8 string: {e}")))?;
+            }
+            9 => {
+                let (element, count) = self.array_header(depth + 1)?;
+                for _ in 0..count {
+                    self.validate_value(element, depth + 1, scratch)?;
+                }
+            }
+            _ => {
+                self.value(ty, depth)?;
+            }
+        }
+        Ok(())
+    }
+
     fn value(&mut self, ty: u32, depth: u32) -> Result<MetadataValue> {
         Ok(match ty {
             0 => MetadataValue::Uint8(self.u8()?),
@@ -1133,7 +1195,7 @@ impl<R: Read> Parser<'_, R> {
             other => return Err(Error::UnsupportedMetadataType(other)),
         })
     }
-    fn array(&mut self, depth: u32) -> Result<MetadataArray> {
+    fn array_header(&mut self, depth: u32) -> Result<(u32, usize)> {
         if depth > self.limits.max_metadata_depth {
             return Err(Error::Limit {
                 resource: "metadata nesting depth",
@@ -1149,6 +1211,14 @@ impl<R: Read> Parser<'_, R> {
             self.limits.max_array_elements,
         )?;
         let n = usize::try_from(len).map_err(|_| Error::Overflow("array length"))?;
+        if ty > 12 {
+            return Err(Error::UnsupportedMetadataType(ty));
+        }
+        Ok((ty, n))
+    }
+
+    fn array(&mut self, depth: u32) -> Result<MetadataArray> {
+        let (ty, n) = self.array_header(depth)?;
         macro_rules! vals {
             ($variant:ident,$expr:expr) => {{
                 let mut v = Vec::with_capacity(n);
