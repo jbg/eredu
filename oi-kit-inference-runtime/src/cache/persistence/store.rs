@@ -97,7 +97,7 @@ pub struct MemoryPromptCacheStore {
 }
 struct MemoryGeneration {
     manifest: PromptCacheManifest,
-    shards: BTreeMap<String, Arc<[u8]>>,
+    shards: BTreeMap<String, Arc<Box<[u8]>>>,
     _reservation: MemoryReservation,
 }
 struct MemoryReservation {
@@ -128,30 +128,24 @@ impl PromptCacheRead for MemoryRead {
     }
     fn open_shard(&self, name: &str) -> Result<Box<dyn PromptCacheReader>, Error> {
         shard_name(name)?;
-        Ok(Box::new(MemoryReader {
-            bytes: Cursor::new(
-                self.0
-                    .shards
-                    .get(name)
-                    .ok_or_else(|| invalid("missing prompt-cache shard"))?
-                    .clone(),
-            ),
+        let shard = self
+            .0
+            .shards
+            .get(name)
+            .ok_or_else(|| invalid("missing prompt-cache shard"))?;
+        Ok(Box::new(Cursor::new(PinnedMemoryShard {
+            bytes: shard.clone(),
             _generation: self.0.clone(),
-        }))
+        })))
     }
 }
-struct MemoryReader {
-    bytes: Cursor<Arc<[u8]>>,
+struct PinnedMemoryShard {
+    bytes: Arc<Box<[u8]>>,
     _generation: Arc<MemoryGeneration>,
 }
-impl Read for MemoryReader {
-    fn read(&mut self, target: &mut [u8]) -> std::io::Result<usize> {
-        self.bytes.read(target)
-    }
-}
-impl Seek for MemoryReader {
-    fn seek(&mut self, pos: SeekFrom) -> std::io::Result<u64> {
-        self.bytes.seek(pos)
+impl AsRef<[u8]> for PinnedMemoryShard {
+    fn as_ref(&self) -> &[u8] {
+        &self.bytes
     }
 }
 impl PromptCacheStore for MemoryPromptCacheStore {
@@ -231,7 +225,7 @@ impl PromptCacheStore for MemoryPromptCacheStore {
 }
 struct MemoryWrite<'a> {
     store: &'a MemoryPromptCacheStore,
-    shards: BTreeMap<String, Arc<[u8]>>,
+    shards: BTreeMap<String, Arc<Box<[u8]>>>,
     bytes: u64,
     hashes: BTreeMap<String, String>,
     reserved: u64,
@@ -252,7 +246,9 @@ impl PromptCacheWrite for MemoryWrite<'_> {
             });
         }
         let hash = payload_hash(&bytes)?;
-        self.shards.insert(name.into(), bytes.into());
+        // Keep the serializer's allocation and release any excess caller capacity.
+        self.shards
+            .insert(name.into(), Arc::new(bytes.into_boxed_slice()));
         self.hashes.insert(name.into(), hash.clone());
         self.bytes = total;
         Ok(hash)
