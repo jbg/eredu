@@ -2613,14 +2613,15 @@ where
     S: RuntimeState<B>,
     A: LayeredArchitecture<B, S>,
 {
-    (0..invocations.storage_layout().len())
-        .map(|ordinal| {
-            let storage = invocations
-                .storage_location(ordinal)
-                .expect("validated parameter storage contains every ordinal");
-            architecture.build_storage_unit(storage, context)
-        })
-        .collect()
+    let count = invocations.storage_layout().len();
+    let mut units = Vec::with_capacity(count);
+    for ordinal in 0..count {
+        let storage = invocations
+            .storage_location(ordinal)
+            .expect("validated parameter storage contains every ordinal");
+        units.push(architecture.build_storage_unit(storage, context)?);
+    }
+    Ok(units)
 }
 
 impl<A, B, M, D> ReplicatedTextSession<A, B, M, D>
