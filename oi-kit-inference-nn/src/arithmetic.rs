@@ -815,18 +815,27 @@ pub fn recurrent_rotary_tables(
     scale: f32,
     offset: i32,
 ) -> Vec<(f32, f32)> {
+    let mut table = Vec::with_capacity(sequence * (width / 2));
+    table.extend(recurrent_rotary_pairs(sequence, width, base, scale, offset));
+    table
+}
+
+/// Yields row-major sine/cosine pairs without materializing an interleaved table.
+pub fn recurrent_rotary_pairs(
+    sequence: usize,
+    width: usize,
+    base: f32,
+    scale: f32,
+    offset: i32,
+) -> impl Iterator<Item = (f32, f32)> {
     let step = base.powf(-2. / width as f32);
-    (0..sequence)
-        .flat_map(|position| {
-            rotary_angles((i64::from(offset) + position as i64) as f32, width, step).map(
-                move |angle| {
-                    // Keep paired binary32 rounding independent of whether LLVM
-                    // combines platform sine and cosine calls in this build.
-                    libm::sincosf(angle * scale)
-                },
-            )
+    (0..sequence).flat_map(move |position| {
+        rotary_angles((i64::from(offset) + position as i64) as f32, width, step).map(move |angle| {
+            // Keep paired binary32 rounding independent of whether LLVM
+            // combines platform sine and cosine calls in this build.
+            libm::sincosf(angle * scale)
         })
-        .collect()
+    })
 }
 
 fn rotary_angles(position: f32, width: usize, step: f32) -> impl Iterator<Item = f32> {
