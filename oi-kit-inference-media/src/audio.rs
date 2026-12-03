@@ -314,6 +314,12 @@ fn extract_log_mel_enabled(
     let mut planner = FftPlanner::<f32>::new();
     let fft = planner.plan_fft_forward(config.fft_length);
     let mut spectrum = vec![Complex32::default(); config.fft_length];
+    let mut scratch = if clamped {
+        Vec::new()
+    } else {
+        vec![Complex32::default(); fft.get_inplace_scratch_len()]
+    };
+    let mut magnitudes = Vec::with_capacity(frequency_bins);
     let mut values = vec![0.0f32; frames * config.mel_bins];
     let mut mask = vec![false; frames];
 
@@ -329,20 +335,18 @@ fn extract_log_mel_enabled(
         if let Some(twiddles) = &twiddles {
             radix2_fft(&mut spectrum, twiddles);
         } else {
-            fft.process(&mut spectrum);
+            fft.process_with_scratch(&mut spectrum, &mut scratch);
         }
-        let magnitude = spectrum[..frequency_bins]
-            .iter()
-            .map(|value| {
-                if clamped {
-                    value.re.mul_add(value.re, value.im * value.im).sqrt()
-                } else {
-                    value.norm()
-                }
-            })
-            .collect::<Vec<_>>();
+        magnitudes.clear();
+        magnitudes.extend(spectrum[..frequency_bins].iter().map(|value| {
+            if clamped {
+                value.re.mul_add(value.re, value.im * value.im).sqrt()
+            } else {
+                value.norm()
+            }
+        }));
         for (mel, filter) in mel_filters.chunks_exact(frequency_bins).enumerate() {
-            let weighted = magnitude
+            let weighted = magnitudes
                 .iter()
                 .zip(filter)
                 .map(|(value, weight)| value * weight);
