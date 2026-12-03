@@ -865,13 +865,13 @@ impl<R: Read + Seek> Reader<R> {
 
     pub fn read_tensor(&mut self, tensor: &TensorDescriptor) -> Result<ConvertedTensor> {
         let raw = self.read_raw(tensor)?;
-        crate::convert::convert(tensor, &raw, self.endian)
+        crate::convert::convert(tensor, raw, self.endian)
     }
 
     /// Execute a validated metadata-only physical selection plan.
     pub fn read_tensor_plan(&mut self, plan: &TensorSelectionPlan) -> Result<ConvertedTensor> {
         let raw = self.read_raw_plan(plan)?;
-        crate::convert::convert(plan.selected_descriptor(), &raw, self.endian)
+        crate::convert::convert(plan.selected_descriptor(), raw, self.endian)
     }
 
     /// Reads only the spans of a validated selection, preserving its block bytes.
@@ -935,7 +935,7 @@ impl<R: Read + Seek> Reader<R> {
                 offset: span.offset(),
                 source,
             })?;
-        crate::convert::convert(plan.selected_descriptor(), &raw, self.endian)
+        crate::convert::convert(plan.selected_descriptor(), raw, self.endian)
     }
 }
 
