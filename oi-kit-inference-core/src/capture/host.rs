@@ -131,11 +131,13 @@ pub fn estimate_host_transform(
 ) -> Result<CaptureUsage, CaptureError> {
     let mut usage = workspace.estimate(source, selection, slice)?;
     let bytes = match selection.transform {
-        CaptureTransform::TopCandidates { .. } => source
-            .last()
-            .copied()
-            .unwrap_or(0)
-            .checked_mul((size_of::<f32>() + size_of::<usize>()) as u64),
+        CaptureTransform::TopCandidates { count } => {
+            let width = source.last().copied().unwrap_or(0);
+            let ids = width.min(count.saturating_mul(2));
+            width
+                .checked_mul(size_of::<f32>() as u64)
+                .and_then(|row| row.checked_add(ids.checked_mul(size_of::<u32>() as u64)?))
+        }
         CaptureTransform::TokenScores { .. } => source
             .last()
             .copied()
@@ -187,10 +189,21 @@ pub fn transform_scores(
                     "candidate count exceeds vocabulary".into(),
                 ));
             }
-            let mut ids: Vec<_> = (0..width).collect();
-            if count < ids.len() {
-                ids.select_nth_unstable_by(count, |a, b| order(*a, *b));
+            let capacity = row.len().min(count.saturating_mul(2));
+            let mut ids = Vec::with_capacity(capacity);
+            let mut remaining = 0..width;
+            ids.extend(remaining.by_ref().take(capacity));
+            while ids.len() > count {
+                let (_, last, _) = ids.select_nth_unstable_by(count - 1, |a, b| order(*a, *b));
+                let cutoff = row[*last as usize];
                 ids.truncate(count);
+                // Later IDs lose ties to every retained candidate at the cutoff.
+                ids.extend(
+                    remaining
+                        .by_ref()
+                        .filter(|&id| row[id as usize] > cutoff)
+                        .take(capacity - count),
+                );
             }
             ids.sort_unstable_by(|a, b| order(*a, *b));
             CapturePayload::Candidates(CaptureCandidates {
