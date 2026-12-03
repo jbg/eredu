@@ -194,14 +194,11 @@ impl SamplingBackend for MlxSamplingBackend {
         else {
             return Ok(logits.clone());
         };
-        let logits = logits.as_array();
-        let row_count = logits.size() / vocab_size;
-        let invalid = (0..row_count)
-            .flat_map(|_| allowed.iter().map(|allowed| !allowed))
-            .collect::<Vec<_>>();
-        mask_logits(
-            Array::from_slice(&invalid, logits.shape()),
-            logits.clone(),
+        let mask = Array::from_slice(allowed.as_ref(), &[vocab_size as i32]);
+        safemlx::ops::r#where(
+            mask,
+            logits.as_array(),
+            Array::from_f32(f32::NEG_INFINITY),
             stream,
         )
         .map(MlxTensor::from_array)
