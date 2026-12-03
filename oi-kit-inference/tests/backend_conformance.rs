@@ -969,6 +969,9 @@ impl ModelCapabilitySession<MockBackend> for MockSession {
             planned_disk_backed_bytes: unavailable(),
             backend_active_allocation_bytes: unavailable(),
             backend_allocator_cache_bytes: unavailable(),
+            backend_pinned_host_bytes: oi_kit_inference_core::Observed::unavailable(
+                "no pinned host counter",
+            ),
             backend_device_allocated_bytes: oi_kit_inference_core::Observed::unavailable(
                 "device total was not measured",
             ),

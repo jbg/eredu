@@ -803,7 +803,7 @@ add. The estimator compares `max(peak - already_resident_bytes, 0) + reserve`
 with observed available bytes. An application limit still compares with the
 whole modeled peak plus reserve, including already-loaded weights.
 
-The loaded-model facade and CLI derive this baseline from
+The loaded-model facade and CLI derive the parameter portion of this baseline from
 `StaticMemoryReport::current_host_resident_bytes` and
 `current_device_resident_bytes`, using `static_parameter_placement`. On unified
 memory, neither the device counter alone nor an unconditional sum describes
@@ -830,9 +830,15 @@ Declare only bytes included in the same forecast and currently resident. Do not
 use `logical_parameter_bytes` for a partially loaded model, planned disk bytes,
 RSS, or process-global allocator counters: they can include unresident or
 unrelated storage, and allocator activity can already include the parameter
-tensors. The facade deducts parameter residency only; it does not deduct cache
-or unrelated process allocations. Sample residency and available capacity close
-together, and refresh both after loading or residency changes.
+tensors.
+
+When a backend reports `backend_pinned_host_bytes`, loaded forecasts include
+those page-locked transfer buffers in backend overhead and in the host or
+unified pool's resident baseline. This charges them against the application
+limit and accounts for their presence when the OS sampled available memory.
+A target and drafter sharing an allocator use the larger of their two samples.
+Sample residency and available capacity close together, and refresh both after
+loading or residency changes.
 
 Cold inspection defaults to zero already-resident bytes. With separate memory
 pools, `GenerationMemoryOptions::already_resident_bytes` applies only to the

@@ -403,6 +403,7 @@ pub fn inspected_generation_memory_request_for_target(
         logits: options.logits,
     };
     let mut domain = DomainMemoryPlan {
+        pinned_host_bytes: 0,
         domain: MemoryDomain::Unified,
         resident_parameters,
         already_resident_bytes: options.already_resident_bytes,
@@ -448,6 +449,7 @@ pub fn inspected_generation_memory_request_for_target(
                 None => MemoryBytes::unknown("host loading source bytes unavailable"),
             };
             let host = DomainMemoryPlan {
+                pinned_host_bytes: 0,
                 domain: MemoryDomain::Host,
                 resident_parameters: MemoryBytes::exact(host_parameters),
                 already_resident_bytes: 0,

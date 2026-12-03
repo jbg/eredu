@@ -4405,6 +4405,7 @@ mod tests {
                 planned_disk_backed_bytes: unavailable(),
                 backend_active_allocation_bytes: unavailable(),
                 backend_allocator_cache_bytes: unavailable(),
+                backend_pinned_host_bytes: crate::Observed::unavailable("no pinned host counter"),
                 backend_device_allocated_bytes: unavailable(),
                 physical_semantics: crate::PhysicalMemorySemantics::Unknown,
                 currently_cached_shards: unavailable(),

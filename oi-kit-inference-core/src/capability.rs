@@ -250,6 +250,9 @@ pub struct NativeMemoryFacts {
     pub allocator_cache_bytes: Observed<u64>,
     /// Total device allocation, when separately observable.
     pub device_allocated_bytes: Observed<u64>,
+    /// Page-locked host transfer buffers held by the placement's allocator,
+    /// excluding parameter backing and the reported allocator cache.
+    pub pinned_host_bytes: Observed<u64>,
     /// Relationship between device and host physical memory.
     pub physical_semantics: PhysicalMemorySemantics,
 }
@@ -313,6 +316,8 @@ pub struct StaticMemoryReport {
     /// Total device allocations, including cached buffers when measured together.
     #[serde(default = "unreported_device_allocations")]
     pub backend_device_allocated_bytes: Observed<u64>,
+    /// Page-locked host transfer buffers held by the backend allocator.
+    pub backend_pinned_host_bytes: Observed<u64>,
     /// Whether logical host/device tiers share physical capacity.
     pub physical_semantics: PhysicalMemorySemantics,
     /// Currently retained checkpoint shard buffers or readers.
@@ -1305,6 +1310,7 @@ mod tests {
             planned_disk_backed_bytes: Observed::exact(0, "mock plan"),
             backend_active_allocation_bytes: Observed::unavailable("no allocator probe"),
             backend_allocator_cache_bytes: Observed::unsupported("no allocator cache"),
+            backend_pinned_host_bytes: Observed::exact(128, "mock pinned transfer pool"),
             backend_device_allocated_bytes: Observed::unavailable("device total was not measured"),
             physical_semantics: PhysicalMemorySemantics::SeparateTiers,
             currently_cached_shards: Observed::exact(1, "mock store"),
