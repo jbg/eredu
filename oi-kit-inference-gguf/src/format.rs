@@ -9,6 +9,14 @@ pub enum Endian {
 }
 
 impl Endian {
+    pub(crate) const fn native() -> Self {
+        if cfg!(target_endian = "little") {
+            Self::Little
+        } else {
+            Self::Big
+        }
+    }
+
     pub(crate) fn u16(self, b: [u8; 2]) -> u16 {
         match self {
             Self::Little => u16::from_le_bytes(b),
