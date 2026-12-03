@@ -157,7 +157,7 @@ where
         PreparedExecutionError<F>,
     > {
         let discovery = self.prepare_discovery(observation, capture);
-        let (selected, inspection, mut graph, vl_rank) = self.into_parts();
+        let (selected, mut graph, vl_rank) = self.into_parts();
         let retained_construction = graph.take_retained_construction();
         let topology = selected.execution().parallel_topology().unwrap_or(
             ParallelTopology::new(1, 1, 1, 1)
@@ -309,7 +309,14 @@ where
             },
         }
         };
-        let inspection = inspection.map_architecture_plan(|_| graph.architecture().clone());
+        let target = graph
+            .execution_target(selected.text_realization().requirements())
+            .map_err(|error| PreparedExecutionError::Architecture(error.to_string()))?;
+        let extension_sources = graph
+            .extension()
+            .map(|source| source.source_keys().into_iter().collect())
+            .unwrap_or_default();
+        let inspection = graph.into_inspection();
         let source = crate::preparation::prepared_floating_state_dtype_source(&inspection)
             .map_err(|error| PreparedExecutionError::Architecture(error.to_string()))?;
         let expected_dtype = selected.text_realization().state().floating_dtype();
@@ -318,13 +325,8 @@ where
             retained_composite_rank: vl_rank,
             retained_prediction,
             inspection,
-            target: graph
-                .execution_target(selected.text_realization().requirements())
-                .map_err(|error| PreparedExecutionError::Architecture(error.to_string()))?,
-            extension_sources: graph
-                .extension()
-                .map(|source| source.source_keys().into_iter().collect())
-                .unwrap_or_default(),
+            target,
+            extension_sources,
             communication: None,
             prediction,
         };

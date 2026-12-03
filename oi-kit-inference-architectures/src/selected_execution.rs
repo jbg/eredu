@@ -1277,7 +1277,7 @@ pub struct SelectedPreparation {
     pub(crate) prepared_checkpoint_cache:
         Option<oi_kit_inference_checkpoint::prepared_cache::PreparedCheckpointCachePolicy>,
     qwen4_construction: Option<Arc<SelectedQwen4Construction>>,
-    retained_architecture: Option<crate::processor_plan::ArtifactArchitecturePlan>,
+    retained_architecture: Option<Arc<crate::processor_plan::ArtifactArchitecturePlan>>,
     admission_token: ArtifactAdmissionToken,
     pub(super) execution: SelectedExecution,
     admission: PreparationAdmission,
@@ -1292,13 +1292,13 @@ impl SelectedPreparation {
     ) -> Self {
         // Source preparation needs the complete admitted artifact, including
         // its predictor. Retain declarations without the cache that owns this selection.
-        self.retained_architecture = Some(architecture.without_validation());
+        self.retained_architecture = Some(Arc::new(architecture.without_validation()));
         self
     }
     pub(crate) fn retained_architecture(
         &self,
     ) -> Option<&crate::processor_plan::ArtifactArchitecturePlan> {
-        self.retained_architecture.as_ref()
+        self.retained_architecture.as_deref()
     }
 
     pub(crate) fn qwen4_construction(&self) -> Option<&SelectedQwen4Construction> {

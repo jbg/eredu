@@ -816,7 +816,7 @@ impl<P> ArtifactInspection<P> {
         )
     }
     /// Architecture-owned state derived from the exact inspected artifact.
-    pub fn architecture_plan(&self) -> &P {
+    pub const fn architecture_plan(&self) -> &P {
         &self.architecture_plan
     }
     /// Mutably borrows architecture-owned state for facade-level enrichment.
