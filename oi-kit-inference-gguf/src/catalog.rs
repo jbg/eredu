@@ -9,6 +9,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::fs::File;
 use std::io::{BufReader, Cursor, Read, Seek};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 const SPLIT_NO: &str = "split.no";
 const SPLIT_COUNT: &str = "split.count";
@@ -204,8 +205,8 @@ impl CatalogShard {
 /// [`Self::for_each_converted_tensor`].
 #[derive(Debug, Clone)]
 pub struct Checkpoint {
-    metadata: BTreeMap<String, MetadataValue>,
-    shards: Vec<CatalogShard>,
+    metadata: Arc<BTreeMap<String, MetadataValue>>,
+    shards: Arc<[CatalogShard]>,
     physical_tensor_count: usize,
     limits: Limits,
     payload_access: bool,
@@ -407,7 +408,13 @@ impl Checkpoint {
         representation: QuantizedTensorRepresentation,
     ) -> Result<Self> {
         let mut remaining: std::collections::BTreeSet<_> = names.into_iter().collect();
-        for tensor in self.shards.iter_mut().flat_map(|shard| &mut shard.tensors) {
+        if remaining.is_empty() {
+            return Ok(self);
+        }
+        for tensor in Arc::make_mut(&mut self.shards)
+            .iter_mut()
+            .flat_map(|shard| &mut shard.tensors)
+        {
             if !remaining.remove(&tensor.descriptor.name) {
                 continue;
             }
@@ -537,17 +544,17 @@ impl Checkpoint {
 
     fn assemble<R: Read + Seek>(
         path: &Path,
-        mut first: Reader<R>,
+        first: Reader<R>,
         limits: Limits,
         payload_access: bool,
         representation: Option<QuantizedTensorRepresentation>,
         mut read: impl FnMut(&Path) -> Result<Reader<R>>,
     ) -> Result<Self> {
-        let metadata = first.take_metadata();
-        let split_count = split_value(&metadata, SPLIT_COUNT)?.unwrap_or(0);
+        let metadata = first.metadata();
+        let split_count = split_value(metadata, SPLIT_COUNT)?.unwrap_or(0);
         if split_count <= 1 {
             let tensors = catalog_tensors(first.tensors(), first.endian(), representation)?;
-            if let Some(split_no) = split_value(&metadata, SPLIT_NO)? {
+            if let Some(split_no) = split_value(metadata, SPLIT_NO)? {
                 if split_no != 0 {
                     return Err(shard_error(format!(
                         "single-shard GGUF {:?} has {SPLIT_NO}={split_no}, expected 0",
@@ -555,7 +562,7 @@ impl Checkpoint {
                     )));
                 }
             }
-            if let Some(expected_tensors) = split_value(&metadata, SPLIT_TENSORS_COUNT)? {
+            if let Some(expected_tensors) = split_value(metadata, SPLIT_TENSORS_COUNT)? {
                 if expected_tensors != tensors.len() {
                     return Err(shard_error(format!(
                         "single-shard GGUF declares {expected_tensors} tensors in {SPLIT_TENSORS_COUNT}, but {} were cataloged",
@@ -566,28 +573,28 @@ impl Checkpoint {
             validate_logical_names(tensors.iter())?;
             return Ok(Self {
                 physical_tensor_count: tensors.len(),
-                metadata,
-                shards: vec![CatalogShard {
+                shards: Arc::new([CatalogShard {
                     path: path.to_path_buf(),
                     split_no: 0,
                     version: first.version(),
                     endian: first.endian(),
                     alignment: first.alignment(),
                     tensors,
-                }],
+                }]),
+                metadata: Arc::new(first.into_metadata()),
                 limits,
                 payload_access,
             });
         }
 
-        let first_split_no = required_split_value(&metadata, SPLIT_NO, path)?;
+        let first_split_no = required_split_value(metadata, SPLIT_NO, path)?;
         if first_split_no != 0 {
             return Err(shard_error(format!(
                 "sharded GGUF must be loaded from its first shard, but {:?} has {SPLIT_NO}={first_split_no}",
                 path.display()
             )));
         }
-        let expected_tensors = required_split_value(&metadata, SPLIT_TENSORS_COUNT, path)?;
+        let expected_tensors = required_split_value(metadata, SPLIT_TENSORS_COUNT, path)?;
         let paths = shard_paths(path, split_count)?;
         let mut shards = Vec::with_capacity(split_count);
         let mut names = HashMap::<String, PathBuf>::new();
@@ -605,6 +612,7 @@ impl Checkpoint {
             tensors: first_tensors,
         });
 
+        let metadata = first.into_metadata();
         for (split_no, shard_path) in paths.into_iter().enumerate().skip(1) {
             let reader = read(&shard_path)?;
             let shard_metadata = reader.metadata();
@@ -662,8 +670,8 @@ impl Checkpoint {
         }
         validate_logical_names(shards.iter().flat_map(|shard| shard.tensors.iter()))?;
         Ok(Self {
-            metadata,
-            shards,
+            metadata: Arc::new(metadata),
+            shards: shards.into(),
             physical_tensor_count,
             limits,
             payload_access,
