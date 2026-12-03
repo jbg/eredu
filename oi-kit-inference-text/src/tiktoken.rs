@@ -3,6 +3,7 @@
 use std::{
     collections::{HashMap, HashSet},
     fs,
+    ops::Range,
     path::Path,
 };
 
@@ -74,10 +75,28 @@ fn tokenizer_error(message: impl Into<String>) -> Error {
     Error::InvalidTokenizer(format!("invalid tiktoken checkpoint: {}", message.into()))
 }
 
-fn read_ranks(path: &Path) -> Result<Vec<Vec<u8>>, Error> {
+struct RankedTokens {
+    bytes: Vec<u8>,
+    ranges: Vec<Range<usize>>,
+}
+
+impl RankedTokens {
+    fn len(&self) -> usize {
+        self.ranges.len()
+    }
+
+    fn iter(&self) -> impl ExactSizeIterator<Item = &[u8]> {
+        self.ranges.iter().map(|range| &self.bytes[range.clone()])
+    }
+}
+
+fn read_ranks(path: &Path) -> Result<RankedTokens, Error> {
     let contents = fs::read_to_string(path)?;
     let line_count = contents.lines().count();
-    let mut ranked = Vec::new();
+    let mut ranked = RankedTokens {
+        bytes: Vec::new(),
+        ranges: vec![0..0; line_count],
+    };
     for (line_index, line) in contents.lines().enumerate() {
         let mut fields = line.split_ascii_whitespace();
         let encoded = fields.next().ok_or_else(|| {
@@ -99,13 +118,16 @@ fn read_ranks(path: &Path) -> Result<Vec<Vec<u8>>, Error> {
                 line_index + 1
             )));
         }
-        let token = STANDARD.decode(encoded).map_err(|error| {
-            tokenizer_error(format!(
-                "line {} has invalid base64 token bytes: {error}",
-                line_index + 1
-            ))
-        })?;
-        if token.is_empty() {
+        let start = ranked.bytes.len();
+        STANDARD
+            .decode_vec(encoded, &mut ranked.bytes)
+            .map_err(|error| {
+                tokenizer_error(format!(
+                    "line {} has invalid base64 token bytes: {error}",
+                    line_index + 1
+                ))
+            })?;
+        if ranked.bytes.len() == start {
             return Err(tokenizer_error(format!(
                 "line {} contains an empty token",
                 line_index + 1
@@ -116,18 +138,13 @@ fn read_ranks(path: &Path) -> Result<Vec<Vec<u8>>, Error> {
                 "rank {rank} exceeds the {line_count}-entry file"
             )));
         }
-        if rank >= ranked.len() {
-            ranked.resize(rank + 1, None);
-        }
-        if ranked[rank].replace(token).is_some() {
+        if !ranked.ranges[rank].is_empty() {
             return Err(tokenizer_error(format!("duplicate rank {rank}")));
         }
+        ranked.ranges[rank] = start..ranked.bytes.len();
     }
-    ranked
-        .into_iter()
-        .enumerate()
-        .map(|(rank, token)| token.ok_or_else(|| tokenizer_error(format!("missing rank {rank}"))))
-        .collect()
+    // One unique in-range rank per line fills the table, in any file order.
+    Ok(ranked)
 }
 
 fn byte_encoder() -> [char; 256] {
@@ -183,7 +200,7 @@ fn ranked_split(
 }
 
 fn build_byte_bpe(
-    ranked: &[Vec<u8>],
+    ranked: &RankedTokens,
     pattern: &str,
     policy: MergePolicy,
 ) -> Result<Tokenizer, Error> {
@@ -191,7 +208,7 @@ fn build_byte_bpe(
     let ranks = ranked
         .iter()
         .enumerate()
-        .map(|(rank, token)| (token.as_slice(), rank))
+        .map(|(rank, token)| (token, rank))
         .collect::<HashMap<_, _>>();
     if ranks.len() != ranked.len() {
         return Err(tokenizer_error("duplicate base token bytes"));
@@ -230,7 +247,7 @@ fn build_byte_bpe(
         MergePolicy::VocabularySplits => {
             let mut merges = Vec::new();
             let mut splits = Vec::new();
-            for token in ranked {
+            for token in ranked.iter() {
                 splits.clear();
                 for index in 1..token.len() {
                     let (left, right) = token.split_at(index);
