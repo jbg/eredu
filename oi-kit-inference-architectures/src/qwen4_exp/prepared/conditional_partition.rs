@@ -59,7 +59,7 @@ impl ConditionalHeaderExecutionPlan {
         inspection: &ArtifactInspection<crate::processor_plan::ArtifactArchitecturePlan>,
         request: PartitionedSelectionRequest,
     ) -> Result<ConditionalPartitionExecutionPlan, PreparationError> {
-        let target = TargetPartitionExecutionPlan::new(self.target_header().clone(), request)?;
+        let target = TargetPartitionExecutionPlan::new(Arc::clone(&self.target), request)?;
         let spec = self.target_header().target_spec()?;
         let vision = self.vision_plan().config();
         // One request encodes media before target chunking. Its vision edges use
@@ -393,17 +393,12 @@ impl SelectedConditionalPartitionExecution {
         vision_source: SharedCheckpointSource,
         prediction_source: Option<SharedCheckpointSource>,
     ) -> Result<PreparedConditionalPartition, PreparationError> {
-        let vision = self.plan.header.vision_plan().clone().bind(vision_source)?;
-        let source = self
-            .plan
-            .header
-            .target_header()
-            .clone()
-            .bind(target_source, prediction_source)?;
+        let partition = self.plan.target.into_tensor_partition();
+        let vision = self.plan.header.vision.bind(vision_source)?;
+        let source =
+            Arc::unwrap_or_clone(self.plan.header.target).bind(target_source, prediction_source)?;
         let (source, ingress) = source.with_vision(vision)?.into_parts();
-        let tensor = source
-            .target
-            .bind_tensor_partition(self.plan.target.tensor_partition().clone())?;
+        let tensor = source.target.bind_tensor_partition(partition)?;
         Ok(PreparedConditionalPartition {
             source,
             tensor,

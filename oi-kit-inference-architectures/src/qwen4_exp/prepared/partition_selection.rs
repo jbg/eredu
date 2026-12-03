@@ -38,7 +38,7 @@ pub(crate) fn load_partition_request(
 /// Source-free tensor/pipeline/expert authority. This plan does not publish an executable.
 #[derive(Clone)]
 pub struct TargetPartitionExecutionPlan {
-    header: TargetPreparationPlan,
+    header: Arc<TargetPreparationPlan>,
     tensor: TargetTensorPartition,
     requirements: RoutedPartitionedAdmission,
     local_state: StateRealizationRequirements,
@@ -72,13 +72,13 @@ impl TargetPreparationPlan {
         self,
         request: PartitionedSelectionRequest,
     ) -> Result<TargetPartitionExecutionPlan, PreparationError> {
-        TargetPartitionExecutionPlan::new(self, request)
+        TargetPartitionExecutionPlan::new(Arc::new(self), request)
     }
 }
 
 impl TargetPartitionExecutionPlan {
     pub(super) fn new(
-        header: TargetPreparationPlan,
+        header: Arc<TargetPreparationPlan>,
         request: PartitionedSelectionRequest,
     ) -> Result<Self, PreparationError> {
         let invalid = |e: String| PreparationError::Contract(e);
@@ -204,6 +204,9 @@ impl TargetPartitionExecutionPlan {
     pub fn tensor_partition(&self) -> &TargetTensorPartition {
         &self.tensor
     }
+    pub(super) fn into_tensor_partition(self) -> TargetTensorPartition {
+        self.tensor
+    }
     /// Local state ordinals and append streams for this pipeline owner.
     pub fn state_requirements(&self) -> &StateRealizationRequirements {
         &self.local_state
@@ -266,7 +269,7 @@ impl SelectedTargetPartitionExecution {
         mechanisms: &impl crate::PreparationMechanismProvider,
     ) -> Result<oi_kit_inference_core::ParameterMaterializationWorkspace, String> {
         crate::SelectedExecution::partitioned_routed(self.selected.clone())
-            .parameter_materialization_workspace(&self.plan.header, mechanisms)
+            .parameter_materialization_workspace(self.plan.header.as_ref(), mechanisms)
     }
     /// Exact stage state, rows and source partition without native realization.
     pub fn plan(&self) -> &TargetPartitionExecutionPlan {
@@ -278,7 +281,7 @@ impl SelectedTargetPartitionExecution {
         source: SharedCheckpointSource,
         prediction_source: Option<SharedCheckpointSource>,
     ) -> Result<PreparedTargetPartition, PreparationError> {
-        let source = self.plan.header.bind(source, prediction_source)?;
+        let source = Arc::unwrap_or_clone(self.plan.header).bind(source, prediction_source)?;
         let tensor = source.target.bind_tensor_partition(self.plan.tensor)?;
         Ok(PreparedTargetPartition {
             source,

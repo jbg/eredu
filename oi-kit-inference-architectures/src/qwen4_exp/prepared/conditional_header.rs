@@ -30,8 +30,8 @@ impl RecipeCatalog for JointCatalog<'_> {
 /// This authority contains no readable source, native context or backend tensor.
 #[derive(Clone)]
 pub struct ConditionalHeaderExecutionPlan {
-    target: TargetPreparationPlan,
-    vision: VisionPlan,
+    pub(super) target: Arc<TargetPreparationPlan>,
+    pub(super) vision: VisionPlan,
     policy: MediaAdmissionConfig,
     requirements: RoutedTextRequirements,
     capability: crate::capability::CapabilityEstimate,
@@ -82,7 +82,7 @@ impl ConditionalHeaderExecutionPlan {
         )?;
         let capability = crate::capability::qwen4_exp_conditional(&spec, target.prediction_spec())?;
         Ok(Self {
-            target,
+            target: Arc::new(target),
             vision,
             policy,
             requirements,
@@ -250,7 +250,7 @@ impl SelectedConditionalHeaderExecution {
     ) -> Result<oi_kit_inference_core::ParameterMaterializationWorkspace, String> {
         crate::SelectedExecution::routed(self.selected.clone()).parameter_materialization_workspace(
             &JointCatalog {
-                target: &self.plan.target,
+                target: self.plan.target.as_ref(),
                 vision: &self.plan.vision,
             },
             mechanisms,
@@ -266,9 +266,7 @@ impl SelectedConditionalHeaderExecution {
     ) -> Result<SelectedConditionalExecution, PreparationError> {
         // Prove projector identity before target binding may read integer controls.
         let vision = self.plan.vision.bind(vision_source)?;
-        let bound = self
-            .plan
-            .target
+        let bound = Arc::unwrap_or_clone(self.plan.target)
             .bind(target_source, prediction_source)?
             .with_vision(vision)?;
         bound
