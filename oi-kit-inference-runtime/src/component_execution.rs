@@ -160,7 +160,7 @@ pub struct ComponentParameterUse {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ComponentDefinition {
     id: String,
-    parameters: ArchitectureParameterDescription,
+    parameters: std::sync::Arc<ArchitectureParameterDescription>,
     units: Vec<ComponentUnit>,
     unit_observations: Vec<crate::UnitObservationBoundaries>,
     parameter_uses: std::collections::BTreeMap<String, ComponentParameterUse>,
@@ -262,7 +262,7 @@ impl ComponentDefinition {
             .collect();
         Ok(Self {
             id,
-            parameters,
+            parameters: std::sync::Arc::new(parameters),
             units,
             unit_observations,
             parameter_uses: Default::default(),
@@ -280,6 +280,10 @@ impl ComponentDefinition {
     /// Canonical storage and graph ownership.
     pub fn parameters(&self) -> &ArchitectureParameterDescription {
         &self.parameters
+    }
+    /// Shares the validated catalog with independently owned materialization plans.
+    pub fn shared_parameters(&self) -> std::sync::Arc<ArchitectureParameterDescription> {
+        self.parameters.clone()
     }
     /// Mutable-state geometry.
     pub fn state_layout(&self) -> &StateLayout {
@@ -494,7 +498,7 @@ impl ComponentDefinition {
         parameters: ArchitectureParameterDescription,
         projection: ParameterOwnershipProjection,
     ) -> Result<std::sync::Arc<Self>, ComponentDefinitionError> {
-        if self.parameters == parameters {
+        if self.parameters() == &parameters {
             return Ok(self.clone());
         }
         let mut selected = self.as_ref().clone();
@@ -578,7 +582,7 @@ impl ComponentDefinition {
                 }
             }
         }
-        self.parameters = parameters;
+        self.parameters = std::sync::Arc::new(parameters);
         self.with_parameter_uses(uses)
     }
 
@@ -807,7 +811,7 @@ impl ComponentDefinition {
     }
     /// Transfers the canonical cold parameter projection.
     pub fn into_parameters(self) -> ArchitectureParameterDescription {
-        self.parameters
+        std::sync::Arc::unwrap_or_clone(self.parameters)
     }
 }
 
@@ -1673,7 +1677,7 @@ where
         &self,
         _: &<B::Tensor as Tensor>::Context,
     ) -> Result<ArchitectureParameterDescription, K::Error> {
-        Ok(self.definition().parameters.clone())
+        Ok(self.definition().parameters().clone())
     }
     fn static_parameter_recipes(
         &self,

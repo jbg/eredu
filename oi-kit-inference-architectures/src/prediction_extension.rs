@@ -3321,8 +3321,8 @@ where
         ));
     }
     let definition = selected.definition().clone();
-    let parameters = definition.parameters().clone();
-    let layout = selected.layout().as_ref().clone();
+    let parameters = definition.shared_parameters();
+    let layout = selected.layout().clone();
     let mut bindings = PredictionBindingIndex::for_extension(extension, tasks)?;
     let prepared = match extension.complete_architecture().model() {
         SafetensorsModelConfig::DeepSeekV3(args) => {
@@ -3410,8 +3410,8 @@ where
                 );
             }
             Ok(PreparedPredictionExtension::DeepSeekV3 {
-                layout: std::sync::Arc::new(layout),
-                parameters: std::sync::Arc::new(parameters),
+                layout,
+                parameters,
                 units,
                 state,
             })
@@ -3535,8 +3535,8 @@ where
                         invalid("local DSpark declaration has no fused pinned modules")
                     })?;
                 Ok(PreparedPredictionExtension::DeepSeekV4Dspark {
-                    layout: std::sync::Arc::new(layout),
-                    parameters: std::sync::Arc::new(parameters),
+                    layout,
+                    parameters,
                     extension: PreparedDsparkPredictionExtension {
                         strategy,
                         static_modules: prepare_prediction_unit(
@@ -3552,8 +3552,8 @@ where
                 })
             } else {
                 Ok(PreparedPredictionExtension::DeepSeekV4 {
-                    layout: std::sync::Arc::new(layout),
-                    parameters: std::sync::Arc::new(parameters),
+                    layout,
+                    parameters,
                     units,
                     state,
                     state_layout,
@@ -3596,8 +3596,8 @@ where
                 })
                 .collect::<Result<_, _>>()?;
             Ok(PreparedPredictionExtension::Inkling {
-                layout: std::sync::Arc::new(layout),
-                parameters: std::sync::Arc::new(parameters),
+                layout,
+                parameters,
                 units,
                 shared,
                 state,
@@ -3607,7 +3607,6 @@ where
             let SafetensorsModelConfig::QwenHybrid(target_args) = &selected.model else {
                 return Err(invalid("prediction source and executable families differ"));
             };
-            let description = parameters.clone();
             let geometry = crate::qwen::hybrid::local_geometry(&target_args.text, &layout)
                 .map_err(|error| invalid(error.to_string()))?;
             let source_layout = oi_kit_inference_runtime::prepare_transform_source_layout(
@@ -3615,7 +3614,7 @@ where
                 || {
                     oi_kit_inference_runtime::derive_partitioned_transform_source_layout(
                         extension.definition().parameters(),
-                        &description,
+                        &parameters,
                         tensor_rank,
                     )
                     .map_err(|error| invalid(error.to_string()))
@@ -3720,8 +3719,8 @@ where
             .with_source_layout(source_layout.clone());
             Ok(PreparedPredictionExtension::QwenHybrid {
                 shared,
-                layout: std::sync::Arc::new(layout),
-                parameters: std::sync::Arc::new(description),
+                layout,
+                parameters,
                 units,
                 state,
             })
@@ -3741,7 +3740,6 @@ where
             let args = source_declaration.args();
             let target_args = local_declaration.args();
             let source_description = extension.definition().parameters();
-            let description = parameters.clone();
             let geometry = crate::nemotron_h::local_geometry(local_declaration, &layout)
                 .map_err(|error| invalid(error.to_string()))?;
             let source_layout = oi_kit_inference_runtime::prepare_transform_source_layout(
@@ -3749,7 +3747,7 @@ where
                 || {
                     oi_kit_inference_runtime::derive_partitioned_transform_source_layout(
                         source_description,
-                        &description,
+                        &parameters,
                         tensor_rank,
                     )
                     .map_err(|error| invalid(error.to_string()))
@@ -3854,8 +3852,8 @@ where
                 .slice(target..target + source_declaration.predictions.len())
                 .map_err(|error| invalid(error.to_string()))?;
             Ok(PreparedPredictionExtension::NemotronH {
-                layout: std::sync::Arc::new(layout),
-                parameters: std::sync::Arc::new(description),
+                layout,
+                parameters,
                 groups,
                 state,
             })

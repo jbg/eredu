@@ -59,7 +59,7 @@ impl ComponentDefinition {
         self: &std::sync::Arc<Self>,
         parameters: ArchitectureParameterDescription,
     ) -> Result<std::sync::Arc<Self>, ComponentDefinitionError> {
-        if self.parameters == parameters {
+        if self.parameters() == &parameters {
             return Ok(self.clone());
         }
         self.as_ref()

@@ -484,7 +484,7 @@ pub fn local_geometry(
         output_range,
         state_layout,
         architecture_fingerprint: prompt_cache_architecture_fingerprint(args),
-        parameters: std::sync::Arc::new(declaration.definition().parameters().clone()),
+        parameters: declaration.definition().shared_parameters(),
         tied_head: args.tie_word_embeddings,
     };
     local.validate_for(declaration)?;
