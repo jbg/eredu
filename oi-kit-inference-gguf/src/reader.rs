@@ -613,12 +613,17 @@ impl Default for Limits {
 }
 
 pub struct Reader<R> {
-    inner: R,
-    endian: Endian,
+    payload: PayloadReader<R>,
     version: u32,
     alignment: u64,
     metadata: BTreeMap<String, MetadataValue>,
     tensors: Vec<TensorDescriptor>,
+}
+
+/// Payload access after a catalog has validated the shard header.
+pub(crate) struct PayloadReader<R> {
+    inner: R,
+    pub(crate) endian: Endian,
     limits: Limits,
 }
 
@@ -807,13 +812,15 @@ impl<R: Read + Seek> Reader<R> {
         }
 
         Ok(Self {
-            inner: parser.inner,
-            endian: parser.endian,
+            payload: PayloadReader {
+                inner: parser.inner,
+                endian: parser.endian,
+                limits,
+            },
             version,
             alignment,
             metadata,
             tensors,
-            limits,
         })
     }
 
@@ -821,7 +828,7 @@ impl<R: Read + Seek> Reader<R> {
         self.version
     }
     pub fn endian(&self) -> Endian {
-        self.endian
+        self.payload.endian
     }
     pub fn alignment(&self) -> u64 {
         self.alignment
@@ -836,6 +843,62 @@ impl<R: Read + Seek> Reader<R> {
         self.metadata
     }
 
+    pub(crate) fn into_payload(self) -> PayloadReader<R> {
+        self.payload
+    }
+
+    pub fn read_raw(&mut self, tensor: &TensorDescriptor) -> Result<Vec<u8>> {
+        self.payload.read_raw(tensor)
+    }
+
+    pub fn read_tensor(&mut self, tensor: &TensorDescriptor) -> Result<ConvertedTensor> {
+        self.payload.read_tensor(tensor)
+    }
+
+    /// Execute a validated metadata-only physical selection plan.
+    pub fn read_tensor_plan(&mut self, plan: &TensorSelectionPlan) -> Result<ConvertedTensor> {
+        self.payload.read_tensor_plan(plan)
+    }
+
+    /// Reads only the spans of a validated selection, preserving its block bytes.
+    /// The same allocation limit applies as for converted selected tensors.
+    pub fn read_raw_plan(&mut self, plan: &TensorSelectionPlan) -> Result<Vec<u8>> {
+        self.payload.read_raw_plan(plan)
+    }
+
+    /// Execute a validated block-aligned contiguous-span plan.
+    pub fn read_dense_tensor_span(
+        &mut self,
+        plan: &DenseTensorSpanPlan,
+    ) -> Result<ConvertedTensor> {
+        check_limit(
+            "tensor allocation",
+            plan.encoded_byte_len(),
+            self.payload.limits.max_allocation_bytes,
+        )?;
+        let span = plan.encoded_span();
+        self.payload
+            .inner
+            .seek(SeekFrom::Start(span.offset()))
+            .map_err(|source| Error::Io {
+                offset: span.offset(),
+                source,
+            })?;
+        let len = usize::try_from(span.byte_len())
+            .map_err(|_| Error::Overflow("dense tensor span allocation"))?;
+        let mut raw = vec![0; len];
+        self.payload
+            .inner
+            .read_exact(&mut raw)
+            .map_err(|source| Error::Io {
+                offset: span.offset(),
+                source,
+            })?;
+        crate::convert::convert(plan.selected_descriptor(), raw, self.payload.endian)
+    }
+}
+
+impl<R: Read + Seek> PayloadReader<R> {
     pub(crate) fn read_decoded_f32(
         &mut self,
         descriptor: &TensorDescriptor,
@@ -903,7 +966,7 @@ impl<R: Read + Seek> Reader<R> {
         }))
     }
 
-    pub fn read_raw(&mut self, tensor: &TensorDescriptor) -> Result<Vec<u8>> {
+    pub(crate) fn read_raw(&mut self, tensor: &TensorDescriptor) -> Result<Vec<u8>> {
         check_limit(
             "tensor allocation",
             tensor.byte_len,
@@ -927,20 +990,23 @@ impl<R: Read + Seek> Reader<R> {
         Ok(data)
     }
 
-    pub fn read_tensor(&mut self, tensor: &TensorDescriptor) -> Result<ConvertedTensor> {
+    pub(crate) fn read_tensor(&mut self, tensor: &TensorDescriptor) -> Result<ConvertedTensor> {
         let raw = self.read_raw(tensor)?;
         crate::convert::convert(tensor, raw, self.endian)
     }
 
     /// Execute a validated metadata-only physical selection plan.
-    pub fn read_tensor_plan(&mut self, plan: &TensorSelectionPlan) -> Result<ConvertedTensor> {
+    pub(crate) fn read_tensor_plan(
+        &mut self,
+        plan: &TensorSelectionPlan,
+    ) -> Result<ConvertedTensor> {
         let raw = self.read_raw_plan(plan)?;
         crate::convert::convert(plan.selected_descriptor(), raw, self.endian)
     }
 
     /// Reads only the spans of a validated selection, preserving its block bytes.
     /// The same allocation limit applies as for converted selected tensors.
-    pub fn read_raw_plan(&mut self, plan: &TensorSelectionPlan) -> Result<Vec<u8>> {
+    pub(crate) fn read_raw_plan(&mut self, plan: &TensorSelectionPlan) -> Result<Vec<u8>> {
         check_limit(
             "tensor allocation",
             plan.encoded_byte_len(),
@@ -971,35 +1037,6 @@ impl<R: Read + Seek> Reader<R> {
                 })?;
         }
         Ok(raw)
-    }
-
-    /// Execute a validated block-aligned contiguous-span plan.
-    pub fn read_dense_tensor_span(
-        &mut self,
-        plan: &DenseTensorSpanPlan,
-    ) -> Result<ConvertedTensor> {
-        check_limit(
-            "tensor allocation",
-            plan.encoded_byte_len(),
-            self.limits.max_allocation_bytes,
-        )?;
-        let span = plan.encoded_span();
-        self.inner
-            .seek(SeekFrom::Start(span.offset()))
-            .map_err(|source| Error::Io {
-                offset: span.offset(),
-                source,
-            })?;
-        let len = usize::try_from(span.byte_len())
-            .map_err(|_| Error::Overflow("dense tensor span allocation"))?;
-        let mut raw = vec![0; len];
-        self.inner
-            .read_exact(&mut raw)
-            .map_err(|source| Error::Io {
-                offset: span.offset(),
-                source,
-            })?;
-        crate::convert::convert(plan.selected_descriptor(), raw, self.endian)
     }
 }
 

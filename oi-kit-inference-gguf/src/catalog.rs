@@ -1,6 +1,7 @@
 use crate::convert::{
     affine_shapes, conversion_kind, iquant_packed_shape, mxfp4_shapes, ConversionKind,
 };
+use crate::reader::PayloadReader;
 use crate::{
     ConvertedTensor, DenseDtype, DenseTensorSpan, DenseTensorSpanPlan, Endian, Error, Limits,
     MetadataValue, Reader, Result, TensorDescriptor, TensorSelection, TensorSelectionPlan,
@@ -122,7 +123,7 @@ impl CatalogTensor {
 
     fn read<R: Read + Seek>(
         &self,
-        reader: &mut Reader<R>,
+        reader: &mut PayloadReader<R>,
         plan: Option<&TensorSelectionPlan>,
     ) -> Result<ConvertedTensor> {
         self.read_descriptor(
@@ -134,7 +135,7 @@ impl CatalogTensor {
 
     fn read_descriptor<R: Read + Seek>(
         &self,
-        reader: &mut Reader<R>,
+        reader: &mut PayloadReader<R>,
         descriptor: &TensorDescriptor,
         plan: Option<&TensorSelectionPlan>,
     ) -> Result<ConvertedTensor> {
@@ -154,7 +155,7 @@ impl CatalogTensor {
         Ok(ConvertedTensor::IQuant(crate::IQuantTensor {
             shape: descriptor.row_major_shape(),
             ggml_type: descriptor.ggml_type,
-            endian: reader.endian(),
+            endian: reader.endian,
             data,
         }))
     }
@@ -330,7 +331,7 @@ pub struct ConvertedTensorIter<'a> {
     checkpoint: &'a Checkpoint,
     shard_index: usize,
     tensor_index: usize,
-    reader: Option<Reader<BufReader<File>>>,
+    reader: Option<PayloadReader<BufReader<File>>>,
     finished: bool,
 }
 
@@ -348,7 +349,7 @@ struct TensorLocation {
 pub struct TensorMaterializer {
     checkpoint: Checkpoint,
     locations: HashMap<String, TensorLocation>,
-    reader: Option<(usize, Reader<BufReader<File>>)>,
+    reader: Option<(usize, PayloadReader<BufReader<File>>)>,
 }
 
 impl std::fmt::Debug for TensorMaterializer {
@@ -1057,7 +1058,7 @@ impl Iterator for ConvertedTensorIter<'_> {
 fn validate_reopened_shard(
     reader: Reader<BufReader<File>>,
     shard: &CatalogShard,
-) -> Result<Reader<BufReader<File>>> {
+) -> Result<PayloadReader<BufReader<File>>> {
     let unchanged = reader.version() == shard.version
         && reader.endian() == shard.endian
         && reader.alignment() == shard.alignment
@@ -1068,7 +1069,7 @@ fn validate_reopened_shard(
             .zip(&shard.tensors)
             .all(|(actual, cataloged)| actual == &cataloged.descriptor);
     if unchanged {
-        Ok(reader)
+        Ok(reader.into_payload())
     } else {
         Err(shard_error(format!(
             "GGUF shard {:?} changed after the checkpoint was opened",
