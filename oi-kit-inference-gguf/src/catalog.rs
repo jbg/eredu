@@ -537,13 +537,13 @@ impl Checkpoint {
 
     fn assemble<R: Read + Seek>(
         path: &Path,
-        first: Reader<R>,
+        mut first: Reader<R>,
         limits: Limits,
         payload_access: bool,
         representation: Option<QuantizedTensorRepresentation>,
         mut read: impl FnMut(&Path) -> Result<Reader<R>>,
     ) -> Result<Self> {
-        let metadata = first.metadata().clone();
+        let metadata = first.take_metadata();
         let split_count = split_value(&metadata, SPLIT_COUNT)?.unwrap_or(0);
         if split_count <= 1 {
             let tensors = catalog_tensors(first.tensors(), first.endian(), representation)?;
