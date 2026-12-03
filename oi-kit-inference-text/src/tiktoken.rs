@@ -227,28 +227,30 @@ fn build_byte_bpe(
                 })
                 .collect()
         }
-        MergePolicy::VocabularySplits => ranked
-            .iter()
-            .flat_map(|token| {
-                let mut splits = (1..token.len())
-                    .filter_map(|index| {
-                        let left = &token[..index];
-                        let right = &token[index..];
-                        Some((*ranks.get(left)?, *ranks.get(right)?, left, right))
-                    })
-                    .collect::<Vec<_>>();
-                splits.sort_by_key(|(left, right, _, _)| (*left, *right));
-                splits
-                    .into_iter()
-                    .map(|(_, _, left, right)| {
-                        (
-                            encoded_token(left, &encoder),
-                            encoded_token(right, &encoder),
-                        )
-                    })
-                    .collect::<Vec<_>>()
-            })
-            .collect(),
+        MergePolicy::VocabularySplits => {
+            let mut merges = Vec::new();
+            let mut splits = Vec::new();
+            for token in ranked {
+                splits.clear();
+                for index in 1..token.len() {
+                    let (left, right) = token.split_at(index);
+                    if let (Some(&left_rank), Some(&right_rank)) =
+                        (ranks.get(left), ranks.get(right))
+                    {
+                        splits.push((left_rank, right_rank, index));
+                    }
+                }
+                splits.sort_unstable();
+                for &(_, _, index) in &splits {
+                    let (left, right) = token.split_at(index);
+                    merges.push((
+                        encoded_token(left, &encoder),
+                        encoded_token(right, &encoder),
+                    ));
+                }
+            }
+            merges
+        }
     };
     let mut tokenizer = Tokenizer::new(
         BPE::builder()
