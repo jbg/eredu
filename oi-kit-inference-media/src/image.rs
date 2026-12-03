@@ -44,6 +44,13 @@ pub fn transform_rgb8(
         .map_err(|_| MediaError::invalid("RGB target width exceeds u32"))?;
     let height = u32::try_from(plan.height)
         .map_err(|_| MediaError::invalid("RGB target height exceeds u32"))?;
+    let resample_available = match plan.resample {
+        RgbResample::Bicubic | RgbResample::Lanczos3 => cfg!(feature = "image"),
+        RgbResample::BilinearAlignCorners | RgbResample::AntialiasedBicubic => true,
+    };
+    if resample_available && (width, height) == (source.width, source.height) {
+        return normalize_rgb8(source, plan.rescale, plan.mean, plan.std);
+    }
     let resized = match plan.resample {
         RgbResample::BilinearAlignCorners => {
             resize_rgb8_bilinear_align_corners(source, width, height)?
