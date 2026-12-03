@@ -259,11 +259,13 @@ fn write_checkpoint<P: SafetensorsWeightPacker>(
     let mut quantized_tensors = 0;
     let mut copied_tensors = 0;
 
-    for path in shards.payload_paths() {
+    let mut paths = shards.payload_paths().iter().peekable();
+    while let Some(path) = paths.next() {
         let bytes = shards.admission(path).file.read_all(path)?;
         let source = SafeTensors::deserialize(&bytes)?;
         let mut tensors: Vec<_> = source.iter().collect();
         tensors.sort_unstable_by_key(|(name, _)| *name);
+        let mut borrowed = Vec::new();
         for (name, view) in tensors {
             let packed = targets
                 .remove(name)
@@ -293,42 +295,62 @@ fn write_checkpoint<P: SafetensorsWeightPacker>(
                 })?,
                 None => view.data().len(),
             };
-            if !pending.tensors.is_empty()
+            if (!pending.tensors.is_empty() || !borrowed.is_empty())
                 && pending.bytes.saturating_add(incoming) > options.shard_size_bytes
             {
-                pending.write(output_dir, &mut temporary, &mut locations, packer)?;
+                pending.write(
+                    &mut borrowed,
+                    output_dir,
+                    &mut temporary,
+                    &mut locations,
+                    packer,
+                )?;
             }
-            let mut append = |name: String, tensor| {
-                if !names.insert(name.clone()) {
-                    return Err(CheckpointConversionError::DuplicateOutput(name));
-                }
-                pending.tensors.push((name, tensor));
-                Ok(())
-            };
             if let Some(tensors) = packed {
                 quantized_tensors += 1;
                 for (name, tensor, bytes) in tensors {
                     let index = pending.packed.len();
                     pending.packed.push(tensor);
-                    append(name, ShardTensor::Packed { index, bytes })?;
+                    if !names.insert(name.clone()) {
+                        return Err(CheckpointConversionError::DuplicateOutput(name));
+                    }
+                    pending
+                        .tensors
+                        .push((name, ShardTensor::Packed { index, bytes }));
                 }
             } else {
                 copied_tensors += 1;
-                append(name.into(), ShardTensor::Copied(CopiedTensor::copy(view)))?;
+                if !names.insert(name.into()) {
+                    return Err(CheckpointConversionError::DuplicateOutput(name.into()));
+                }
+                borrowed.push((name, view));
             }
             pending.bytes += incoming;
             total_size = total_size
                 .checked_add(incoming)
                 .ok_or(CheckpointConversionError::SizeOverflow)?;
         }
+        if paths.peek().is_some() {
+            // Only tensors carried into the next input shard need independent backing.
+            pending.tensors.extend(
+                borrowed.into_iter().map(|(name, view)| {
+                    (name.into(), ShardTensor::Copied(CopiedTensor::copy(view)))
+                }),
+            );
+        } else if targets.is_empty() && (!pending.tensors.is_empty() || !borrowed.is_empty()) {
+            pending.write(
+                &mut borrowed,
+                output_dir,
+                &mut temporary,
+                &mut locations,
+                packer,
+            )?;
+        }
     }
     if !targets.is_empty() {
         return Err(CheckpointConversionError::MissingTargets(
             targets.into_keys().map(str::to_owned).collect(),
         ));
-    }
-    if !pending.tensors.is_empty() {
-        pending.write(output_dir, &mut temporary, &mut locations, packer)?;
     }
     finalize_shards(output_dir, &temporary, &locations, total_size)?;
     fs::write(
@@ -353,6 +375,7 @@ struct PendingShard<T> {
 impl<T> PendingShard<T> {
     fn write(
         &mut self,
+        borrowed: &mut Vec<(&str, TensorView<'_>)>,
         output_dir: &Path,
         temporary: &mut Vec<PathBuf>,
         locations: &mut BTreeMap<String, usize>,
@@ -395,7 +418,14 @@ impl<T> PendingShard<T> {
         }
         let index = temporary.len();
         let path = output_dir.join(format!(".quantized-{index:05}.safetensors"));
-        serialize_to_file(views, None, &path)?;
+        let tensors = views
+            .iter()
+            .chain(borrowed.iter())
+            .map(|(name, view)| (*name, view));
+        serialize_to_file(tensors, None, &path)?;
+        for (name, _) in borrowed.drain(..) {
+            locations.insert(name.into(), index);
+        }
         for (name, _) in self.tensors.drain(..) {
             locations.insert(name, index);
         }
