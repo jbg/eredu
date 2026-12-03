@@ -288,7 +288,7 @@ impl<M: DenseStreamMechanisms> DenseStreamController<M> {
     pub(crate) fn transfer_window(
         self: &Arc<Self>,
         group: impl Into<String>,
-        units: &[OffloadUnitId],
+        units: Arc<[OffloadUnitId]>,
         indices: impl IntoIterator<Item = usize>,
         prefill: bool,
     ) -> Result<DenseTransferWindow<M>, DenseStreamError<M::Error>> {
@@ -302,7 +302,7 @@ impl<M: DenseStreamMechanisms> DenseStreamController<M> {
         Ok(DenseTransferWindow {
             controller: Arc::clone(self),
             group: group.into(),
-            units: units.to_vec(),
+            units,
             schedule: DenseTransferSchedule::new(indices, DENSE_TRANSFER_WINDOW)?,
             prefill,
         })
@@ -414,7 +414,7 @@ impl<M: DenseStreamMechanisms> DenseStreamController<M> {
 pub(crate) struct DenseTransferWindow<M: DenseStreamMechanisms> {
     controller: Arc<DenseStreamController<M>>,
     group: String,
-    units: Vec<OffloadUnitId>,
+    units: Arc<[OffloadUnitId]>,
     schedule: DenseTransferSchedule<M::Transfer>,
     prefill: bool,
 }

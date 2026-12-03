@@ -146,7 +146,7 @@ impl<M: DenseStreamMechanisms> BoundedDenseRun<M> {
 
 /// Physical units and lookahead shared by bounded transfer scheduling.
 struct BoundedUnitSchedule {
-    unit_ids: Vec<OffloadUnitId>,
+    unit_ids: Arc<[OffloadUnitId]>,
     pinned: BTreeSet<OffloadUnitId>,
     depth: usize,
 }
@@ -192,7 +192,7 @@ impl BoundedUnitSchedule {
                 dense.windows[group] = Some(
                     dense
                         .controller
-                        .transfer_window(name, &self.unit_ids, sequence, dense.prefill)
+                        .transfer_window(name, Arc::clone(&self.unit_ids), sequence, dense.prefill)
                         .map_err(BackendFailure::from_error)?,
                 );
             }
@@ -277,7 +277,7 @@ where
     ) -> Self {
         Self {
             schedule: BoundedUnitSchedule {
-                unit_ids,
+                unit_ids: unit_ids.into(),
                 pinned,
                 depth,
             },
