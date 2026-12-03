@@ -72,11 +72,10 @@ impl SafetensorsHeaderCatalog {
         let mut members = BTreeSet::new();
         let mut tensors = BTreeMap::new();
         let mut offsets = BTreeMap::new();
-        let mut actual = BTreeMap::new();
         for header in headers {
             let member = Path::new(&header.member);
             validate_relative_shard_path(member)?;
-            if header.member.contains('\\') || !members.insert(header.member.clone()) {
+            if header.member.contains('\\') || !members.insert(header.member.as_str()) {
                 return Err(malformed_shard(member, "invalid or duplicate shard member"));
             }
             let (payload_offset, metadata) = crate::store::read_safetensors_metadata_from(
@@ -92,10 +91,10 @@ impl SafetensorsHeaderCatalog {
                 ));
             }
             for (name, info) in metadata.tensors() {
-                if name.is_empty() || actual.insert(name.clone(), header.member.clone()).is_some() {
+                let offset = (payload_offset + info.data_offsets.0) as u64;
+                if name.is_empty() || offsets.insert(name.clone(), offset).is_some() {
                     return Err(malformed_shard(member, "empty or duplicate tensor name"));
                 }
-                offsets.insert(name.clone(), (payload_offset + info.data_offsets.0) as u64);
                 tensors.insert(
                     name.clone(),
                     TensorMetadata {
@@ -110,8 +109,22 @@ impl SafetensorsHeaderCatalog {
             }
         }
         if let Some(expected) = expected {
-            let expected_members = expected.values().cloned().collect::<BTreeSet<_>>();
-            if expected != actual || members != expected_members {
+            let expected_members = expected
+                .values()
+                .map(String::as_str)
+                .collect::<BTreeSet<_>>();
+            let index_matches =
+                expected
+                    .iter()
+                    .zip(&tensors)
+                    .all(|((key, member), (name, tensor))| {
+                        key == name
+                            && tensor
+                                .backing_shard
+                                .as_ref()
+                                .is_some_and(|path| path.as_os_str() == member.as_str())
+                    });
+            if expected.len() != tensors.len() || members != expected_members || !index_matches {
                 return Err(malformed_shard(
                     index_path,
                     "index does not exactly match supplied shard headers",
