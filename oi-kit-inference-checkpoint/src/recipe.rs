@@ -21,6 +21,19 @@ pub trait RecipeCatalog {
     }
 }
 
+// A sized borrow lets callers with unsized catalogs enter the same recursive planner.
+struct CatalogRef<'a, C: ?Sized>(&'a C);
+
+impl<C: RecipeCatalog + ?Sized> RecipeCatalog for CatalogRef<'_, C> {
+    fn tensor_metadata(&self, key: &str) -> Result<TensorMetadata, StoreError> {
+        self.0.tensor_metadata(key)
+    }
+
+    fn recipe_cache(&self) -> Option<&RecipeInferenceCache> {
+        self.0.recipe_cache()
+    }
+}
+
 /// Enumerated metadata and provenance for cold architecture recipe normalization.
 /// This contract cannot acquire payloads or open physical artifacts.
 pub trait ArtifactCatalog: RecipeCatalog {
@@ -92,10 +105,10 @@ impl RecipeInferenceCache {
         cell.get_or_init(validate).clone()
     }
 
-    fn infer<C: RecipeCatalog + ?Sized>(
+    fn infer(
         &self,
         recipe: &DerivedWeightRecipe,
-        catalog: &C,
+        catalog: &dyn RecipeCatalog,
     ) -> Result<RecipeMetadata, RecipeError> {
         let cell = {
             let mut entries = self
@@ -978,7 +991,15 @@ impl DerivedWeightRecipe {
         catalog: &C,
         selection: TensorSelection,
     ) -> Result<Self, RecipeError> {
-        let metadata = self.infer(catalog)?;
+        self.select_bounded_erased(&CatalogRef(catalog), selection)
+    }
+
+    fn select_bounded_erased(
+        &self,
+        catalog: &dyn RecipeCatalog,
+        selection: TensorSelection,
+    ) -> Result<Self, RecipeError> {
+        let metadata = self.infer_erased(catalog)?;
         let selection = normalize_selection(selection, &metadata.shape)?;
         let expected_shape = selected_shape(metadata.shape.clone(), &selection)?;
         let expanded = expand_indexed_sources(self.clone());
@@ -986,7 +1007,7 @@ impl DerivedWeightRecipe {
             expand_indexed_sources(push_selection(&expanded, catalog, selection)?),
             catalog,
         )?;
-        let actual = rewritten.infer(catalog)?;
+        let actual = rewritten.infer_erased(catalog)?;
         if actual.shape != expected_shape || actual.dtype != metadata.dtype {
             return Err(RecipeError::SelectionPushdownUnsupported {
                 operation: "recipe",
@@ -1008,7 +1029,14 @@ impl DerivedWeightRecipe {
         &self,
         catalog: &C,
     ) -> Result<Vec<Self>, RecipeError> {
-        let metadata = self.infer(catalog)?;
+        self.select_bounded_members_erased(&CatalogRef(catalog))
+    }
+
+    fn select_bounded_members_erased(
+        &self,
+        catalog: &dyn RecipeCatalog,
+    ) -> Result<Vec<Self>, RecipeError> {
+        let metadata = self.infer_erased(catalog)?;
         let count = metadata.shape.first().copied().ok_or_else(|| {
             RecipeError::SelectionPushdownUnsupported {
                 operation: "member selection",
@@ -1029,7 +1057,7 @@ impl DerivedWeightRecipe {
         }
         (0..count)
             .map(|member| {
-                self.select_bounded(
+                self.select_bounded_erased(
                     catalog,
                     TensorSelection::Range {
                         axis: 0,
@@ -1229,20 +1257,21 @@ impl DerivedWeightRecipe {
         &self,
         catalog: &C,
     ) -> Result<RecipeMetadata, RecipeError> {
+        self.infer_erased(&CatalogRef(catalog))
+    }
+
+    fn infer_erased(&self, catalog: &dyn RecipeCatalog) -> Result<RecipeMetadata, RecipeError> {
         match catalog.recipe_cache() {
             Some(cache) => cache.infer(self, catalog),
             None => self.infer_uncached(catalog),
         }
     }
 
-    fn infer_uncached<C: RecipeCatalog + ?Sized>(
-        &self,
-        catalog: &C,
-    ) -> Result<RecipeMetadata, RecipeError> {
+    fn infer_uncached(&self, catalog: &dyn RecipeCatalog) -> Result<RecipeMetadata, RecipeError> {
         match self {
             Self::ScaleF32 { weight, scale } => {
-                let weight = weight.infer(catalog)?;
-                let scale = scale.infer(catalog)?;
+                let weight = weight.infer_erased(catalog)?;
+                let scale = scale.infer_erased(catalog)?;
                 if weight.dtype != RecipeDtype::F32
                     || scale.dtype != RecipeDtype::F32
                     || !scale.shape.is_empty()
@@ -1252,8 +1281,8 @@ impl DerivedWeightRecipe {
                 Ok(weight)
             }
             Self::DecodeTensorFp8 { weight, scale } => {
-                let weight = weight.infer(catalog)?;
-                let scale = scale.infer(catalog)?;
+                let weight = weight.infer_erased(catalog)?;
+                let scale = scale.infer_erased(catalog)?;
                 if weight.dtype != RecipeDtype::F8E4M3
                     || scale.dtype != RecipeDtype::F32
                     || !scale.shape.is_empty()
@@ -1273,13 +1302,13 @@ impl DerivedWeightRecipe {
                 )
             }
             Self::Select { input, selection } => {
-                let metadata = input.infer(catalog)?;
+                let metadata = input.infer_erased(catalog)?;
                 metadata_for(selected_shape(metadata.shape, selection)?, metadata.dtype)
             }
             Self::Concatenate { axis, inputs } => infer_join(catalog, *axis, inputs, false),
             Self::Stack { axis, inputs } => infer_join(catalog, *axis, inputs, true),
             Self::Reshape { input, shape } => {
-                let metadata = input.infer(catalog)?;
+                let metadata = input.infer_erased(catalog)?;
                 let old_count = element_count(&metadata.shape, "reshape input")?;
                 let new_count = element_count(shape, "reshape output")?;
                 if old_count != new_count {
@@ -1291,7 +1320,7 @@ impl DerivedWeightRecipe {
                 metadata_for(shape.clone(), metadata.dtype)
             }
             Self::Transpose { input, axes } => {
-                let metadata = input.infer(catalog)?;
+                let metadata = input.infer_erased(catalog)?;
                 let unique = axes.iter().copied().collect::<BTreeSet<_>>();
                 if axes.len() != metadata.shape.len()
                     || unique.len() != axes.len()
@@ -1307,13 +1336,15 @@ impl DerivedWeightRecipe {
                     metadata.dtype,
                 )
             }
-            Self::Cast { input, dtype } => metadata_for(input.infer(catalog)?.shape, dtype.clone()),
+            Self::Cast { input, dtype } => {
+                metadata_for(input.infer_erased(catalog)?.shape, dtype.clone())
+            }
             Self::View {
                 input,
                 dtype,
                 shape,
             } => {
-                let input = input.infer(catalog)?;
+                let input = input.infer_erased(catalog)?;
                 let output = metadata_for(shape.clone(), dtype.clone())?;
                 if input.byte_len != output.byte_len {
                     return Err(RecipeError::ByteCountMismatch {
@@ -1323,7 +1354,7 @@ impl DerivedWeightRecipe {
                 }
                 Ok(output)
             }
-            Self::NegLog { input } | Self::SubtractOne { input } => input.infer(catalog),
+            Self::NegLog { input } | Self::SubtractOne { input } => input.infer_erased(catalog),
         }
     }
 }
@@ -1468,9 +1499,9 @@ fn expand_indexed_sources(recipe: DerivedWeightRecipe) -> DerivedWeightRecipe {
     }
 }
 
-fn normalize_bounded_source_ranges<C: RecipeCatalog + ?Sized>(
+fn normalize_bounded_source_ranges(
     recipe: DerivedWeightRecipe,
-    store: &C,
+    store: &dyn RecipeCatalog,
 ) -> Result<DerivedWeightRecipe, RecipeError> {
     Ok(match recipe {
         DerivedWeightRecipe::DecodeTensorFp8 { weight, scale } => {
@@ -1566,9 +1597,9 @@ fn normalize_bounded_source_ranges<C: RecipeCatalog + ?Sized>(
     })
 }
 
-fn push_selection<C: RecipeCatalog + ?Sized>(
+fn push_selection(
     recipe: &DerivedWeightRecipe,
-    store: &C,
+    store: &dyn RecipeCatalog,
     selection: TensorSelection,
 ) -> Result<DerivedWeightRecipe, RecipeError> {
     if matches!(selection, TensorSelection::Full) {
@@ -1674,8 +1705,8 @@ fn push_selection<C: RecipeCatalog + ?Sized>(
             push_stack_selection(*axis, inputs, store, selection)
         }
         DerivedWeightRecipe::Reshape { input, shape } => {
-            let input_metadata = input.infer(store)?;
-            let output_metadata = recipe.infer(store)?;
+            let input_metadata = input.infer_erased(store)?;
+            let output_metadata = recipe.infer_erased(store)?;
             let input_selection = map_reinterpret_selection(
                 &input_metadata,
                 &output_metadata,
@@ -1713,8 +1744,8 @@ fn push_selection<C: RecipeCatalog + ?Sized>(
             dtype,
             shape,
         } => {
-            let input_metadata = input.infer(store)?;
-            let output_metadata = recipe.infer(store)?;
+            let input_metadata = input.infer_erased(store)?;
+            let output_metadata = recipe.infer_erased(store)?;
             let input_selection =
                 map_reinterpret_selection(&input_metadata, &output_metadata, &selection, "view")?;
             Ok(DerivedWeightRecipe::View {
@@ -1732,10 +1763,10 @@ fn push_selection<C: RecipeCatalog + ?Sized>(
     }
 }
 
-fn push_concatenate_selection<C: RecipeCatalog + ?Sized>(
+fn push_concatenate_selection(
     axis: usize,
     inputs: &[DerivedWeightRecipe],
-    store: &C,
+    store: &dyn RecipeCatalog,
     selection: TensorSelection,
 ) -> Result<DerivedWeightRecipe, RecipeError> {
     let selected_axis = selection_axis(&selection).expect("non-full selection");
@@ -1748,7 +1779,7 @@ fn push_concatenate_selection<C: RecipeCatalog + ?Sized>(
     }
     let metadata = inputs
         .iter()
-        .map(|input| input.infer(store))
+        .map(|input| input.infer_erased(store))
         .collect::<Result<Vec<_>, _>>()?;
     let dimensions = metadata
         .iter()
@@ -1774,7 +1805,7 @@ fn push_concatenate_selection<C: RecipeCatalog + ?Sized>(
                             start: overlap_start - offset,
                             end: overlap_end - offset,
                         },
-                        &input.infer(store)?.shape,
+                        &input.infer_erased(store)?.shape,
                     )?;
                     rewritten.push(push_selection(input, store, child_selection)?);
                 }
@@ -1842,10 +1873,10 @@ fn push_concatenate_selection<C: RecipeCatalog + ?Sized>(
     }
 }
 
-fn push_stack_selection<C: RecipeCatalog + ?Sized>(
+fn push_stack_selection(
     axis: usize,
     inputs: &[DerivedWeightRecipe],
-    store: &C,
+    store: &dyn RecipeCatalog,
     selection: TensorSelection,
 ) -> Result<DerivedWeightRecipe, RecipeError> {
     let selected_axis = selection_axis(&selection).expect("non-full selection");
@@ -2239,8 +2270,8 @@ fn select_from_contiguous_span(
     }))
 }
 
-fn infer_join<C: RecipeCatalog + ?Sized>(
-    catalog: &C,
+fn infer_join(
+    catalog: &dyn RecipeCatalog,
     axis: usize,
     inputs: &[DerivedWeightRecipe],
     stack: bool,
@@ -2250,7 +2281,7 @@ fn infer_join<C: RecipeCatalog + ?Sized>(
     }
     let metadata = inputs
         .iter()
-        .map(|input| input.infer(catalog))
+        .map(|input| input.infer_erased(catalog))
         .collect::<Result<Vec<_>, _>>()?;
     let first = &metadata[0];
     if metadata.iter().any(|item| item.dtype != first.dtype) {
