@@ -354,17 +354,21 @@ impl ElementwiseRotary {
         let width = input.dim(-1);
         let x = input.reshape(&[-1, length, width], stream)?;
         let (cos, sin) = if let Some((base, scale)) = self.recurrence {
-            let (sin, cos): (Vec<f32>, Vec<f32>) =
-                oi_kit_inference_nn::arithmetic::recurrent_rotary_tables(
-                    length as usize,
-                    self.dimensions as usize,
-                    base,
-                    scale,
-                    offset,
-                )
-                .into_iter()
-                .unzip();
             let shape = [length, self.dimensions / 2];
+            let entries = length as usize * (self.dimensions / 2) as usize;
+            let mut sin = Vec::with_capacity(entries);
+            let mut cos = Vec::with_capacity(entries);
+            oi_kit_inference_nn::arithmetic::recurrent_rotary_pairs(
+                length as usize,
+                self.dimensions as usize,
+                base,
+                scale,
+                offset,
+            )
+            .for_each(|(sine, cosine)| {
+                sin.push(sine);
+                cos.push(cosine);
+            });
             (
                 Array::from_slice(&cos, &shape),
                 Array::from_slice(&sin, &shape),
