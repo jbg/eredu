@@ -397,33 +397,34 @@ fn derive_merges(
     let scores = required_scores(metadata, tokens.len())?;
     let token_scores = tokens
         .iter()
-        .cloned()
+        .map(String::as_str)
         .zip(scores.iter().copied())
         .collect::<HashMap<_, _>>();
+    // Stable score order preserves vocabulary order across tied tokens and
+    // left-to-right split order across tied pairs within a token.
+    let mut ordered = (0..tokens.len()).collect::<Vec<_>>();
+    ordered.sort_by(|&a, &b| scores[b].total_cmp(&scores[a]));
+
     let mut merges = Vec::new();
-    for (token, score) in tokens.iter().zip(scores) {
-        let mut local = token
-            .char_indices()
-            .skip(1)
-            .filter_map(|(index, _)| {
-                let (left, right) = token.split_at(index);
-                Some((
-                    left.to_string(),
-                    right.to_string(),
-                    *token_scores.get(left)?,
-                    *token_scores.get(right)?,
-                    score,
-                ))
-            })
-            .collect::<Vec<_>>();
-        local.sort_by(|a, b| b.2.total_cmp(&a.2).then_with(|| b.3.total_cmp(&a.3)));
-        merges.extend(local);
+    let mut splits = Vec::new();
+    for id in ordered {
+        let token = &tokens[id];
+        splits.clear();
+        for (index, _) in token.char_indices().skip(1) {
+            let (left, right) = token.split_at(index);
+            if let (Some(&left_score), Some(&right_score)) =
+                (token_scores.get(left), token_scores.get(right))
+            {
+                splits.push((index, left_score, right_score));
+            }
+        }
+        splits.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| b.2.total_cmp(&a.2)));
+        for &(index, _, _) in &splits {
+            let (left, right) = token.split_at(index);
+            merges.push((left.to_owned(), right.to_owned()));
+        }
     }
-    merges.sort_by(|a, b| b.4.total_cmp(&a.4));
-    Ok(merges
-        .into_iter()
-        .map(|(left, right, _, _, _)| (left, right))
-        .collect())
+    Ok(merges)
 }
 
 fn required_scores(
