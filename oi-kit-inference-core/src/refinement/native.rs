@@ -106,6 +106,16 @@ pub trait RefinementBackend {
     /// Reads a score matrix as flat row-major F32.
     fn read_scores(scores: &Self::Logits, context: &Self::Context)
         -> Result<Vec<f32>, Self::Error>;
+    /// Reads immutable row-major F32 scores within the lifetime of their host
+    /// storage. Backends may borrow resident or evaluated values for this call.
+    fn with_score_slice<T>(
+        scores: &Self::Logits,
+        context: &Self::Context,
+        read: impl FnOnce(&[f32]) -> T,
+    ) -> Result<T, Self::Error> {
+        Ok(read(&Self::read_scores(scores, context)?))
+    }
+
     /// Whether splitting a draw into consecutive calls preserves both the
     /// output sequence and the final random state.
     const PARTITION_INVARIANT_MASKED_DRAWS: bool = false;

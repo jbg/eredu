@@ -65,6 +65,19 @@ impl RefinementBackend for MlxSamplingBackend {
             .map_err(Exception::from_source)
     }
 
+    fn with_score_slice<T>(
+        scores: &MlxTensor,
+        stream: &Stream,
+        read: impl FnOnce(&[f32]) -> T,
+    ) -> Result<T, Exception> {
+        let scores = scores
+            .as_array()
+            .as_dtype(Dtype::Float32, stream)?
+            .into_evaluated()?;
+        let values = scores.try_as_cow::<f32>().map_err(Exception::from_source)?;
+        Ok(read(&values))
+    }
+
     fn masked_uniforms(
         count: usize,
         random: &mut RandomState,
