@@ -1335,6 +1335,17 @@ impl<T: FromSliceElement + Copy, const N: usize, const M: usize> FromNested<&[&[
     }
 }
 
+fn array_from_slices<'a, T: FromSliceElement + Copy + 'a>(
+    shape: [usize; 3],
+    slices: impl Iterator<Item = &'a [T]>,
+) -> Array {
+    let mut values = Vec::with_capacity(shape.iter().product());
+    for slice in slices {
+        values.extend_from_slice(slice);
+    }
+    Array::from_slice(&values, &shape.map(|dim| dim as i32))
+}
+
 impl<T: FromSliceElement + Copy> FromNested<&[&[&[T]]]> for Array {
     fn from_nested(data: &[&[&[T]]]) -> Self {
         // check that 2nd dimension has the same length
@@ -1351,37 +1362,16 @@ impl<T: FromSliceElement + Copy> FromNested<&[&[&[T]]]> for Array {
             "3rd dimension must have the same length"
         );
 
-        let shape = [data.len() as i32, len_2d as i32, len_3d as i32];
-        let data = data
-            .iter()
-            .flat_map(|x| x.iter().flat_map(|y| y.iter().copied()))
-            .collect::<Vec<T>>();
-        Array::from_slice(&data, &shape)
+        array_from_slices(
+            [data.len(), len_2d, len_3d],
+            data.iter().flat_map(|plane| plane.iter().copied()),
+        )
     }
 }
 
 impl<T: FromSliceElement + Copy, const N: usize> FromNested<[&[&[T]]; N]> for Array {
     fn from_nested(data: [&[&[T]]; N]) -> Self {
-        // check that 2nd dimension has the same length
-        let len_2d = data[0].len();
-        assert!(
-            data.iter().all(|x| x.len() == len_2d),
-            "2nd dimension must have the same length"
-        );
-
-        // check that 3rd dimension has the same length
-        let len_3d = data[0][0].len();
-        assert!(
-            data.iter().all(|x| x.iter().all(|y| y.len() == len_3d)),
-            "3rd dimension must have the same length"
-        );
-
-        let shape = [N as i32, len_2d as i32, len_3d as i32];
-        let data = data
-            .iter()
-            .flat_map(|x| x.iter().flat_map(|y| y.iter().copied()))
-            .collect::<Vec<T>>();
-        Array::from_slice(&data, &shape)
+        Array::from_nested(data.as_slice())
     }
 }
 
@@ -1394,12 +1384,10 @@ impl<T: FromSliceElement + Copy, const N: usize> FromNested<&[[&[T]; N]]> for Ar
             "3rd dimension must have the same length"
         );
 
-        let shape = [data.len() as i32, N as i32, len_3d as i32];
-        let data = data
-            .iter()
-            .flat_map(|x| x.iter().flat_map(|y| y.iter().copied()))
-            .collect::<Vec<T>>();
-        Array::from_slice(&data, &shape)
+        array_from_slices(
+            [data.len(), N, len_3d],
+            data.iter().flat_map(|plane| plane.iter().copied()),
+        )
     }
 }
 
@@ -1412,12 +1400,10 @@ impl<T: FromSliceElement + Copy, const N: usize> FromNested<&[&[[T; N]]]> for Ar
             "2nd dimension must have the same length"
         );
 
-        let shape = [data.len() as i32, len_2d as i32, N as i32];
-        let data = data
-            .iter()
-            .flat_map(|x| x.iter().flat_map(|y| y.iter().copied()))
-            .collect::<Vec<T>>();
-        Array::from_slice(&data, &shape)
+        array_from_slices(
+            [data.len(), len_2d, N],
+            data.iter().map(|plane| plane.as_flattened()),
+        )
     }
 }
 
@@ -1425,19 +1411,7 @@ impl<T: FromSliceElement + Copy, const N: usize, const M: usize> FromNested<[[&[
     for Array
 {
     fn from_nested(data: [[&[T]; N]; M]) -> Self {
-        // check that 3rd dimension has the same length
-        let len_3d = data[0][0].len();
-        assert!(
-            data.iter().all(|x| x.iter().all(|y| y.len() == len_3d)),
-            "3rd dimension must have the same length"
-        );
-
-        let shape = [M as i32, N as i32, len_3d as i32];
-        let data = data
-            .iter()
-            .flat_map(|x| x.iter().flat_map(|y| y.iter().copied()))
-            .collect::<Vec<T>>();
-        Array::from_slice(&data, &shape)
+        Array::from_nested(data.as_slice())
     }
 }
 
@@ -1445,19 +1419,7 @@ impl<T: FromSliceElement + Copy, const N: usize, const M: usize> FromNested<&[[&
     for Array
 {
     fn from_nested(data: &[[&[T]; N]; M]) -> Self {
-        // check that 3rd dimension has the same length
-        let len_3d = data[0][0].len();
-        assert!(
-            data.iter().all(|x| x.iter().all(|y| y.len() == len_3d)),
-            "3rd dimension must have the same length"
-        );
-
-        let shape = [M as i32, N as i32, len_3d as i32];
-        let data = data
-            .iter()
-            .flat_map(|x| x.iter().flat_map(|y| y.iter().copied()))
-            .collect::<Vec<T>>();
-        Array::from_slice(&data, &shape)
+        Array::from_nested(data.as_slice())
     }
 }
 
@@ -1465,19 +1427,7 @@ impl<T: FromSliceElement + Copy, const N: usize, const M: usize> FromNested<&[&[
     for Array
 {
     fn from_nested(data: &[&[[T; N]]; M]) -> Self {
-        // check that 2nd dimension has the same length
-        let len_2d = data[0].len();
-        assert!(
-            data.iter().all(|x| x.len() == len_2d),
-            "2nd dimension must have the same length"
-        );
-
-        let shape = [M as i32, len_2d as i32, N as i32];
-        let data = data
-            .iter()
-            .flat_map(|x| x.iter().flat_map(|y| y.iter().copied()))
-            .collect::<Vec<T>>();
-        Array::from_slice(&data, &shape)
+        Array::from_nested(data.as_slice())
     }
 }
 
@@ -1503,12 +1453,7 @@ impl<T: FromSliceElement + Copy, const N: usize, const M: usize, const O: usize>
     FromNested<&[&[[T; N]; M]; O]> for Array
 {
     fn from_nested(data: &[&[[T; N]; M]; O]) -> Self {
-        let shape = [O as i32, M as i32, N as i32];
-        let data = data
-            .iter()
-            .flat_map(|x| x.iter().flat_map(|y| y.iter().copied()))
-            .collect::<Vec<T>>();
-        Array::from_slice(&data, &shape)
+        array_from_slices([O, M, N], data.iter().map(|plane| plane.as_flattened()))
     }
 }
 
@@ -1516,12 +1461,11 @@ impl<T: FromSliceElement + Copy, const N: usize, const M: usize, const O: usize>
     FromNested<&[[&[T; N]; M]; O]> for Array
 {
     fn from_nested(data: &[[&[T; N]; M]; O]) -> Self {
-        let shape = [O as i32, M as i32, N as i32];
-        let data = data
-            .iter()
-            .flat_map(|x| x.iter().flat_map(|y| y.iter().copied()))
-            .collect::<Vec<T>>();
-        Array::from_slice(&data, &shape)
+        array_from_slices(
+            [O, M, N],
+            data.iter()
+                .flat_map(|plane| plane.iter().map(|row| row.as_slice())),
+        )
     }
 }
 
@@ -1529,12 +1473,11 @@ impl<T: FromSliceElement + Copy, const N: usize, const M: usize, const O: usize>
     FromNested<&[&[&[T; N]; M]; O]> for Array
 {
     fn from_nested(data: &[&[&[T; N]; M]; O]) -> Self {
-        let shape = [O as i32, M as i32, N as i32];
-        let data = data
-            .iter()
-            .flat_map(|x| x.iter().flat_map(|y| y.iter().copied()))
-            .collect::<Vec<T>>();
-        Array::from_slice(&data, &shape)
+        array_from_slices(
+            [O, M, N],
+            data.iter()
+                .flat_map(|plane| plane.iter().map(|row| row.as_slice())),
+        )
     }
 }
 
