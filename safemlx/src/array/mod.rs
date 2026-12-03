@@ -936,8 +936,7 @@ impl<'a> EvaluatedArray<'a> {
     ///
     /// Strided views are copied in logical order into independent contiguous storage.
     /// Unlike [`Self::try_as_slice`], this accepts MLX views whose data pointer
-    /// is not aligned for a Rust slice. Each element is copied with an
-    /// unaligned read instead of constructing a reference to that storage.
+    /// is not aligned for a Rust slice. The copy uses byte alignment.
     pub fn try_to_vec<T: ArrayElement + Copy>(&self) -> Result<Vec<T>, AsSliceError> {
         let array = self.as_array();
         if !row_contiguous(array)? {
@@ -962,12 +961,17 @@ impl<'a> EvaluatedArray<'a> {
             return Err(AsSliceError::Null);
         }
 
-        let mut values = Vec::with_capacity(size);
-        for index in 0..size {
-            // SAFETY: MLX reports `size` initialized elements at `data` after
-            // evaluation. `read_unaligned` does not create a reference to the
-            // possibly unaligned foreign storage.
-            values.push(unsafe { std::ptr::read_unaligned(data.add(index)) });
+        let mut values = Vec::<T>::with_capacity(size);
+        // SAFETY: the evaluated, contiguous array holds `size` initialized T
+        // values of the checked dtype. The fresh allocation is disjoint and
+        // has room for all of them. Byte pointers allow an unaligned source.
+        unsafe {
+            std::ptr::copy_nonoverlapping(
+                data.cast::<u8>(),
+                values.as_mut_ptr().cast::<u8>(),
+                size * size_of::<T>(),
+            );
+            values.set_len(size);
         }
         Ok(values)
     }
