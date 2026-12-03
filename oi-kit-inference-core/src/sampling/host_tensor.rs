@@ -66,16 +66,16 @@ impl<T: Tensor> HostTensorSampling<T> {
         random: Option<&mut HostRandomState>,
         context: &T::Context,
         mut operation: impl FnMut(
-            &HostScores,
+            &mut [f32],
             Option<&mut HostRandomState>,
         ) -> Result<u32, BackendFailure>,
     ) -> Result<T, BackendFailure> {
-        let (scores, width) = Self::rows(logits, context)?;
+        let (mut scores, width) = Self::rows(logits, context)?;
         let mut candidate = random.as_deref().cloned();
         let tokens = scores
-            .chunks_exact(width)
+            .chunks_exact_mut(width)
             .map(|row| {
-                let token = operation(&HostScores::from_row(row.to_vec())?, candidate.as_mut())?;
+                let token = operation(row, candidate.as_mut())?;
                 i32::try_from(token).map_err(BackendFailure::from_error)
             })
             .collect::<Result<Vec<_>, _>>()?;
@@ -137,9 +137,9 @@ impl<T: Tensor> SamplingBackend for HostTensorSampling<T> {
         temperature: f32,
         ctx: &T::Context,
     ) -> Result<T, BackendFailure> {
-        Self::transform(logits, ctx, |row| {
-            HostSampling::scale_temperature(&row, temperature, &())
-        })
+        let (mut scores, _) = Self::rows(logits, ctx)?;
+        HostSampling::scale_temperature_in_place(&mut scores, temperature)?;
+        T::from_f32_slice(&scores, logits.shape(), ctx).map_err(BackendFailure::from_error)
     }
     fn apply_penalties(
         logits: &T,
@@ -186,7 +186,10 @@ impl<T: Tensor> SamplingBackend for HostTensorSampling<T> {
         ctx: &T::Context,
     ) -> Result<T, BackendFailure> {
         Self::select(logits, random, ctx, |row, random| {
-            HostSampling::sample_raw(row, temperature, random, &())
+            if temperature != 0.0 {
+                HostSampling::scale_temperature_in_place(row, temperature)?;
+            }
+            HostScoreRow::new(row)?.sample_processed(temperature, random)
         })
     }
     fn sample_processed(
@@ -196,7 +199,7 @@ impl<T: Tensor> SamplingBackend for HostTensorSampling<T> {
         ctx: &T::Context,
     ) -> Result<T, BackendFailure> {
         Self::select(logits, random, ctx, |row, random| {
-            HostSampling::sample_processed(row, temperature, random, &())
+            HostScoreRow::new(row)?.sample_processed(temperature, random)
         })
     }
     fn token_id(token: &T, ctx: &T::Context) -> Result<u32, BackendFailure> {
