@@ -91,20 +91,82 @@ fn typed_chat_input_preserves_text_whitespace_and_explicit_joining() {
     assert_eq!(output.token_ids, vec![2, 3]);
 }
 
+fn model_with_context(context: Option<u64>) -> LoadedModel<MockBackend, MockSession> {
+    let mut runtime = ModelRuntime::<_, _>::install::<MockSession>(
+        MockBackend,
+        fixture_prepared_model(Default::default()),
+    )
+    .unwrap();
+    runtime.session_mut().effective_context = match context {
+        Some(limit) => Observed::exact(limit, "context limit fixture"),
+        None => Observed::unavailable("undeclared context"),
+    };
+    unicode_model_with_runtime(None, 2200, CONTENT, runtime)
+}
+
+#[test]
+fn token_generation_context_limit() {
+    use oi_kit_inference_core::{AdmissionRejection, BackendFailureKind};
+    use std::error::Error;
+
+    let mut model = model_with_context(Some(32));
+    for (prompt, budget, expected) in [
+        (
+            30,
+            Some(10),
+            AdmissionRejection::OutputHeadroomExceedsContext {
+                prompt_positions: 30,
+                output_tokens: 10,
+                maximum_positions: 32,
+            },
+        ),
+        (
+            33,
+            None,
+            AdmissionRejection::PromptExceedsContext {
+                prompt_positions: 33,
+                maximum_positions: 32,
+            },
+        ),
+    ] {
+        let config = model
+            .resolve_generation_config(GenerationConfigOverrides {
+                max_new_tokens: budget,
+                ..Default::default()
+            })
+            .unwrap();
+        let error = model
+            .generate_tokens(vec![1; prompt], TextGenerationConfig::new(config))
+            .err()
+            .expect("context admission should reject the request");
+        assert_eq!(error.kind(), BackendFailureKind::InvalidInput);
+        assert_eq!(
+            error.source().unwrap().downcast_ref::<AdmissionRejection>(),
+            Some(&expected)
+        );
+    }
+    for budget in [Some(2), None] {
+        let config = model
+            .resolve_generation_config(GenerationConfigOverrides {
+                max_new_tokens: budget,
+                ..Default::default()
+            })
+            .unwrap();
+        let tokens = model
+            .generate_tokens(vec![1; 30], TextGenerationConfig::new(config))
+            .unwrap()
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap();
+        assert_eq!(tokens.len(), 2);
+        model.reset().unwrap();
+    }
+}
+
 #[test]
 fn automatic_prepared_chat_allowance() {
     // The target commits successive IDs starting at the prompt length.
     for (context, expected) in [(Some(300), 298), (None, 256), (Some(2), 0)] {
-        let mut runtime = ModelRuntime::<_, _>::install::<MockSession>(
-            MockBackend,
-            fixture_prepared_model(Default::default()),
-        )
-        .unwrap();
-        runtime.session_mut().effective_context = match context {
-            Some(context) => Observed::exact(context, "extended mock context"),
-            None => Observed::unavailable("undeclared context"),
-        };
-        let mut model = unicode_model_with_runtime(None, 512, CONTENT, runtime);
+        let mut model = model_with_context(context);
         let chat = model
             .prepare_chat(ChatTemplateRequest {
                 messages: vec![json!({"role": "user", "content": "ordinary_1 ordinary_2"})],
@@ -151,7 +213,7 @@ fn automatic_prepared_chat_allowance() {
 fn typed_chat_input_media_alignment_and_controlled_output_match_ordinary() {
     let mut expected = None;
     for method in 0..3 {
-        let mut model = unicode_model_with_template(None, 2200, CONTENT);
+        let mut model = model_with_context(Some(32));
         let rendered = model.prepare_typed_chat(mixed()).unwrap();
         assert!(rendered.has_media());
         let prepared = model.materialize_chat_input(rendered).unwrap();
@@ -423,7 +485,7 @@ fn typed_chat_input_auto_selects_established_string_argument_support() {
 
 #[test]
 fn typed_chat_input_counted_media_uses_existing_speculative_and_forecast_routes() {
-    let mut model = unicode_model_with_template(None, 2200, CONTENT);
+    let mut model = model_with_context(Some(32));
     let prepared = model.prepare_chat_input(mixed()).unwrap();
     let count = prepared.count();
     let (chat, payload) = prepared.into_parts();

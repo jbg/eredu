@@ -10,9 +10,11 @@ input's model positions. These positions include template tokens, media
 expansion, and any prefix restored from the prompt cache. A full or oversized
 prefix returns `GenerationError::NoOutputPositions` before generation.
 A session with a known context must supply an exact position count for an
-opaque prepared prompt to use automatic sizing.
-An unknown effective context or an initial diffusion mode uses 256 output
-tokens. Diffusion has its own refinement canvas and iteration policy.
+opaque prepared prompt. Explicit and checkpoint-supplied ceilings must fit
+the remaining context. Token generation uses the same limit and caps an
+unspecified budget at the available positions. Prepared chat with an unknown
+effective context defaults to 256 output tokens. Initial diffusion also caps
+its automatic allowance at 256 tokens.
 
 Pico can remove its remaining-context calculation when it pins an oi-kit-inference
 revision with this behavior. Leave `settings.overrides.max_new_tokens` as

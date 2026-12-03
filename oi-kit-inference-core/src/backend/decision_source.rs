@@ -536,6 +536,34 @@ where
                 }
             });
         let admission = admission.and_then(|()| {
+            if let Some(maximum) = runtime.session().effective_context_positions() {
+                let positions = runtime
+                    .session()
+                    .prepared_prompt_positions(&prompt)
+                    .ok_or_else(|| {
+                        ControlledTextGenerationError::Preparation(BackendFailure::new(
+                            crate::BackendFailureKind::Unsupported,
+                            crate::CapabilityError::Observation(
+                                "prepared prompt position count is unavailable".into(),
+                            ),
+                        ))
+                    })?;
+                let remaining = crate::capability::context_headroom(
+                    maximum,
+                    positions,
+                    config.sampling().max_new_tokens.unwrap_or(0) as u64,
+                )
+                .map_err(|error| {
+                    ControlledTextGenerationError::Preparation(
+                        BackendFailure::new(crate::BackendFailureKind::InvalidInput, error)
+                            .with_model_state_preserved(true),
+                    )
+                })?;
+                config
+                    .sampling
+                    .max_new_tokens
+                    .get_or_insert(usize::try_from(remaining).unwrap_or(usize::MAX));
+            }
             if let Some(canvas) = config.refinement_canvas() {
                 let length = runtime.session().refinement_canvas_length().ok_or(
                     ControlledTextGenerationError::Operation(
@@ -854,12 +882,13 @@ impl<B: TextGenerationBackend, C: TokenFilterController, S: TextExecutionSession
             types: PhantomData,
         };
         let scope = NativeDecisionScope(RefCell::new(runtime));
+        let max_tokens = state.remaining_tokens.unwrap_or(usize::MAX);
         let output = SpeculativeOutputRuntime::new(
             NativeDecisionSampling(
                 PhantomData,
                 matches!(config.strategy(), TextSamplingStrategy::MirostatV2 { .. }),
             ),
-            crate::GenerationSequence::new(state.remaining_tokens.unwrap_or(usize::MAX), []),
+            crate::GenerationSequence::new(max_tokens, []),
             SpeculativeSemanticConstraint::plain(),
             NativeDecisionPublisher,
             cancellation,
@@ -870,7 +899,7 @@ impl<B: TextGenerationBackend, C: TokenFilterController, S: TextExecutionSession
                 GenerationCache::Owned(state),
                 (),
                 crate::GenerationRequestConfig {
-                    max_tokens: config.sampling().max_new_tokens.unwrap_or(usize::MAX),
+                    max_tokens,
                     decoding_mode: active,
                     temperature: config.sampling().temperature,
                     eos_token_ids: Vec::new(),

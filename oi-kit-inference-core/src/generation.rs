@@ -1193,7 +1193,10 @@ pub enum GenerationError {
         /// Effective model context in positions.
         context: u64,
     },
-    /// A model or prompt observation required for automatic sizing failed.
+    /// The prompt or its requested output exceeds the effective context.
+    #[error(transparent)]
+    Context(#[from] crate::AdmissionRejection),
+    /// A model or prompt observation required for output sizing failed.
     #[error(transparent)]
     OutputAllowance(#[from] crate::CapabilityError),
     /// An explicit token budget was zero.

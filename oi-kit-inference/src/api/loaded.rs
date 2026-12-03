@@ -223,23 +223,31 @@ impl<
             self.checkpoint_generation_config.as_ref(),
             settings.overrides,
         )?;
-        let max_tokens = match (resolved.max_new_tokens, mode) {
-            (Some(limit), _) => limit,
-            (None, oi_kit_inference_core::decoding::DecodingMode::Diffusion { .. }) => 256,
-            (None, _) => match self.runtime.session().effective_context_positions() {
-                Some(context) => {
-                    let positions = positions()?;
-                    if positions >= context {
-                        return Err(oi_kit_inference_core::GenerationError::NoOutputPositions {
-                            positions,
-                            context,
-                        });
-                    }
-                    usize::try_from(context - positions).unwrap_or(usize::MAX)
+        let automatic_limit =
+            if let Some(context) = self.runtime.session().effective_context_positions() {
+                let positions = positions()?;
+                if resolved.max_new_tokens.is_none() && positions >= context {
+                    return Err(oi_kit_inference_core::GenerationError::NoOutputPositions {
+                        positions,
+                        context,
+                    });
                 }
-                None => 256,
-            },
-        };
+                let remaining = oi_kit_inference_core::capability::context_headroom(
+                    context,
+                    positions,
+                    resolved.max_new_tokens.unwrap_or(0) as u64,
+                )?;
+                let remaining = usize::try_from(remaining).unwrap_or(usize::MAX);
+                match mode {
+                    oi_kit_inference_core::decoding::DecodingMode::Diffusion { .. } => {
+                        remaining.min(256)
+                    }
+                    _ => remaining,
+                }
+            } else {
+                256
+            };
+        let max_tokens = resolved.max_new_tokens.unwrap_or(automatic_limit);
         let max_tokens = NonZeroUsize::new(max_tokens)
             .ok_or(oi_kit_inference_core::GenerationError::ZeroTokenBudget)?;
         resolved.max_new_tokens = Some(max_tokens.get());

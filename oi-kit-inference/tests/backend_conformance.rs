@@ -261,7 +261,7 @@ impl oi_kit_inference_core::backend::ModelSessionInstaller<MockBackend> for Mock
         oi_kit_inference_core::SessionAdmission::new(model.capabilities())
             .validate(SessionCapabilities::new(true, true, false))?;
         Ok(MockSession {
-            effective_context: Observed::exact(32, "mock configuration"),
+            effective_context: Observed::exact(1024, "mock configuration"),
             switchable: false,
             mode_settlements: Default::default(),
             iterative: false,
@@ -897,7 +897,7 @@ impl ModelCapabilitySession<MockBackend> for MockSession {
     ) -> Result<ModelCapabilities, CapabilityError> {
         Ok(ModelCapabilities {
             effective_model_type: "mistral".into(),
-            native_max_context: Observed::exact(32, "mock configuration"),
+            native_max_context: Observed::exact(1024, "mock configuration"),
             effective_max_context: runtime.session().effective_context.clone(),
             state_strategy: CacheStateStrategy::FullKv,
             modalities: InputModalities {
