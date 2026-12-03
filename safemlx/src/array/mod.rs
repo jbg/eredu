@@ -1293,11 +1293,7 @@ impl<T: FromSliceElement + Copy, const N: usize> FromNested<[&[T]; N]> for Array
 impl<T: FromSliceElement + Copy, const N: usize> FromNested<&[[T; N]]> for Array {
     fn from_nested(data: &[[T; N]]) -> Self {
         let shape = [data.len() as i32, N as i32];
-        let data = data
-            .iter()
-            .flat_map(|x| x.iter().copied())
-            .collect::<Vec<T>>();
-        Array::from_slice(&data, &shape)
+        Array::from_slice(data.as_flattened(), &shape)
     }
 }
 
@@ -1315,11 +1311,7 @@ impl<T: FromSliceElement + Copy, const N: usize> FromNested<&[&[T; N]]> for Arra
 impl<T: FromSliceElement + Copy, const N: usize, const M: usize> FromNested<[[T; N]; M]> for Array {
     fn from_nested(data: [[T; N]; M]) -> Self {
         let shape = [M as i32, N as i32];
-        let data = data
-            .iter()
-            .flat_map(|x| x.iter().copied())
-            .collect::<Vec<T>>();
-        Array::from_slice(&data, &shape)
+        Array::from_slice(data.as_flattened(), &shape)
     }
 }
 
@@ -1328,11 +1320,7 @@ impl<T: FromSliceElement + Copy, const N: usize, const M: usize> FromNested<&[[T
 {
     fn from_nested(data: &[[T; N]; M]) -> Self {
         let shape = [M as i32, N as i32];
-        let data = data
-            .iter()
-            .flat_map(|x| x.iter().copied())
-            .collect::<Vec<T>>();
-        Array::from_slice(&data, &shape)
+        Array::from_slice(data.as_flattened(), &shape)
     }
 }
 
@@ -1500,11 +1488,7 @@ impl<T: FromSliceElement + Copy, const N: usize, const M: usize, const O: usize>
 {
     fn from_nested(data: [[[T; N]; M]; O]) -> Self {
         let shape = [O as i32, M as i32, N as i32];
-        let data = data
-            .iter()
-            .flat_map(|x| x.iter().flat_map(|y| y.iter().copied()))
-            .collect::<Vec<T>>();
-        Array::from_slice(&data, &shape)
+        Array::from_slice(data.as_flattened().as_flattened(), &shape)
     }
 }
 
@@ -1513,11 +1497,7 @@ impl<T: FromSliceElement + Copy, const N: usize, const M: usize, const O: usize>
 {
     fn from_nested(data: &[[[T; N]; M]; O]) -> Self {
         let shape = [O as i32, M as i32, N as i32];
-        let data = data
-            .iter()
-            .flat_map(|x| x.iter().flat_map(|y| y.iter().copied()))
-            .collect::<Vec<T>>();
-        Array::from_slice(&data, &shape)
+        Array::from_slice(data.as_flattened().as_flattened(), &shape)
     }
 }
 
