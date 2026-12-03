@@ -222,7 +222,7 @@ pub(crate) fn mxfp4_shapes(desc: &TensorDescriptor) -> Result<(Vec<u64>, Vec<u64
 
 pub(crate) fn convert(
     desc: &TensorDescriptor,
-    raw: &[u8],
+    mut raw: Vec<u8>,
     endian: Endian,
 ) -> Result<ConvertedTensor> {
     if raw.len() as u64 != desc.byte_len {
@@ -233,10 +233,11 @@ pub(crate) fn convert(
     }
     match conversion_kind(desc.ggml_type, endian)? {
         ConversionKind::Dense(dtype) => {
+            normalize_dense(&mut raw, dtype, endian);
             return Ok(ConvertedTensor::Dense(DenseTensor {
                 shape: desc.row_major_shape(),
                 dtype,
-                data: normalize_dense(raw, dtype, endian),
+                data: raw,
             }));
         }
         ConversionKind::IQuant => {
@@ -244,13 +245,13 @@ pub(crate) fn convert(
                 shape: desc.row_major_shape(),
                 ggml_type: desc.ggml_type,
                 endian,
-                data: raw.to_vec(),
+                data: raw,
             }));
         }
-        ConversionKind::MxFp4 => return mxfp4(desc, raw).map(ConvertedTensor::MxFp4),
+        ConversionKind::MxFp4 => return mxfp4(desc, &raw).map(ConvertedTensor::MxFp4),
         ConversionKind::Affine { .. } => {}
     }
-    affine(desc, raw, endian).map(ConvertedTensor::Affine)
+    affine(desc, &raw, endian).map(ConvertedTensor::Affine)
 }
 
 fn mxfp4(desc: &TensorDescriptor, raw: &[u8]) -> Result<MxFp4Tensor> {
@@ -299,7 +300,7 @@ fn dense_dtype(ty: GgmlType) -> Option<DenseDtype> {
     })
 }
 
-fn normalize_dense(raw: &[u8], dtype: DenseDtype, endian: Endian) -> Vec<u8> {
+fn normalize_dense(raw: &mut [u8], dtype: DenseDtype, endian: Endian) {
     let width = match dtype {
         DenseDtype::I8 => 1,
         DenseDtype::F16 | DenseDtype::Bf16 | DenseDtype::I16 => 2,
@@ -310,13 +311,11 @@ fn normalize_dense(raw: &[u8], dtype: DenseDtype, endian: Endian) -> Vec<u8> {
         || (cfg!(target_endian = "little") && endian == Endian::Little)
         || (cfg!(target_endian = "big") && endian == Endian::Big)
     {
-        return raw.to_vec();
+        return;
     }
-    let mut out = raw.to_vec();
-    for chunk in out.chunks_exact_mut(width) {
+    for chunk in raw.chunks_exact_mut(width) {
         chunk.reverse();
     }
-    out
 }
 
 /// Converts a GGML affine-compatible encoding into the canonical packed
