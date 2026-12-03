@@ -8,7 +8,7 @@ use crate::{
 use element::FromSliceElement;
 use num_complex::Complex;
 use safemlx_sys::mlx_array;
-use std::ffi::c_void;
+use std::{borrow::Cow, ffi::c_void};
 
 mod element;
 mod storage;
@@ -918,6 +918,18 @@ impl<'a> EvaluatedArray<'a> {
     /// ```
     pub fn as_slice<T: ArrayElement>(&self) -> &[T] {
         self.try_as_slice().unwrap()
+    }
+
+    /// Borrows contiguous, aligned values and copies other layouts in logical order.
+    pub fn try_as_cow<T: ArrayElement + Copy>(&self) -> Result<Cow<'_, [T]>, AsSliceError> {
+        match self.try_as_slice() {
+            Ok(values) => Ok(Cow::Borrowed(values)),
+            Err(AsSliceError::Null) if self.as_array().size() == 0 => Ok(Cow::Borrowed(&[])),
+            Err(AsSliceError::NonContiguous | AsSliceError::Misaligned) => {
+                self.try_to_vec().map(Cow::Owned)
+            }
+            Err(error) => Err(error),
+        }
     }
 
     /// Copies evaluated array data into an owned vector.
