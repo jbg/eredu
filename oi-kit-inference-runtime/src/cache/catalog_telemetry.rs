@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, HashMap};
 
 use oi_kit_inference_core::cache::{
     mechanisms::{CacheIoOperationKey, CacheIoOperationKind},
-    CacheBlockId, CacheRepresentation, CacheTier,
+    CacheBlockId, CacheRepresentation, CacheStreamId, CacheTier,
 };
 
 use super::{
@@ -73,7 +73,7 @@ pub fn account_cache_residency<B, W, D>(
     demotion_facts: fn(&D) -> CacheDemotionObservation<'_>,
 ) -> CachePoolUsage {
     let mut pool_disk_bytes = 0u64;
-    let mut device_ids = Vec::new();
+    let mut recent_per_stream = HashMap::<CacheStreamId, usize>::new();
     let report = &mut telemetry.report;
     report.key_value_blocks = 0;
     report.compressed_latent_blocks = 0;
@@ -116,9 +116,6 @@ pub fn account_cache_residency<B, W, D>(
         let page = page_facts(record);
         if page.ephemeral_backing {
             pool_disk_bytes = pool_disk_bytes.saturating_add(page.bytes);
-        }
-        if page.phase.tier() == CacheTier::Device {
-            device_ids.push(id.clone());
         }
         let layer_report = per_layer.entry(id.global_layer).or_default();
         match id.representation {
@@ -198,6 +195,15 @@ pub fn account_cache_residency<B, W, D>(
         {
             report.protected_prefix_blocks += 1;
             layer_report.protected_prefix_blocks += 1;
+        } else if page.phase.tier() == CacheTier::Device && limits.recent_device_blocks > 0 {
+            // The count is the smaller of the stream window and its eligible
+            // page count, independent of which pages are newest.
+            let count = recent_per_stream.entry(id.into()).or_default();
+            if *count < limits.recent_device_blocks {
+                *count += 1;
+                report.protected_recent_blocks += 1;
+                layer_report.protected_recent_blocks += 1;
+            }
         }
         if !matches!(id.representation, CacheRepresentation::AppendStream { .. }) {
             layer_report.logical_cached_tokens =
@@ -265,13 +271,6 @@ pub fn account_cache_residency<B, W, D>(
                 .or_default()
                 .current_host_bytes += reserved_host_bytes;
         }
-    }
-    let recent = lifecycle
-        .recent_protection_counts(device_ids, limits.recent_device_blocks)
-        .expect("storage blocks have lifecycle state");
-    report.protected_recent_blocks = recent.values().sum();
-    for (layer, count) in recent {
-        per_layer.entry(layer).or_default().protected_recent_blocks = count;
     }
     report.logical_cached_tokens = layer_ends.values().copied().max().unwrap_or(0).max(0) as u64;
     telemetry.finalize_snapshot(
