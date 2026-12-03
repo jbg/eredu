@@ -425,10 +425,11 @@ pub struct Admission {
 }
 
 /// Structured reason a request was rejected before generation.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum AdmissionRejection {
     /// Prompt alone exceeds configured context.
+    #[error("prompt requires {prompt_positions} positions in a context of {maximum_positions}")]
     PromptExceedsContext {
         /// Prompt model positions.
         prompt_positions: u64,
@@ -436,6 +437,7 @@ pub enum AdmissionRejection {
         maximum_positions: u64,
     },
     /// Prompt fits but output allowance does not.
+    #[error("prompt of {prompt_positions} positions and {output_tokens} output tokens exceed a context of {maximum_positions}")]
     OutputHeadroomExceedsContext {
         /// Prompt model positions.
         prompt_positions: u64,
@@ -445,6 +447,7 @@ pub enum AdmissionRejection {
         maximum_positions: u64,
     },
     /// Application budget is smaller than modeled state plus reserve.
+    #[error("required {required_bytes} bytes exceed budget of {budget_bytes}")]
     MemoryBudgetExceeded {
         /// Required incremental bytes.
         required_bytes: u64,
@@ -452,6 +455,7 @@ pub enum AdmissionRejection {
         budget_bytes: u64,
     },
     /// Current availability is smaller than modeled state plus reserve.
+    #[error("required {required_bytes} bytes exceed available {available_bytes}")]
     InsufficientAvailableMemory {
         /// Required incremental bytes.
         required_bytes: u64,
@@ -459,15 +463,40 @@ pub enum AdmissionRejection {
         available_bytes: u64,
     },
     /// A requested availability check could not be performed.
+    #[error("available memory is unknown: {reason}")]
     AvailableMemoryUnavailable {
         /// Platform report detail.
         reason: String,
     },
     /// Policy requires estimator coverage the model cannot provide.
+    #[error("estimation unsupported: {reason}")]
     EstimationUnsupported {
         /// Coverage detail.
         reason: String,
     },
+}
+
+/// Checks prompt and output against the effective context and returns the available
+/// output positions. Subtraction keeps even oversized requests representable.
+pub fn context_headroom(
+    maximum_positions: u64,
+    prompt_positions: u64,
+    output_tokens: u64,
+) -> Result<u64, AdmissionRejection> {
+    let remaining = maximum_positions.checked_sub(prompt_positions).ok_or(
+        AdmissionRejection::PromptExceedsContext {
+            prompt_positions,
+            maximum_positions,
+        },
+    )?;
+    if output_tokens > remaining {
+        return Err(AdmissionRejection::OutputHeadroomExceedsContext {
+            prompt_positions,
+            output_tokens,
+            maximum_positions,
+        });
+    }
+    Ok(remaining)
 }
 
 /// Admission outcome.
@@ -1064,28 +1093,14 @@ pub fn apply_admission_policy(
             ));
         }
     };
-    if request.input.model_positions > maximum {
-        return Ok(AdmissionResult::Rejected(
-            AdmissionRejection::PromptExceedsContext {
-                prompt_positions: request.input.model_positions,
-                maximum_positions: maximum,
-            },
-        ));
-    }
-    let requested_positions = checked_add(
+    if let Err(rejection) = context_headroom(
+        maximum,
         request.input.model_positions,
         request.max_output_tokens,
-        "admission prompt plus output",
-    )?;
-    if requested_positions > maximum {
-        return Ok(AdmissionResult::Rejected(
-            AdmissionRejection::OutputHeadroomExceedsContext {
-                prompt_positions: request.input.model_positions,
-                output_tokens: request.max_output_tokens,
-                maximum_positions: maximum,
-            },
-        ));
+    ) {
+        return Ok(AdmissionResult::Rejected(rejection));
     }
+    let requested_positions = request.input.model_positions + request.max_output_tokens;
     if request.require_complete_estimate
         && state.completeness == EstimationCompleteness::PersistentStateOnly
     {
