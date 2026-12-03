@@ -2,7 +2,10 @@
 
 use crate::StoredDtype;
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::Arc,
+};
 
 use crate::schema::{
     AlternativeLayoutGroup, CatalogPolicy, GgufCheckpointPlan, GgufTensorConstraint,
@@ -202,9 +205,9 @@ pub fn shape_mismatch(name: &str, expected: &[usize], actual: &[usize]) -> Check
 #[derive(Debug, Clone, Eq, PartialEq)]
 pub struct ResolvedCheckpointPlan {
     identity: String,
-    source_keys: BTreeSet<String>,
-    unclaimed_keys: BTreeSet<String>,
-    layout_variants: BTreeMap<String, String>,
+    source_keys: Arc<BTreeSet<String>>,
+    unclaimed_keys: Arc<BTreeSet<String>>,
+    layout_variants: Arc<BTreeMap<String, String>>,
 }
 
 impl ResolvedCheckpointPlan {
@@ -251,7 +254,7 @@ impl ResolvedCheckpointPlan {
         }
         Ok(Self {
             identity: identity.into(),
-            source_keys,
+            source_keys: Arc::new(source_keys),
             unclaimed_keys: self.unclaimed_keys.clone(),
             layout_variants: self.layout_variants.clone(),
         })
@@ -584,9 +587,9 @@ where
 
     Ok(ResolvedCheckpointPlan {
         identity: identity.into(),
-        source_keys,
-        unclaimed_keys,
-        layout_variants,
+        source_keys: Arc::new(source_keys),
+        unclaimed_keys: Arc::new(unclaimed_keys),
+        layout_variants: Arc::new(layout_variants),
     })
 }
 
@@ -1200,9 +1203,9 @@ mod tests {
     fn admitted_resolution_projection_cannot_introduce_sources() {
         let admitted = ResolvedCheckpointPlan {
             identity: "complete".into(),
-            source_keys: BTreeSet::from(["target".into(), "extension".into()]),
-            unclaimed_keys: BTreeSet::from(["metadata".into()]),
-            layout_variants: BTreeMap::new(),
+            source_keys: BTreeSet::from(["target".into(), "extension".into()]).into(),
+            unclaimed_keys: BTreeSet::from(["metadata".into()]).into(),
+            layout_variants: BTreeMap::new().into(),
         };
         let target = admitted
             .project_claimed_sources("target", BTreeSet::from(["target".into()]))
