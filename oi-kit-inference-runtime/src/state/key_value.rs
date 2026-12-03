@@ -1,6 +1,9 @@
 //! Model-wide key/value state realization and transactions.
 
-use std::ops::{Deref, DerefMut};
+use std::{
+    ops::{Deref, DerefMut},
+    sync::Arc,
+};
 
 use oi_kit_inference_core::{
     cache::{
@@ -220,7 +223,7 @@ where
 /// Model-wide key/value state created from a selected portable layout.
 #[derive(Debug, Clone)]
 pub struct KeyValueState<M: ResidentKeyValueStorage + PagedKeyValueStorage> {
-    layout: StateLayout,
+    layout: Arc<StateLayout>,
     global_layer_start: usize,
     layers: Vec<KeyValueLayerState<M>>,
     paged_transaction_branch: bool,
@@ -332,7 +335,7 @@ impl<M: ResidentKeyValueStorage + PagedKeyValueStorage> KeyValueState<M> {
             })
             .collect::<Result<Vec<_>, KeyValueStateError>>()?;
         Ok(Self {
-            layout,
+            layout: Arc::new(layout),
             global_layer_start,
             layers,
             paged_transaction_branch: false,
@@ -372,7 +375,7 @@ impl<M: ResidentKeyValueStorage + PagedKeyValueStorage> KeyValueState<M> {
             })
             .collect::<Result<Vec<_>, KeyValueStateError>>()?;
         Ok(Self {
-            layout,
+            layout: Arc::new(layout),
             global_layer_start,
             layers,
             paged_transaction_branch: false,
@@ -426,7 +429,7 @@ impl<M: ResidentKeyValueStorage + PagedKeyValueStorage> KeyValueState<M> {
             })
             .collect::<Result<_, _>>()?;
         Ok(Self {
-            layout: allocation.layout().clone(),
+            layout: Arc::new(allocation.layout().clone()),
             global_layer_start,
             layers,
             paged_transaction_branch: false,

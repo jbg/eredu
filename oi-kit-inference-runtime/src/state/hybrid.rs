@@ -1,6 +1,6 @@
 //! Mixed attention, fixed components, and named streams for an installed model.
 
-use std::{collections::BTreeMap, ops::Range};
+use std::{collections::BTreeMap, ops::Range, sync::Arc};
 
 use oi_kit_inference_core::{
     cache::{
@@ -498,7 +498,7 @@ impl<M: HybridCacheStorage> CompressedAttentionCache<M::Value> for HybridLayerSt
 /// State realization for a schedule mixing attention and fixed components.
 #[derive(Debug, Clone)]
 pub struct HybridState<M: HybridCacheStorage> {
-    layout: Option<StateLayout>,
+    layout: Option<Arc<StateLayout>>,
     global_layer_start: usize,
     layers: Vec<HybridLayerState<M>>,
     manager: Option<CacheResidencyManager<M>>,
@@ -570,7 +570,7 @@ impl<M: HybridCacheStorage> HybridState<M> {
 
     /// Borrows the layout when this owner has state.
     pub fn optional_layout(&self) -> Option<&StateLayout> {
-        self.layout.as_ref()
+        self.layout.as_deref()
     }
 
     /// Returns the installed layout. Panics on a stateless owner.
@@ -889,7 +889,7 @@ impl<M: HybridCacheStorage> HybridState<M> {
         }
         let layers = Self::realize_layers(&requests, manager.as_ref(), rank, global_layer_start)?;
         Ok(Self {
-            layout: Some(layout),
+            layout: Some(Arc::new(layout)),
             global_layer_start,
             layers,
             manager,
@@ -910,7 +910,7 @@ impl<M: HybridCacheStorage> HybridState<M> {
             global_layer_start,
         )?;
         Ok(Self {
-            layout: Some(allocation.layout().clone()),
+            layout: Some(Arc::new(allocation.layout().clone())),
             global_layer_start,
             layers,
             manager,
