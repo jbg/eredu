@@ -91,7 +91,9 @@ impl PreparedSourceResolutions {
 /// Every logical view shares the same underlying physical source objects. Creating
 /// target or extension views therefore cannot multiply reader caches or reopen an
 /// admitted artifact.
-pub struct PreparedModelSources {
+pub struct PreparedModelSources(Box<PreparedModelSourcesInner>);
+
+struct PreparedModelSourcesInner {
     vl_rank: Option<crate::lfm3::vision::PreparedVlRankGraph>,
     selected: SelectedPreparation,
     inspection: oi_kit_inference_core::ArtifactInspection<ArtifactArchitecturePlan>,
@@ -100,13 +102,13 @@ pub struct PreparedModelSources {
 
 impl PreparedModelBinding for PreparedModelSources {
     fn session_capabilities(&self) -> oi_kit_inference_core::SessionCapabilities {
-        self.selected.session_capabilities()
+        self.selected().session_capabilities()
     }
 
     fn communication_manifest(
         &self,
     ) -> Option<&oi_kit_inference_core::communication::CommunicationManifest> {
-        self.selected.communication_manifest()
+        self.selected().communication_manifest()
     }
 }
 
@@ -1049,7 +1051,7 @@ impl PreparedModelSources {
 
     /// Authoritative total selection inseparably paired with these exact sources.
     pub const fn selected(&self) -> &SelectedPreparation {
-        &self.selected
+        &self.0.selected
     }
 
     /// Projects catalog semantics from the retained architecture and combines them
@@ -1083,14 +1085,14 @@ impl PreparedModelSources {
                 self.selected().execution(),
             )
             .map_err(|error| error.to_string()),
-            identity: self.graph.source_identity().clone(),
+            identity: self.graph().source_identity().clone(),
             execution_identity: self.execution_identity().to_owned(),
             descriptor,
             partition_selection: self
                 .selected()
                 .execution()
                 .parallel_topology()
-                .filter(|_| self.vl_rank.is_none())
+                .filter(|_| self.0.vl_rank.is_none())
                 .map(|_| self.selected().execution().clone()),
             target_static: crate::external_assistant::TargetStaticDescription::from_plan(
                 self.architecture(),
@@ -1105,7 +1107,7 @@ impl PreparedModelSources {
                 let complete = self
                     .selected()
                     .retained_architecture()
-                    .unwrap_or_else(|| self.inspection.architecture_plan());
+                    .unwrap_or_else(|| self.0.inspection.architecture_plan());
                 PreparedPredictionDiscovery {
                     resources: self
                         .selected()
@@ -1115,7 +1117,7 @@ impl PreparedModelSources {
                             topology
                                 .ok_or_else(|| "selected prediction topology is missing".to_owned())
                         }),
-                    placement: Arc::clone(&self.graph.prediction_placement),
+                    placement: Arc::clone(&self.graph().prediction_placement),
                     descriptor: match self.selected().qwen4_construction() {
                         Some(construction) => construction
                             .prediction_discovery()
@@ -1160,69 +1162,74 @@ impl PreparedModelSources {
         PreparedModelSourceGraph,
         Option<crate::lfm3::vision::PreparedVlRankGraph>,
     ) {
-        (self.selected, self.inspection, self.graph, self.vl_rank)
+        (
+            self.0.selected,
+            self.0.inspection,
+            self.0.graph,
+            self.0.vl_rank,
+        )
     }
 
     /// Exact prepared source graph paired with the selection.
     pub const fn graph(&self) -> &PreparedModelSourceGraph {
-        &self.graph
+        &self.0.graph
     }
 
     /// Computes and retains the exact source identity when explicitly requested.
     pub fn source_identity(&self) -> Result<ArtifactIdentity, Arc<ArtifactError>> {
-        self.graph.source_identity().resolve()
+        self.graph().source_identity().resolve()
     }
 
     /// Architecture identity retained by the selected neutral execution requirements.
     pub fn execution_identity(&self) -> &str {
-        self.graph.execution_identity()
+        self.graph().execution_identity()
     }
 
     /// Admitted physical container format.
     pub const fn format(&self) -> ArtifactFormat {
-        self.graph.format()
+        self.graph().format()
     }
 
     /// Target architecture paired with these exact source roles.
     pub const fn architecture(&self) -> &ArtifactArchitecturePlan {
-        self.graph.architecture()
+        self.graph().architecture()
     }
 
     /// Selected embedded prediction extension, when requested and admitted.
     pub const fn prediction_extension(&self) -> Option<&PredictionExtensionPlan> {
-        self.graph.prediction_extension()
+        self.graph().prediction_extension()
     }
 
     /// Primary artifact source, excluding separately stored companions.
     pub fn primary(&self) -> &SharedCheckpointSource {
-        self.graph.primary()
+        self.graph().primary()
     }
 
     /// Separately stored source for one architecture-declared semantic role.
     pub fn companion(&self, role: &ArtifactCompanionRole) -> Option<&SharedCheckpointSource> {
-        self.graph.companion(role)
+        self.graph().companion(role)
     }
 
     /// Separately stored companions in deterministic semantic-role order.
     pub fn companions(
         &self,
     ) -> impl Iterator<Item = (&ArtifactCompanionRole, &SharedCheckpointSource)> {
-        self.graph.companions()
+        self.graph().companions()
     }
 
     /// Complete selected source graph used while materializing auxiliary roles.
     pub fn complete(&self) -> &SharedCheckpointSource {
-        self.graph.complete()
+        self.graph().complete()
     }
 
     /// Explicit ordinary-target projection, which cannot expose extension-only keys.
     pub fn target(&self) -> &SharedCheckpointSource {
-        self.graph.target()
+        self.graph().target()
     }
 
     /// Explicit extension-only projection, when embedded prediction was selected.
     pub fn extension(&self) -> Option<&SharedCheckpointSource> {
-        self.graph.extension()
+        self.graph().extension()
     }
 
     /// Exact tower/projector view for the selected modality, sharing its already
@@ -1231,17 +1238,17 @@ impl PreparedModelSources {
         &self,
         modality: oi_kit_inference_core::InputModality,
     ) -> Option<&SharedCheckpointSource> {
-        self.graph.media_source(modality)
+        self.graph().media_source(modality)
     }
 
     /// Exact resolved contracts used to build and project this source graph.
     pub const fn resolutions(&self) -> &PreparedSourceResolutions {
-        self.graph.resolutions()
+        self.graph().resolutions()
     }
 
     /// Metadata snapshot for every key in the complete selected source graph.
     pub const fn source_metadata(&self) -> &BTreeMap<String, TensorMetadata> {
-        self.graph.source_metadata()
+        self.graph().source_metadata()
     }
 }
 
@@ -1593,12 +1600,12 @@ pub fn prepare_model_sources(
             );
         }
     }
-    Ok(PreparedModelSources {
+    Ok(PreparedModelSources(Box::new(PreparedModelSourcesInner {
         vl_rank,
         selected,
         inspection: execution_inspection,
         graph,
-    })
+    })))
 }
 
 fn retained_source_declarations(
