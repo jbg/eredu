@@ -537,10 +537,9 @@ impl<E, C, P, T> LoadedTextExecutable<E, C, P, T> {
 
 /// Checked architecture value passed across the architecture/backend boundary.
 pub struct PreparedReplicatedTextArchitecture<A> {
-    architecture: A,
-    source_architecture: Option<A>,
-    requirements: ReplicatedTextRequirements,
+    architectures: Box<ReplicatedArchitectures<A>>,
     contract: crate::PreparedReplicatedTextContract,
+    requirements: ReplicatedTextRequirements,
     capability_estimate: crate::CapabilityEstimate,
     effective_model_type: String,
 }
@@ -556,10 +555,12 @@ impl<A> PreparedReplicatedTextArchitecture<A> {
         effective_model_type: String,
     ) -> Self {
         Self {
-            architecture,
-            source_architecture,
-            requirements,
+            architectures: Box::new(ReplicatedArchitectures {
+                architecture: Some(architecture),
+                source_architecture,
+            }),
             contract,
+            requirements,
             capability_estimate,
             effective_model_type,
         }
@@ -593,8 +594,7 @@ impl<A> PreparedReplicatedTextArchitecture<A> {
     /// Consumes the handoff into opaque architecture module ownership.
     pub fn into_modules(self) -> PreparedReplicatedTextModules<A> {
         PreparedReplicatedTextModules {
-            architecture: Some(self.architecture),
-            source_architecture: self.source_architecture,
+            architectures: self.architectures,
             contract: Some(self.contract),
         }
     }
@@ -602,22 +602,27 @@ impl<A> PreparedReplicatedTextArchitecture<A> {
 
 /// Opaque ownership of selected-format and optional source-format modules.
 pub struct PreparedReplicatedTextModules<A> {
+    architectures: Box<ReplicatedArchitectures<A>>,
+    contract: Option<crate::PreparedReplicatedTextContract>,
+}
+
+struct ReplicatedArchitectures<A> {
     architecture: Option<A>,
     source_architecture: Option<A>,
-    contract: Option<crate::PreparedReplicatedTextContract>,
 }
 
 impl<A> PreparedReplicatedTextModules<A> {
     /// Takes the selected-format architecture exactly once.
     pub fn take_architecture(&mut self) -> A {
-        self.architecture
+        self.architectures
+            .architecture
             .take()
             .expect("prepared architecture was already taken")
     }
 
     /// Takes the source-format architecture used by a selected transform.
     pub fn take_source_architecture(&mut self) -> Option<A> {
-        self.source_architecture.take()
+        self.architectures.source_architecture.take()
     }
 
     /// Takes the validated neutral construction contract exactly once.
