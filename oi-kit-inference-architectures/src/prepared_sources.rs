@@ -96,7 +96,6 @@ pub struct PreparedModelSources(Box<PreparedModelSourcesInner>);
 struct PreparedModelSourcesInner {
     vl_rank: Option<crate::lfm3::vision::PreparedVlRankGraph>,
     selected: SelectedPreparation,
-    inspection: oi_kit_inference_core::ArtifactInspection<ArtifactArchitecturePlan>,
     graph: PreparedModelSourceGraph,
 }
 
@@ -156,8 +155,7 @@ where
 pub struct PreparedModelSourceGraph {
     source_identity: DeferredArtifactIdentity,
     execution_identity: String,
-    format: ArtifactFormat,
-    architecture: ArtifactArchitecturePlan,
+    inspection: oi_kit_inference_core::ArtifactInspection<ArtifactArchitecturePlan>,
     prediction_extension: Option<PredictionExtensionPlan>,
     pub(crate) prediction_placement: crate::prediction_extension::PredictionPlacementSlot,
     primary: SharedCheckpointSource,
@@ -1107,7 +1105,7 @@ impl PreparedModelSources {
                 let complete = self
                     .selected()
                     .retained_architecture()
-                    .unwrap_or_else(|| self.0.inspection.architecture_plan());
+                    .unwrap_or_else(|| self.architecture());
                 PreparedPredictionDiscovery {
                     resources: self
                         .selected()
@@ -1158,16 +1156,10 @@ impl PreparedModelSources {
         self,
     ) -> (
         SelectedPreparation,
-        oi_kit_inference_core::ArtifactInspection<ArtifactArchitecturePlan>,
         PreparedModelSourceGraph,
         Option<crate::lfm3::vision::PreparedVlRankGraph>,
     ) {
-        (
-            self.0.selected,
-            self.0.inspection,
-            self.0.graph,
-            self.0.vl_rank,
-        )
+        (self.0.selected, self.0.graph, self.0.vl_rank)
     }
 
     /// Exact prepared source graph paired with the selection.
@@ -1272,12 +1264,18 @@ impl PreparedModelSourceGraph {
 
     /// Admitted physical container format.
     pub const fn format(&self) -> ArtifactFormat {
-        self.format
+        self.inspection.format()
     }
 
     /// Target architecture paired with these exact source roles.
     pub const fn architecture(&self) -> &ArtifactArchitecturePlan {
-        &self.architecture
+        self.inspection.architecture_plan()
+    }
+
+    pub(crate) fn into_inspection(
+        self,
+    ) -> oi_kit_inference_core::ArtifactInspection<ArtifactArchitecturePlan> {
+        self.inspection
     }
 
     /// Selected embedded prediction extension, when requested and admitted.
@@ -1472,11 +1470,9 @@ pub fn prepare_model_sources(
         .requirements()
         .architecture_identity()
         .to_owned();
-    let inspection = plan.inspection().clone();
     let complete_architecture = selected
         .retained_architecture()
-        .unwrap_or(inspection.architecture_plan())
-        .clone();
+        .unwrap_or(plan.inspection().architecture_plan());
     let projection = complete_architecture.prediction_target_projection()?;
     let (architecture, admitted_extension) = projection.map_or_else(
         || (complete_architecture.clone(), None),
@@ -1506,7 +1502,7 @@ pub fn prepare_model_sources(
     let execution_inspection = plan
         .inspection()
         .clone()
-        .map_architecture_plan(|_| architecture.clone());
+        .map_architecture_plan(|_| architecture);
     let expected_execution_identity = if let Some(retained) = selected.qwen4_construction() {
         retained
             .selected()
@@ -1514,7 +1510,10 @@ pub fn prepare_model_sources(
             .requirements()
             .architecture_identity()
             .to_owned()
-    } else if let Some(identity) = architecture.lfm3_vl_execution_identity() {
+    } else if let Some(identity) = execution_inspection
+        .architecture_plan()
+        .lfm3_vl_execution_identity()
+    {
         identity
     } else {
         match crate::replicated_text::replicated_text_execution_class(&execution_inspection)
@@ -1553,7 +1552,7 @@ pub fn prepare_model_sources(
         prepare_retained_qwen4_sources(
             source_identity,
             execution_identity,
-            architecture,
+            execution_inspection,
             plan.into_artifact(),
             retained.clone(),
             max_cached_sources,
@@ -1563,9 +1562,8 @@ pub fn prepare_model_sources(
         prepare_ordinary_sources(
             source_identity,
             execution_identity,
-            architecture,
+            execution_inspection,
             prediction_extension,
-            &execution_inspection,
             max_cached_sources,
             media_projector,
             selected.prepared_checkpoint_cache.as_ref(),
@@ -1603,7 +1601,6 @@ pub fn prepare_model_sources(
     Ok(PreparedModelSources(Box::new(PreparedModelSourcesInner {
         vl_rank,
         selected,
-        inspection: execution_inspection,
         graph,
     })))
 }
@@ -1657,7 +1654,7 @@ fn retained_source_declarations(
 fn prepare_retained_qwen4_sources(
     source_identity: DeferredArtifactIdentity,
     execution_identity: String,
-    architecture: ArtifactArchitecturePlan,
+    inspection: oi_kit_inference_core::ArtifactInspection<ArtifactArchitecturePlan>,
     artifact: ModelArtifact,
     selected: crate::selected_execution::SelectedQwen4Construction,
     max_cached_sources: usize,
@@ -1676,11 +1673,6 @@ fn prepare_retained_qwen4_sources(
     let resolution = declarations.artifacts()[&PhysicalArtifactId::Primary]
         .resolution()
         .clone();
-    let format = match artifact {
-        ModelArtifact::SafeTensors { .. } => ArtifactFormat::SafeTensors,
-        ModelArtifact::Gguf { .. } => ArtifactFormat::Gguf,
-        _ => unreachable!("validated artifact"),
-    };
     let vision = bound.roles.remove(&ArtifactSourceRole::Vision);
     let mut media = BTreeMap::new();
     if let Some(source) = &vision {
@@ -1841,8 +1833,7 @@ fn prepare_retained_qwen4_sources(
     Ok(PreparedModelSourceGraph {
         source_identity,
         execution_identity,
-        format,
-        architecture,
+        inspection,
         prediction_extension: None,
         prediction_placement: Arc::default(),
         primary,
@@ -1948,9 +1939,8 @@ fn source_graph_identity(
 fn prepare_ordinary_sources(
     source_identity: DeferredArtifactIdentity,
     execution_identity: String,
-    architecture: ArtifactArchitecturePlan,
+    inspection: oi_kit_inference_core::ArtifactInspection<ArtifactArchitecturePlan>,
     prediction_extension: Option<PredictionExtensionPlan>,
-    inspection: &oi_kit_inference_core::ArtifactInspection<ArtifactArchitecturePlan>,
     cache: usize,
     media: MediaProjectorSourcePolicy,
     prepared_cache: Option<
@@ -1958,7 +1948,8 @@ fn prepare_ordinary_sources(
     >,
 ) -> Result<PreparedModelSourceGraph, PreparedModelSourcesError> {
     use crate::artifact_preparation::{ArtifactSourceRole, PhysicalArtifactId};
-    let declarations = crate::artifact_preparation::source_declarations(inspection)
+    let architecture = inspection.architecture_plan();
+    let declarations = crate::artifact_preparation::source_declarations(&inspection)
         .map_err(|e| PreparedModelSourcesError::InvalidSelection(e.to_string()))?;
     if media == MediaProjectorSourcePolicy::Forbidden
         && declarations
@@ -2034,8 +2025,7 @@ fn prepare_ordinary_sources(
         prediction_placement: Arc::default(),
         source_identity,
         execution_identity,
-        format: inspection.format(),
-        architecture,
+        inspection,
         prediction_extension,
         source_metadata: metadata_snapshot(complete.as_ref())?,
         primary,
