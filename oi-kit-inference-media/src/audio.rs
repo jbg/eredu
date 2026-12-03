@@ -294,10 +294,6 @@ fn extract_log_mel_enabled(
         .checked_add(padded_samples)
         .ok_or_else(|| MediaError::invalid("audio framing geometry overflowed"))?;
     let frames = total.saturating_sub(frame_span) / config.hop_length + 1;
-    let mut padded = vec![0.0f32; total];
-    padded[left_padding..left_padding + real_samples]
-        .copy_from_slice(&waveform.samples[..real_samples]);
-
     let clamped = arithmetic == LogMelArithmetic::ClampedFloor;
     if clamped && !config.fft_length.is_power_of_two() {
         return Err(MediaError::invalid(
@@ -322,11 +318,14 @@ fn extract_log_mel_enabled(
     let mut mask = vec![false; frames];
 
     for frame in 0..frames {
-        spectrum.fill(Complex32::default());
         let start = frame * config.hop_length;
-        for index in 0..config.frame_length {
-            spectrum[index].re = padded[start + index] * window[index];
-        }
+        window_pcm_frame(
+            &waveform.samples[..real_samples],
+            left_padding,
+            start,
+            &window,
+            &mut spectrum,
+        );
         if let Some(twiddles) = &twiddles {
             radix2_fft(&mut spectrum, twiddles);
         } else {
@@ -431,17 +430,15 @@ fn extract_leading_slaney_log_mel_enabled(
                     .saturating_add(config.fft_length),
             )
         });
-    let mut padded = vec![0.0f32; padded_len];
     let waveform_end = config
         .leading_zeros
         .checked_add(waveform.samples.len())
         .ok_or_else(|| MediaError::invalid("audio framing geometry overflowed"))?;
-    if waveform_end > padded.len() {
+    if waveform_end > padded_len {
         return Err(MediaError::invalid(
             "audio framing does not contain the waveform",
         ));
     }
-    padded[config.leading_zeros..waveform_end].copy_from_slice(waveform.samples);
 
     let filters = slaney_mel_filters(
         config.sample_rate,
@@ -460,9 +457,13 @@ fn extract_leading_slaney_log_mel_enabled(
     let mut values = vec![0.0f32; frames * config.mel_bins];
     for frame in 0..frames {
         let start = frame * config.hop_length;
-        for ((bin, &sample), &weight) in spectrum.iter_mut().zip(&padded[start..]).zip(&window) {
-            *bin = Complex32::new(sample * weight, 0.0);
-        }
+        window_pcm_frame(
+            waveform.samples,
+            config.leading_zeros,
+            start,
+            &window,
+            &mut spectrum,
+        );
         fft.process_with_scratch(&mut spectrum, &mut scratch);
         for (magnitude, bin) in magnitudes.iter_mut().zip(&spectrum) {
             *magnitude = bin.norm();
@@ -478,6 +479,30 @@ fn extract_leading_slaney_log_mel_enabled(
         frames,
         mel_bins: config.mel_bins,
     })
+}
+
+/// Writes one real-valued FFT input, treating samples outside the clip as zero.
+#[cfg(feature = "audio")]
+fn window_pcm_frame(
+    samples: &[f32],
+    leading_zeros: usize,
+    frame_start: usize,
+    window: &[f32],
+    spectrum: &mut [Complex32],
+) {
+    let first_tap = leading_zeros.saturating_sub(frame_start).min(window.len());
+    let first_sample = frame_start.saturating_sub(leading_zeros).min(samples.len());
+    let count = (window.len() - first_tap).min(samples.len() - first_sample);
+    let end_tap = first_tap + count;
+    spectrum[..first_tap].fill(Complex32::default());
+    for ((bin, sample), weight) in spectrum[first_tap..end_tap]
+        .iter_mut()
+        .zip(&samples[first_sample..])
+        .zip(&window[first_tap..])
+    {
+        *bin = Complex32::new(sample * weight, 0.0);
+    }
+    spectrum[end_tap..].fill(Complex32::default());
 }
 
 #[cfg(feature = "audio")]
