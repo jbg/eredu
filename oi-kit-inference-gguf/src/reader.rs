@@ -948,6 +948,23 @@ impl<R: Read + Seek> Reader<R> {
 }
 
 impl<R: Read + Seek> PayloadReader<R> {
+    /// Relative seeks let buffered readers reuse bytes already fetched for nearby spans.
+    fn seek_to_span(&mut self, span: EncodedSpan, previous_end: &mut Option<u64>) -> Result<()> {
+        let delta = previous_end
+            .and_then(|end| i64::try_from(i128::from(span.offset) - i128::from(end)).ok());
+        match delta {
+            Some(0) => Ok(()),
+            Some(delta) => self.inner.seek_relative(delta),
+            None => self.inner.seek(SeekFrom::Start(span.offset)).map(|_| ()),
+        }
+        .map_err(|source| Error::Io {
+            offset: span.offset,
+            source,
+        })?;
+        *previous_end = span.offset.checked_add(span.byte_len);
+        Ok(())
+    }
+
     pub(crate) fn read_decoded_f32(
         &mut self,
         descriptor: &TensorDescriptor,
@@ -977,13 +994,9 @@ impl<R: Read + Seek> PayloadReader<R> {
         let mut encoded = vec![0; encoded_len.min(tile_bytes)];
         let mut data = vec![0; decoded_bytes];
         let mut destination = data.as_mut_slice();
+        let mut previous_end = None;
         let mut read_span = |span: EncodedSpan| -> Result<()> {
-            self.inner
-                .seek(SeekFrom::Start(span.offset))
-                .map_err(|source| Error::Io {
-                    offset: span.offset,
-                    source,
-                })?;
+            self.seek_to_span(span, &mut previous_end)?;
             let mut remaining = span.byte_len;
             while remaining != 0 {
                 let size = remaining.min(encoded.len() as u64) as usize;
@@ -1064,15 +1077,11 @@ impl<R: Read + Seek> PayloadReader<R> {
         let selected_len = usize::try_from(plan.encoded_byte_len)
             .map_err(|_| Error::Overflow("selected tensor allocation"))?;
         let mut raw = Vec::with_capacity(selected_len);
+        let mut previous_end = None;
         for span in plan.encoded_spans() {
             let span_len = usize::try_from(span.byte_len())
                 .map_err(|_| Error::Overflow("selection span allocation"))?;
-            self.inner
-                .seek(SeekFrom::Start(span.offset()))
-                .map_err(|source| Error::Io {
-                    offset: span.offset(),
-                    source,
-                })?;
+            self.seek_to_span(span, &mut previous_end)?;
             let start = raw.len();
             let end = start
                 .checked_add(span_len)
