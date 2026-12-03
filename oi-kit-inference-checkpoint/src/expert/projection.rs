@@ -683,10 +683,25 @@ impl CheckpointSource for PreparedExpertSource {
                 .ok_or_else(|| StoreError::Overflow {
                     context: format!("expert output bytes for {:?}", request.key),
                 })?;
+        let reorder_rows = projection.alternate_gate_up
+            && !matches!(projection.output, ProjectionOutput::GlobalScales(_));
+        let whole_member = !reorder_rows
+            && output_elements == member_elements
+            && match &request.selection {
+                TensorSelection::Full
+                | TensorSelection::Range { axis: 0, .. }
+                | TensorSelection::Indices { axis: 0, .. } => true,
+                TensorSelection::Contiguous {
+                    offset_elements, ..
+                } => offset_elements.is_multiple_of(member_elements),
+                _ => false,
+            };
         let mut bytes = Vec::new();
-        bytes
-            .try_reserve_exact(output_bytes)
-            .map_err(|error| StoreError::InvalidPreparation(format!("{}: {error}", request.key)))?;
+        if !whole_member {
+            bytes.try_reserve_exact(output_bytes).map_err(|error| {
+                StoreError::InvalidPreparation(format!("{}: {error}", request.key))
+            })?;
+        }
         let mut proof = empty_read_proof();
         let selected_axis = |axis, extent| -> Box<dyn Iterator<Item = usize>> {
             match &request.selection {
@@ -718,6 +733,13 @@ impl CheckpointSource for PreparedExpertSource {
             let (values, reads) =
                 projection.decode_with_proof(self.source.as_ref(), expert, dtype)?;
             accumulate_read_proof(&request.key, &mut proof, &reads)?;
+            if whole_member {
+                if values.len() != output_bytes {
+                    return Err(StoreError::PreparedCatalogMismatch { key: request.key });
+                }
+                bytes = values;
+                break;
+            }
             let rows = match &contiguous {
                 Some(span) => {
                     let base = expert * member_elements;
@@ -728,9 +750,7 @@ impl CheckpointSource for PreparedExpertSource {
                 None => selected_axis(1, rows_per_member),
             };
             for row in rows {
-                let physical = if projection.alternate_gate_up
-                    && !matches!(projection.output, ProjectionOutput::GlobalScales(_))
-                {
+                let physical = if reorder_rows {
                     let half = rows_per_member / 2;
                     2 * (row % half) + row / half
                 } else {
