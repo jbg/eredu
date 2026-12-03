@@ -58,25 +58,23 @@ impl Writer {
         tensors: &[TensorInput<'_>],
     ) -> Result<()> {
         let o = self.options;
-        let mut metadata = metadata.clone();
-        match metadata.get("general.alignment") {
-            None => {
-                if o.alignment != DEFAULT_ALIGNMENT {
-                    let value = u32::try_from(o.alignment)
-                        .map(MetadataValue::Uint32)
-                        .unwrap_or(MetadataValue::Uint64(o.alignment));
-                    metadata.insert("general.alignment".into(), value);
-                }
-            }
-            Some(MetadataValue::Uint32(v)) if u64::from(*v) == o.alignment => {}
-            Some(MetadataValue::Uint64(v)) if *v == o.alignment => {}
+        const ALIGNMENT_KEY: &str = "general.alignment";
+        let extra_alignment = match metadata.get(ALIGNMENT_KEY) {
+            None if o.alignment != DEFAULT_ALIGNMENT => Some(
+                u32::try_from(o.alignment)
+                    .map(MetadataValue::Uint32)
+                    .unwrap_or(MetadataValue::Uint64(o.alignment)),
+            ),
+            None => None,
+            Some(MetadataValue::Uint32(v)) if u64::from(*v) == o.alignment => None,
+            Some(MetadataValue::Uint64(v)) if *v == o.alignment => None,
             Some(_) => {
                 return Err(Error::InvalidMetadata {
-                    key: "general.alignment".into(),
+                    key: ALIGNMENT_KEY.into(),
                     reason: "does not match writer alignment".into(),
                 })
             }
-        }
+        };
         let mut names = HashSet::new();
         let mut offsets = Vec::with_capacity(tensors.len());
         let mut next = 0u64;
@@ -127,17 +125,17 @@ impl Writer {
         };
         enc.u32(o.version)?;
         enc.count(tensors.len() as u64)?;
-        enc.count(metadata.len() as u64)?;
-        for (k, v) in &metadata {
-            if k.len() > u16::MAX as usize || !k.is_ascii() {
-                return Err(Error::InvalidMetadata {
-                    key: k.clone(),
-                    reason: "key must be ASCII and at most 65535 bytes".into(),
-                });
+        enc.count(metadata.len() as u64 + u64::from(extra_alignment.is_some()))?;
+        let mut entries = metadata.iter().peekable();
+        if let Some(alignment) = extra_alignment {
+            while let Some((key, value)) = entries.next_if(|(key, _)| key.as_str() < ALIGNMENT_KEY)
+            {
+                enc.metadata_entry(key, value)?;
             }
-            enc.string(k)?;
-            enc.u32(v.type_code())?;
-            enc.value(v)?;
+            enc.metadata_entry(ALIGNMENT_KEY, &alignment)?;
+        }
+        for (key, value) in entries {
+            enc.metadata_entry(key, value)?;
         }
         for (t, &offset) in tensors.iter().zip(&offsets) {
             enc.string(t.name)?;
@@ -236,6 +234,17 @@ impl<W: Write> Encoder<'_, W> {
     fn string(&mut self, v: &str) -> Result<()> {
         self.count(v.len() as u64)?;
         self.bytes(v.as_bytes())
+    }
+    fn metadata_entry(&mut self, key: &str, value: &MetadataValue) -> Result<()> {
+        if key.len() > u16::MAX as usize || !key.is_ascii() {
+            return Err(Error::InvalidMetadata {
+                key: key.to_owned(),
+                reason: "key must be ASCII and at most 65535 bytes".into(),
+            });
+        }
+        self.string(key)?;
+        self.u32(value.type_code())?;
+        self.value(value)
     }
     fn value(&mut self, v: &MetadataValue) -> Result<()> {
         match v {
