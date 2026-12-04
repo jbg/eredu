@@ -30,7 +30,7 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
     /// Returns a bounded aggregate snapshot without retaining per-block history.
     pub fn report(&self) -> Result<CacheResidencyReport, CacheResidencyError> {
         let mut state = self.lock()?;
-        update_report_totals(&mut state);
+        snapshot(&mut state);
         if self.options().process_sampling_enabled() {
             sample_process::<M>(&mut state.telemetry.report);
         }
@@ -96,15 +96,32 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
     }
 }
 
-pub(super) fn update_report_totals<M: LiveCacheBackend>(state: &mut CacheManagerState<M>) {
-    use crate::cache::catalog_telemetry::{
-        account_cache_residency, CacheDemotionObservation, CachePageObservation, CacheReportLimits,
-        CacheSpillObservation,
-    };
+use crate::cache::catalog_telemetry::{
+    account_cache_residency, visit_retained_charges, CacheDemotionObservation, CacheReportLimits,
+    CacheSpillObservation,
+};
 
-    let pool_usage = account_cache_residency(
+fn spill_facts<M: LiveCacheBackend>(
+    reservation: &HostWriteReservation<M>,
+) -> CacheSpillObservation {
+    CacheSpillObservation {
+        logical_bytes: reservation.logical_bytes,
+        host_capacity: reservation.host_capacity,
+    }
+}
+
+fn demotion_facts(reservation: &RetiringHostDemotion) -> CacheDemotionObservation<'_> {
+    CacheDemotionObservation {
+        id: &reservation.id,
+        device_bytes: reservation.device_bytes,
+        host_bytes: reservation.host_bytes,
+    }
+}
+
+fn snapshot<M: LiveCacheBackend>(state: &mut CacheManagerState<M>) {
+    account_cache_residency(
         &mut state.telemetry,
-        &state.lifecycle,
+        &state.blocks.lifecycle,
         &state.blocks,
         &state.host_write_reservations,
         &state.retiring_host_demotions,
@@ -115,29 +132,46 @@ pub(super) fn update_report_totals<M: LiveCacheBackend>(state: &mut CacheManager
             disk_bytes: state.disk_budget_bytes,
             recent_device_blocks: state.recent_device_blocks,
         },
-        |record| CachePageObservation {
-            bytes: record.bytes,
-            phase: record.physical.phase(),
-            ephemeral_backing: record.disk().is_some_and(|location| !location.persistent),
-            host_capacity: record.host_block().and_then(|block| block.capacity().ok()),
-            demotion: record
-                .host_demotion_ticket()
-                .map(|ticket| (ticket.operation_id, ticket.reserved_host_bytes)),
-            disk_io: record
-                .pending_disk()
-                .map(|operation| (&operation.ticket.key, operation.reserved_host_bytes)),
-        },
-        |reservation| CacheSpillObservation {
-            logical_bytes: reservation.logical_bytes,
-            host_capacity: reservation.host_capacity,
-        },
-        |reservation| CacheDemotionObservation {
-            id: &reservation.id,
-            device_bytes: reservation.device_bytes,
-            host_bytes: reservation.host_bytes,
-        },
+        CacheBlockRecord::observation,
+        spill_facts,
+        demotion_facts,
     );
-    let _ = state.pool.update_manager(state.pool_manager_id, pool_usage);
+}
+
+/// Publishes physical occupancy at the transition, including resources retained by
+/// outstanding workers. Descriptive per-layer statistics are assembled on request.
+pub(super) fn publish_usage<M: LiveCacheBackend>(state: &mut CacheManagerState<M>) {
+    let mut charge = state.blocks.charge();
+    charge.pool.device_bytes += u64::try_from(state.blocks.lifecycle.tail_bytes())
+        .expect("live tails fit admitted device occupancy");
+    for id in state.blocks.pending_ids() {
+        if let Some(bytes) = state.blocks[id]
+            .observation()
+            .unreserved_write(&state.host_write_reservations)
+        {
+            charge.pool.transfer_in_flight_bytes += bytes;
+        }
+    }
+    visit_retained_charges(
+        &state.blocks,
+        &state.host_write_reservations,
+        &state.retiring_host_demotions,
+        &state.retiring_disk_reads,
+        CacheBlockRecord::observation,
+        spill_facts,
+        demotion_facts,
+        |_, retained, _| charge.add(retained),
+    );
+    state.usage = charge.pool;
+    charge.publish(&mut state.telemetry.report);
+    state.telemetry.update_peaks(
+        state.device_budget_bytes,
+        state.host_budget_bytes,
+        state.disk_budget_bytes,
+    );
+    let _ = state
+        .pool
+        .update_manager(state.pool_manager_id, charge.pool);
 }
 
 fn sample_process<M: LiveCacheBackend>(report: &mut CacheResidencyReport) {

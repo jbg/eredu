@@ -23,13 +23,14 @@ fn insert_test_record(
 ) {
     let id = record.physical.id().clone();
     state
-        .lifecycle
+        .blocks.lifecycle
         .insert(id.clone(), protected_prefix)
         .unwrap();
     for _ in 0..leases {
-        state.lifecycle.acquire(&id).unwrap();
+        state.blocks.lifecycle.acquire(&id).unwrap();
     }
     assert!(state.blocks.insert(id, record).is_none());
+    publish_usage(state);
 }
 
 

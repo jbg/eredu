@@ -140,7 +140,6 @@ impl<M: LiveCacheBackend> CacheRestore<M> {
             state.telemetry.report.prompt_cache_bytes +=
                 manifest.blocks.iter().map(|b| b.logical_bytes).sum::<u64>();
             state.telemetry.report.imported_retained_shards += manifest.blocks.len() as u64;
-            update_report_totals(&mut state);
         }
         Ok((self.manager, self.tensors))
     }
@@ -221,11 +220,12 @@ impl<M: LiveCacheBackend> PromptCacheBlockRestore for CacheRestore<M> {
                 dtypes: [block.first_dtype.clone(), block.second_dtype.clone()],
                 imported: true,
             };
-            state.lifecycle.insert(id.clone(), pinned)?;
+            state.blocks.lifecycle.insert(id.clone(), pinned)?;
             if state.blocks.insert(id.clone(), record).is_some() {
                 return Err(CacheLifecycleError::DuplicateBlock(id).into());
             }
 
+            publish_usage(&mut state);
             Ok(())
         })()
         .map_err(BackendFailure::from_error)
@@ -360,7 +360,7 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
                 (descriptor.global_layer_start()..descriptor.global_layer_end())
                     .contains(&record.physical.id().global_layer)
             }) {
-                if state.lifecycle.is_leased(record.physical.id())? {
+                if state.blocks.lifecycle.is_leased(record.physical.id())? {
                     return Err(
                         CacheLifecycleError::BlockLeased(record.physical.id().clone()).into(),
                     );
@@ -410,6 +410,7 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
         }
         let unsealed_streams = self
             .lock()?
+            .blocks
             .lifecycle
             .tails()
             .filter(|(_, tail)| tail.bytes != 0)

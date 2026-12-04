@@ -1,11 +1,14 @@
 //! Backend-neutral ownership for live cache blocks and mutable tails.
 
+mod eviction;
+use eviction::EvictionIndex;
+
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
 use oi_kit_inference_core::{
-    cache::{CacheBlockId, CacheStreamId},
+    cache::{CacheBlockId, CacheStreamId, CacheTier},
     residency::CacheEvictionPolicy,
 };
 
@@ -24,6 +27,27 @@ struct BlockLifecycle {
     access_count: u64,
     last_access: u64,
     protected_prefix: bool,
+    eviction_tier: Option<CacheTier>,
+}
+
+impl BlockLifecycle {
+    fn priority(self, policy: CacheEvictionPolicy) -> (u64, u64) {
+        match policy {
+            CacheEvictionPolicy::LeastRecentlyUsed => (self.last_access, self.access_count),
+            CacheEvictionPolicy::LeastFrequentlyUsed => (self.access_count, self.last_access),
+        }
+    }
+
+    fn eviction_key(
+        self,
+        id: &CacheBlockId,
+        policy: CacheEvictionPolicy,
+    ) -> Option<(u64, u64, CacheBlockId)> {
+        (self.leases == 0 && !self.protected_prefix).then(|| {
+            let (primary, secondary) = self.priority(policy);
+            (primary, secondary, id.clone())
+        })
+    }
 }
 
 /// Canonical logical ownership state for one backend cache session.
@@ -33,7 +57,9 @@ struct BlockLifecycle {
 /// owner of leases, access order, protected-prefix status, and mutable tails.
 #[derive(Debug, Default)]
 pub struct CacheBlockLifecycle {
+    eviction: EvictionIndex,
     access_clock: u64,
+    tail_bytes: u128,
     blocks: BTreeMap<CacheBlockId, BlockLifecycle>,
     tails: BTreeMap<CacheStreamId, MutableCacheTail>,
 }
@@ -41,8 +67,14 @@ pub struct CacheBlockLifecycle {
 impl CacheBlockLifecycle {
     /// Creates an empty cache-session lifecycle.
     pub const fn new() -> Self {
+        Self::with_eviction_policy(CacheEvictionPolicy::LeastRecentlyUsed)
+    }
+
+    pub(super) const fn with_eviction_policy(policy: CacheEvictionPolicy) -> Self {
         Self {
+            eviction: EvictionIndex::new(policy),
             access_clock: 0,
+            tail_bytes: 0,
             blocks: BTreeMap::new(),
             tails: BTreeMap::new(),
         }
@@ -65,6 +97,7 @@ impl CacheBlockLifecycle {
                 access_count: 0,
                 last_access,
                 protected_prefix,
+                eviction_tier: None,
             },
         );
         Ok(())
@@ -75,8 +108,36 @@ impl CacheBlockLifecycle {
         if self.is_leased(id)? {
             return Err(CacheLifecycleError::BlockLeased(id.clone()));
         }
-        self.blocks.remove(id);
+        self.remove_indexed_block(id);
         Ok(())
+    }
+
+    fn remove_indexed_block(&mut self, id: &CacheBlockId) {
+        if let Some(block) = self.blocks.remove(id) {
+            self.eviction.remove(id, block);
+        }
+    }
+
+    /// The physical catalog supplies stable tier membership under the manager lock.
+    pub(super) fn set_eviction_tier(&mut self, id: &CacheBlockId, tier: Option<CacheTier>) {
+        // Truncation and reset can retire physical operations after removing
+        // their logical entries. These pages have no selection authority.
+        if let Some(block) = self.blocks.get_mut(id) {
+            if block.eviction_tier != tier {
+                self.eviction.remove(id, *block);
+                block.eviction_tier = tier;
+                self.eviction.insert(id, *block);
+            }
+        }
+    }
+
+    pub(super) fn indexed_victim(
+        &self,
+        tier: CacheTier,
+        required: Option<&CacheBlockId>,
+        recent: usize,
+    ) -> Option<CacheBlockId> {
+        self.eviction.victim(tier, required, recent)
     }
 
     /// Atomically replaces a set of blocks and updates one mutable tail.
@@ -118,7 +179,7 @@ impl CacheBlockLifecycle {
         };
 
         for (id, _) in removals {
-            self.blocks.remove(id);
+            self.remove_indexed_block(id);
         }
         if let Some((id, protected_prefix)) = replacement {
             self.blocks.insert(
@@ -128,10 +189,11 @@ impl CacheBlockLifecycle {
                     access_count: 0,
                     last_access: replacement_access.expect("replacement access was allocated"),
                     protected_prefix,
+                    eviction_tier: None,
                 },
             );
         }
-        self.tails.insert(tail_stream, tail);
+        self.set_tail(tail_stream, tail);
         Ok(())
     }
 
@@ -149,6 +211,7 @@ impl CacheBlockLifecycle {
             .blocks
             .get_mut(id)
             .expect("cache block was validated before advancing the access clock");
+        self.eviction.remove_rank(id, *block);
         block.leases = leases;
         block.access_count = block.access_count.saturating_add(1);
         block.last_access = clock;
@@ -165,6 +228,7 @@ impl CacheBlockLifecycle {
             .leases
             .checked_sub(1)
             .ok_or_else(|| CacheLifecycleError::LeaseUnderflow(id.clone()))?;
+        self.eviction.insert_rank(id, *block);
         Ok(())
     }
 
@@ -222,14 +286,7 @@ impl CacheBlockLifecycle {
             })
             .min_by_key(|id| {
                 let block = self.blocks.get(id).expect("candidate was validated");
-                match policy {
-                    CacheEvictionPolicy::LeastRecentlyUsed => {
-                        (block.last_access, block.access_count, id.clone())
-                    }
-                    CacheEvictionPolicy::LeastFrequentlyUsed => {
-                        (block.access_count, block.last_access, id.clone())
-                    }
-                }
+                (block.priority(policy), id.clone())
             }))
     }
 
@@ -260,17 +317,22 @@ impl CacheBlockLifecycle {
         stream: CacheStreamId,
         tail: MutableCacheTail,
     ) -> Option<MutableCacheTail> {
-        self.tails.insert(stream, tail)
+        let previous = self.tails.insert(stream, tail);
+        self.tail_bytes = self.tail_bytes - u128::from(previous.map_or(0, |tail| tail.bytes))
+            + u128::from(tail.bytes);
+        previous
     }
 
     /// Restores a prior tail after a failed backend admission.
     pub fn restore_tail(&mut self, stream: CacheStreamId, tail: Option<MutableCacheTail>) {
         match tail {
             Some(tail) => {
-                self.tails.insert(stream, tail);
+                self.set_tail(stream, tail);
             }
             None => {
-                self.tails.remove(&stream);
+                if let Some(previous) = self.tails.remove(&stream) {
+                    self.tail_bytes -= u128::from(previous.bytes);
+                }
             }
         }
     }
@@ -278,6 +340,10 @@ impl CacheBlockLifecycle {
     /// Returns one stream's mutable tail.
     pub fn tail(&self, stream: CacheStreamId) -> Option<MutableCacheTail> {
         self.tails.get(&stream).copied()
+    }
+
+    pub(super) fn tail_bytes(&self) -> u128 {
+        self.tail_bytes
     }
 
     /// Iterates mutable tails in stable stream order.
@@ -291,7 +357,9 @@ impl CacheBlockLifecycle {
             return Err(CacheLifecycleError::BlockLeased(id.clone()));
         }
         self.blocks.clear();
+        self.eviction.clear();
         self.tails.clear();
+        self.tail_bytes = 0;
         Ok(())
     }
 

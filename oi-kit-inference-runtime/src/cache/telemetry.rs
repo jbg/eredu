@@ -356,6 +356,15 @@ impl CacheResidencyTelemetry {
             &mut self.report.per_layer_overflow,
         );
 
+        self.update_peaks(device_budget_bytes, host_budget_bytes, disk_budget_bytes);
+    }
+
+    pub(super) fn update_peaks(
+        &mut self,
+        device_budget_bytes: u64,
+        host_budget_bytes: u64,
+        disk_budget_bytes: Option<u64>,
+    ) {
         if self.report.current_device_bytes <= device_budget_bytes {
             self.report.peak_device_bytes = self
                 .report

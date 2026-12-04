@@ -1,6 +1,8 @@
 //! Manager-owned cache records, storage, and shared mutable state.
 
 use super::*;
+use crate::cache::catalog_telemetry::{CachePageObservation, ResidencyBytes};
+use std::collections::BTreeSet;
 
 #[derive(Debug, Clone)]
 pub(super) struct CacheIoEntry<M: LiveCacheBackend> {
@@ -33,6 +35,21 @@ pub(super) struct CacheBlockRecord<M: LiveCacheBackend> {
 }
 
 impl<M: LiveCacheBackend> CacheBlockRecord<M> {
+    pub(super) fn observation(&self) -> CachePageObservation<'_> {
+        CachePageObservation {
+            bytes: self.bytes,
+            phase: self.physical.phase(),
+            ephemeral_backing: self.disk().is_some_and(|location| !location.persistent),
+            host_capacity: self.host_block().and_then(|block| block.capacity().ok()),
+            demotion: self
+                .host_demotion_ticket()
+                .map(|ticket| (ticket.operation_id, ticket.reserved_host_bytes)),
+            disk_io: self
+                .pending_disk()
+                .map(|operation| (&operation.ticket.key, operation.reserved_host_bytes)),
+        }
+    }
+
     pub(super) fn tier(&self) -> CacheTier {
         self.physical.tier()
     }
@@ -54,14 +71,141 @@ impl<M: LiveCacheBackend> CacheBlockRecord<M> {
     }
 }
 
+/// The map exposes shared access. Every physical mutation replaces the affected
+/// page's charge and records whether generation reset must retire an operation.
+#[derive(Debug)]
+pub(super) struct PageCatalog<M: LiveCacheBackend> {
+    records: BTreeMap<CacheBlockId, CacheBlockRecord<M>>,
+    pub(super) lifecycle: CacheBlockLifecycle,
+    demotions: BTreeSet<CacheBlockId>,
+    disk_io: BTreeSet<CacheBlockId>,
+    bytes: ResidencyBytes,
+}
+
+impl<M: LiveCacheBackend> std::ops::Deref for PageCatalog<M> {
+    type Target = BTreeMap<CacheBlockId, CacheBlockRecord<M>>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.records
+    }
+}
+
+impl<M: LiveCacheBackend> PageCatalog<M> {
+    pub(super) fn new(policy: CacheEvictionPolicy) -> Self {
+        Self {
+            records: BTreeMap::new(),
+            lifecycle: CacheBlockLifecycle::with_eviction_policy(policy),
+            demotions: BTreeSet::new(),
+            disk_io: BTreeSet::new(),
+            bytes: ResidencyBytes::default(),
+        }
+    }
+
+    pub(super) fn charge(&self) -> ResidencyBytes {
+        self.bytes
+    }
+
+    pub(super) fn pending_ids(&self) -> impl Iterator<Item = &CacheBlockId> {
+        self.demotions.union(&self.disk_io)
+    }
+
+    fn pending_set(&mut self, phase: CacheStoragePhase) -> Option<&mut BTreeSet<CacheBlockId>> {
+        match phase {
+            CacheStoragePhase::DemotingToHost => Some(&mut self.demotions),
+            CacheStoragePhase::HostWriting | CacheStoragePhase::DiskReading => {
+                Some(&mut self.disk_io)
+            }
+            _ => None,
+        }
+    }
+
+    fn update_phase(
+        &mut self,
+        id: &CacheBlockId,
+        previous: Option<CacheStoragePhase>,
+        next: Option<CacheStoragePhase>,
+    ) {
+        if previous != next {
+            if let Some(ids) = previous.and_then(|phase| self.pending_set(phase)) {
+                ids.remove(id);
+            }
+            if let Some(ids) = next.and_then(|phase| self.pending_set(phase)) {
+                ids.insert(id.clone());
+            }
+        }
+        self.lifecycle
+            .set_eviction_tier(id, next.and_then(CacheStoragePhase::eviction_tier));
+    }
+
+    pub(super) fn pending_demotion(&self) -> Option<&HostDemotionTicket<M>> {
+        self.demotions.first().map(|id| {
+            self.records[id]
+                .host_demotion_ticket()
+                .expect("indexed demotion owns its completion")
+        })
+    }
+
+    pub(super) fn edit<R>(
+        &mut self,
+        id: &CacheBlockId,
+        edit: impl FnOnce(&mut CacheBlockRecord<M>) -> R,
+    ) -> Option<R> {
+        let record = self.records.get_mut(id)?;
+        let previous_phase = record.physical.phase();
+        self.bytes.subtract(record.observation().charge());
+        let result = edit(record);
+        self.bytes.add(record.observation().charge());
+        let phase = record.physical.phase();
+        self.update_phase(id, Some(previous_phase), Some(phase));
+        Some(result)
+    }
+
+    pub(super) fn insert(
+        &mut self,
+        id: CacheBlockId,
+        record: CacheBlockRecord<M>,
+    ) -> Option<CacheBlockRecord<M>> {
+        let next = record.physical.phase();
+        let charge = record.observation().charge();
+        let old = self.records.insert(id.clone(), record);
+        if let Some(record) = &old {
+            self.bytes.subtract(record.observation().charge());
+        }
+        self.bytes.add(charge);
+        self.update_phase(
+            &id,
+            old.as_ref().map(|record| record.physical.phase()),
+            Some(next),
+        );
+        old
+    }
+
+    pub(super) fn remove(&mut self, id: &CacheBlockId) -> Option<CacheBlockRecord<M>> {
+        let record = self.records.remove(id)?;
+        self.bytes.subtract(record.observation().charge());
+        self.update_phase(id, Some(record.physical.phase()), None);
+        Some(record)
+    }
+
+    pub(super) fn clear(&mut self) {
+        for id in self.records.keys() {
+            self.lifecycle.set_eviction_tier(id, None);
+        }
+        self.records.clear();
+        self.demotions.clear();
+        self.disk_io.clear();
+        self.bytes = ResidencyBytes::default();
+    }
+}
+
 #[derive(Debug)]
 pub(super) struct CacheManagerState<M: LiveCacheBackend> {
     pub(super) pool: CacheResidencyPool,
     pub(super) pool_manager_id: u64,
+    pub(super) usage: CachePoolUsage,
     pub(super) generation: u64,
     pub(super) background_disk_error: Option<Arc<CacheResidencyError>>,
-    pub(super) lifecycle: CacheBlockLifecycle,
-    pub(super) blocks: BTreeMap<CacheBlockId, CacheBlockRecord<M>>,
+    pub(super) blocks: PageCatalog<M>,
     pub(super) history_retentions: Vec<Weak<CacheHistoryRetention>>,
     pub(super) host_write_reservations: HashMap<CacheIoOperationKey, HostWriteReservation<M>>,
     pub(super) retiring_host_demotions: HashMap<u64, RetiringHostDemotion>,
@@ -75,6 +219,16 @@ pub(super) struct CacheManagerState<M: LiveCacheBackend> {
 }
 
 impl<M: LiveCacheBackend> CacheManagerState<M> {
+    pub(super) fn check_device_growth(&self, bytes: u64) -> Result<(), CachePoolError> {
+        self.usage
+            .device_bytes
+            .checked_add(bytes)
+            .ok_or(CachePoolError::AccountingOverflow {
+                operation: "live cache device occupancy",
+            })?;
+        Ok(())
+    }
+
     /// A write retaining host capacity until its worker retires the owned bytes.
     pub(super) fn pending_spill(&self) -> Option<&DiskTicket<M>> {
         self.host_write_reservations
@@ -82,8 +236,8 @@ impl<M: LiveCacheBackend> CacheManagerState<M> {
             .min_by_key(|reservation| reservation.reservation_id)
             .map(|reservation| &reservation.ticket)
             .or_else(|| {
-                self.blocks.values().find_map(|record| {
-                    record
+                self.blocks.pending_ids().find_map(|id| {
+                    self.blocks[id]
                         .pending_disk()
                         .filter(|pending| pending.ticket.key.kind == CacheIoOperationKind::Write)
                         .map(|pending| &pending.ticket)

@@ -30,7 +30,7 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
                     }
                     let mut state = self.lock()?;
                     state.retiring_disk_reads.remove(&ticket.key);
-                    update_report_totals(&mut state);
+                    publish_usage(&mut state);
                     drop(state);
                     if let Err(error) = result {
                         if first_error.is_none() {
@@ -42,7 +42,7 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
                     let result = self.finish_device_demotion(ticket);
                     let mut state = self.lock()?;
                     state.retiring_host_demotions.remove(&ticket.operation_id);
-                    update_report_totals(&mut state);
+                    publish_usage(&mut state);
                     drop(state);
                     if let Err(error) = result {
                         if first_error.is_none() {
@@ -67,7 +67,7 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
             return Ok(HostDemotionProgress::Retry);
         };
         if record.tier() != CacheTier::Host
-            || state.lifecycle.is_leased(id)?
+            || state.blocks.lifecycle.is_leased(id)?
             || record.pending_disk().is_some()
         {
             return Ok(HostDemotionProgress::Retry);
@@ -76,34 +76,22 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
         // Persistent prompt-cache blocks and completed live-cache writes can be
         // released immediately; they do not require live writeback to be enabled.
         if record.disk().is_some() {
-            let record = state.blocks.get_mut(id).expect("host block exists");
-            record.physical.release_host_to_disk()?;
+            state
+                .blocks
+                .edit(id, |record| record.physical.release_host_to_disk())
+                .expect("host block exists")?;
             state.telemetry.report.disk_demotions += 1;
             state.layer_activity_mut(id.global_layer).disk_demotions += 1;
-            update_report_totals(&mut state);
+            publish_usage(&mut state);
             return Ok(HostDemotionProgress::Freed);
         }
 
         let record = state.blocks.get(id).expect("host block exists");
-        let published_bytes = state
-            .blocks
-            .values()
-            .filter(|record| record.disk().is_some_and(|location| !location.persistent))
-            .map(|record| record.bytes)
-            .fold(0u64, u64::saturating_add);
-        let pending_bytes = state
-            .host_write_reservations
-            .iter()
-            .filter(|(key, _)| {
-                !state.blocks.get(&key.id).is_some_and(|record| {
-                    record.disk().is_some_and(|location| !location.persistent)
-                })
-            })
-            .map(|(_, reservation)| reservation.logical_bytes)
-            .fold(0u64, u64::saturating_add);
+        let published_bytes = state.blocks.charge().pool.disk_bytes;
+        let pending_bytes = state.usage.disk_bytes - published_bytes;
         let directory = crate::cache::scheduling::admit_cache_spill(
             self.options(),
-            state.telemetry.report.current_host_bytes,
+            state.usage.host_bytes,
             published_bytes,
             pending_bytes,
             record.bytes,
@@ -144,12 +132,16 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
                 },
             );
         }
-        let record = state.blocks.get_mut(id).expect("host block exists");
-        record.physical.begin_write(CacheIoEntry {
-            ticket: ticket.clone(),
-            reserved_host_bytes: None,
-        })?;
-        update_report_totals(&mut state);
+        state
+            .blocks
+            .edit(id, |record| {
+                record.physical.begin_write(CacheIoEntry {
+                    ticket: ticket.clone(),
+                    reserved_host_bytes: None,
+                })
+            })
+            .expect("host block exists")?;
+        publish_usage(&mut state);
         drop(pool_admission);
         drop(state);
 
@@ -158,14 +150,14 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
             Ok(outcome) => outcome,
             Err(error) => {
                 let mut state = self.lock()?;
-                if let Some(record) = state.blocks.get_mut(&ticket.key.id) {
-                    record.physical.fail_io_if_matches(&ticket.key);
-                }
+                state.blocks.edit(&ticket.key.id, |record| {
+                    record.physical.fail_io_if_matches(&ticket.key)
+                });
                 state.telemetry.report.failures += 1;
                 state
                     .layer_activity_mut(ticket.key.id.global_layer)
                     .failures += 1;
-                update_report_totals(&mut state);
+                publish_usage(&mut state);
                 drop(state);
                 worker.retire(&ticket);
                 return Err(error);
@@ -191,7 +183,6 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
                 .layer_activity_mut(ticket.key.id.global_layer)
                 .transfer_wait += enqueue_wait;
         }
-        update_report_totals(&mut state);
         Ok(HostDemotionProgress::Pending(ticket))
     }
 
@@ -214,7 +205,6 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
             // caller observed it directly, so do not surface the same failure twice.
             state.background_disk_error = None;
         }
-        update_report_totals(&mut state);
         drop(state);
         match result {
             Ok(DiskResult::Write) => Ok(()),
@@ -234,7 +224,7 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
             .blocks
             .get(id)
             .ok_or_else(|| CacheLifecycleError::MissingBlock(id.clone()))?;
-        if state.lifecycle.is_leased(id)? {
+        if state.blocks.lifecycle.is_leased(id)? {
             return Err(CacheLifecycleError::BlockLeased(id.clone()).into());
         }
         if record.physical.phase() != CacheStoragePhase::Device
@@ -248,11 +238,7 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
             .ok_or_else(|| CacheResidencyError::MissingResidentArrays(id.clone()))?
             .clone();
         let reserved_host_bytes = host_cache_capacity_upper_bound::<M>(&arrays)?;
-        let required_host_bytes = state
-            .telemetry
-            .report
-            .current_host_bytes
-            .saturating_add(reserved_host_bytes);
+        let required_host_bytes = state.usage.host_bytes.saturating_add(reserved_host_bytes);
         if required_host_bytes > self.options().host_budget_bytes() {
             return Err(CacheResidencyError::BudgetExceeded {
                 tier: CacheTier::Host,
@@ -272,9 +258,13 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
             device,
             reserved_host_bytes,
         )?;
-        let record = state.blocks.get_mut(id).expect("demotion block exists");
-        record.physical.begin_host_demotion(ticket.clone())?;
-        update_report_totals(&mut state);
+        state
+            .blocks
+            .edit(id, |record| {
+                record.physical.begin_host_demotion(ticket.clone())
+            })
+            .expect("demotion block exists")?;
+        publish_usage(&mut state);
         drop(pool_admission);
         Ok(ticket)
     }
@@ -304,14 +294,15 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
             Ok(block) => {
                 let capacity = block.capacity()?;
                 if capacity > ticket.reserved_host_bytes {
-                    let record = state
+                    state
                         .blocks
-                        .get_mut(&ticket.id)
-                        .expect("demotion block exists");
-                    record.physical.fail_host_demotion(ticket.operation_id)?;
+                        .edit(&ticket.id, |record| {
+                            record.physical.fail_host_demotion(ticket.operation_id)
+                        })
+                        .expect("demotion block exists")?;
                     state.telemetry.report.failures += 1;
                     state.layer_activity_mut(ticket.id.global_layer).failures += 1;
-                    update_report_totals(&mut state);
+                    publish_usage(&mut state);
                     return Err(CacheResidencyError::Runtime(format!(
                         "host cache allocation used {capacity} bytes, exceeding reserved upper bound {}",
                         ticket.reserved_host_bytes
@@ -322,30 +313,32 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
                     .get(&ticket.id)
                     .expect("demotion block exists")
                     .bytes;
-                let record = state
+                state
                     .blocks
-                    .get_mut(&ticket.id)
-                    .expect("demotion block exists");
-                record
-                    .physical
-                    .finish_host_demotion(ticket.operation_id, block)?;
+                    .edit(&ticket.id, |record| {
+                        record
+                            .physical
+                            .finish_host_demotion(ticket.operation_id, block)
+                    })
+                    .expect("demotion block exists")?;
                 state.telemetry.report.host_demotions += 1;
                 state.telemetry.report.transfer_bytes += bytes;
                 let activity = state.layer_activity_mut(ticket.id.global_layer);
                 activity.host_demotions += 1;
                 activity.transfer_bytes += bytes;
-                update_report_totals(&mut state);
+                publish_usage(&mut state);
                 Ok(())
             }
             Err(error) => {
-                let record = state
+                state
                     .blocks
-                    .get_mut(&ticket.id)
-                    .expect("demotion block exists");
-                record.physical.fail_host_demotion(ticket.operation_id)?;
+                    .edit(&ticket.id, |record| {
+                        record.physical.fail_host_demotion(ticket.operation_id)
+                    })
+                    .expect("demotion block exists")?;
                 state.telemetry.report.failures += 1;
                 state.layer_activity_mut(ticket.id.global_layer).failures += 1;
-                update_report_totals(&mut state);
+                publish_usage(&mut state);
                 Err(error)
             }
         }
@@ -361,10 +354,9 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
         if let Some(error) = state.background_disk_error.take() {
             return Err(error.into());
         }
-        let report = &state.telemetry.report;
         let pool = state.pool.report()?;
-        if report.current_device_bytes <= state.device_budget_bytes
-            && report.current_host_bytes <= state.host_budget_bytes
+        if state.usage.device_bytes <= state.device_budget_bytes
+            && state.usage.host_bytes <= state.host_budget_bytes
             && pool.current_device_bytes <= pool.limits.device_bytes()
             && pool.current_host_bytes <= pool.limits.host_bytes()
         {
@@ -380,22 +372,29 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
         allow_recent_eviction: bool,
     ) -> Result<(), CacheResidencyError> {
         loop {
-            update_report_totals(&mut state);
+            publish_usage(&mut state);
             if let Some(error) = state.background_disk_error.take() {
                 return Err(error.into());
             }
             use crate::cache::scheduling::{CacheRebalance, CacheRebalanceAction};
             let action = CacheRebalance {
-                lifecycle: &state.lifecycle,
+                lifecycle: &state.blocks.lifecycle,
                 options: self.options(),
                 required,
                 allow_recent_eviction,
-                device_bytes: state.telemetry.report.current_device_bytes,
-                host_bytes: state.telemetry.report.current_host_bytes,
+                device_bytes: state.usage.device_bytes,
+                host_bytes: state.usage.host_bytes,
                 pool: state.pool.report()?,
             }
-            .next(
-                cache_pages(&state),
+            .next_with_lookups(
+                |tier, recent| {
+                    state
+                        .blocks
+                        .lifecycle
+                        .indexed_victim(tier, required, recent)
+                },
+                || state.blocks.pending_demotion().is_some(),
+                |id| state.blocks[id].disk().is_some(),
                 |id| {
                     state.blocks[id]
                         .physical
@@ -411,16 +410,17 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
                 CacheRebalanceAction::SettleDemotion => {
                     let ticket = state
                         .blocks
-                        .values()
-                        .find_map(CacheBlockRecord::host_demotion_ticket)
+                        .pending_demotion()
                         .expect("scheduled demotion owns its completion")
                         .clone();
                     drop(state);
                     self.finish_device_demotion(&ticket)?;
                 }
                 CacheRebalanceAction::ReleaseDevice(id) => {
-                    let record = state.blocks.get_mut(&id).expect("scheduled page exists");
-                    record.physical.release_device_to_disk()?;
+                    state
+                        .blocks
+                        .edit(&id, |record| record.physical.release_device_to_disk())
+                        .expect("scheduled page exists")?;
                     state.telemetry.report.disk_demotions += 1;
                     state.layer_activity_mut(id.global_layer).disk_demotions += 1;
                     continue;
@@ -454,36 +454,6 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
             state = self.lock()?;
         }
     }
-}
-
-fn cache_pages<M: LiveCacheBackend>(
-    state: &CacheManagerState<M>,
-) -> impl Iterator<Item = crate::cache::scheduling::CachePage<'_>> + Clone {
-    state
-        .blocks
-        .values()
-        .map(|record| crate::cache::scheduling::CachePage {
-            id: record.physical.id(),
-            phase: record.physical.phase(),
-            backed: record.disk().is_some(),
-        })
-}
-
-pub(super) fn eviction_candidate<M: LiveCacheBackend>(
-    state: &CacheManagerState<M>,
-    tier: CacheTier,
-    required: Option<&CacheBlockId>,
-    recent_per_layer: usize,
-    policy: CacheEvictionPolicy,
-) -> Option<CacheBlockId> {
-    crate::cache::scheduling::select_cache_victim(
-        &state.lifecycle,
-        cache_pages(state),
-        tier,
-        required,
-        recent_per_layer,
-        policy,
-    )
 }
 
 fn reject_cache_pressure<M: LiveCacheBackend>(

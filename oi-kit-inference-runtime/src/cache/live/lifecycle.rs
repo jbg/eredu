@@ -21,6 +21,7 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
         let disk_worker = Some(Arc::new(DiskWorker::new(effective_queue_capacity)?));
         let host_demotion_worker = Arc::new(HostDemotionWorker::new()?);
         let recent_device_blocks = options.recent_device_blocks();
+        let eviction_policy = options.eviction_policy();
         let device_budget_bytes = options.device_budget_bytes();
         let host_budget_bytes = options.host_budget_bytes();
         let disk_budget_bytes = match options.live_disk_policy() {
@@ -40,10 +41,10 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
                 state: Arc::new(Mutex::new(CacheManagerState {
                     pool,
                     pool_manager_id: session_id,
+                    usage: CachePoolUsage::default(),
                     generation: 0,
                     background_disk_error: None,
-                    lifecycle: CacheBlockLifecycle::new(),
-                    blocks: BTreeMap::new(),
+                    blocks: PageCatalog::new(eviction_policy),
                     history_retentions: Vec::new(),
                     host_write_reservations: HashMap::new(),
                     retiring_host_demotions: HashMap::new(),
@@ -116,13 +117,14 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
                 .iter()
                 .map(|(id, record)| {
                     state
+                        .blocks
                         .lifecycle
                         .is_protected_prefix(id)
                         .map(|protected| (id.clone(), protected, record.publication))
                         .map_err(CacheResidencyError::from)
                 })
                 .collect::<Result<Vec<_>, _>>()?;
-            let tails = state.lifecycle.tails().collect::<Vec<_>>();
+            let tails = state.blocks.lifecycle.tails().collect::<Vec<_>>();
             (blocks, tails)
         };
         let fork = Self::new(options)?;
@@ -200,7 +202,14 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
     ) -> Result<(), CacheResidencyError> {
         let mut state = self.lock()?;
         let stream = CacheStreamId::new(layer, representation);
+        let previous_bytes = state
+            .blocks
+            .lifecycle
+            .tail(stream)
+            .map_or(0, |tail| tail.bytes);
+        state.check_device_growth(bytes.saturating_sub(previous_bytes))?;
         let previous = state
+            .blocks
             .lifecycle
             .set_tail(stream, MutableCacheTail { bytes, end });
         let allocated = previous.is_none_or(|tail| tail.bytes == 0) && bytes > 0;
@@ -209,12 +218,12 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
         }
         if let Err(error) = self.rebalance(state, None, false) {
             let mut state = self.lock()?;
-            state.lifecycle.restore_tail(stream, previous);
+            state.blocks.lifecycle.restore_tail(stream, previous);
             if allocated {
                 state.telemetry.report.tail_allocations =
                     state.telemetry.report.tail_allocations.saturating_sub(1);
             }
-            update_report_totals(&mut state);
+            publish_usage(&mut state);
             return Err(error);
         }
         Ok(())
@@ -261,6 +270,7 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
             return Err(CacheLifecycleError::DuplicateBlock(id).into());
         }
         let bytes = page_bytes::<M>(&arrays);
+        state.check_device_growth(bytes)?;
         let record = CacheBlockRecord {
             publication,
             shapes: page_shapes::<M>(&arrays),
@@ -270,6 +280,7 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
             imported: false,
         };
         state
+            .blocks
             .lifecycle
             .insert(id.clone(), protected_prefix)
             .map_err(CacheResidencyError::from)?;
@@ -277,11 +288,11 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
         if let Err(error) = self.rebalance(state, Some(&id), false) {
             let mut state = self.lock()?;
             if let Some(record) = state.blocks.remove(&id) {
-                state.lifecycle.remove(&id)?;
+                state.blocks.lifecycle.remove(&id)?;
                 cancel_record_operation(&record, &mut state.telemetry.report);
                 remove_ephemeral_file(&record);
             }
-            update_report_totals(&mut state);
+            publish_usage(&mut state);
             return Err(error);
         }
         let mut state = self.lock()?;
@@ -322,6 +333,7 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
         };
         let state = self.lock()?;
         if state
+            .blocks
             .lifecycle
             .tail(CacheStreamId::new(layer, representation))
             .is_some_and(|tail| tail.bytes != 0)
@@ -426,14 +438,14 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
         if !state.blocks.contains_key(id) {
             return Err(CacheLifecycleError::MissingBlock(id.clone()).into());
         }
-        state.lifecycle.remove(id)?;
+        state.blocks.lifecycle.remove(id)?;
         let tickets = advance_generation_locked(&mut state);
         let record = state
             .blocks
             .remove(id)
             .expect("validated cache block still present");
         remove_ephemeral_file(&record);
-        update_report_totals(&mut state);
+        publish_usage(&mut state);
         drop(state);
         self.retire_tickets(&tickets)?;
         Ok(())
@@ -530,7 +542,7 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
                 (id.clone(), usize::from(owned_replacement_lease))
             })
             .collect::<Vec<_>>();
-        state.lifecycle.replace(
+        state.blocks.lifecycle.replace(
             &removals,
             replacement_id
                 .clone()
@@ -563,7 +575,7 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
             debug_assert!(previous.is_none());
             state.telemetry.report.block_seals += 1;
         }
-        update_report_totals(&mut state);
+        publish_usage(&mut state);
         drop(state);
 
         for record in &removed {
@@ -613,15 +625,26 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
         state
             .history_retentions
             .retain(|entry| entry.strong_count() > 0);
+        let lower = CacheBlockId {
+            session_id: self.session_id,
+            global_layer: layer,
+            representation,
+            start: 0,
+            end: 0,
+            rank: None,
+        };
+        // A nonempty page ending at or before visible_start starts strictly before it.
+        let upper = CacheBlockId {
+            start: visible_start.max(0),
+            ..lower.clone()
+        };
         let ids = state
             .blocks
-            .iter()
+            .range(lower..upper)
             .filter(|(id, record)| {
-                id.global_layer == layer
-                    && id.representation == representation
-                    && id.end <= visible_start
+                id.end <= visible_start
                     && id.end > prefix_tokens
-                    && state.lifecycle.lease_count(id).ok() == Some(0)
+                    && state.blocks.lifecycle.lease_count(id).ok() == Some(0)
                     && !record.imported
                     && !state.history_retentions.iter().any(|entry| {
                         entry
@@ -638,12 +661,12 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
         };
         for id in ids {
             if let Some(record) = state.blocks.remove(&id) {
-                state.lifecycle.remove(&id)?;
+                state.blocks.lifecycle.remove(&id)?;
                 remove_ephemeral_file(&record);
                 state.telemetry.report.discarded_sliding_blocks += 1;
             }
         }
-        update_report_totals(&mut state);
+        publish_usage(&mut state);
         drop(state);
         self.retire_tickets(&tickets)?;
         Ok(())
@@ -652,13 +675,13 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
     /// Clears every live block and advances the manager generation.
     pub fn clear(&self) -> Result<(), CacheResidencyError> {
         let mut state = self.lock()?;
-        state.lifecycle.clear()?;
+        state.blocks.lifecycle.clear()?;
         let tickets = advance_generation_locked(&mut state);
         for record in state.blocks.values() {
             remove_ephemeral_file(record);
         }
         state.blocks.clear();
-        update_report_totals(&mut state);
+        publish_usage(&mut state);
         drop(state);
         self.retire_tickets(&tickets)?;
         Ok(())
@@ -756,7 +779,8 @@ fn advance_generation_locked<M: LiveCacheBackend>(
     let mut tickets = Vec::new();
     let mut demotion_reservations = Vec::new();
     let mut read_reservations = Vec::new();
-    for record in state.blocks.values_mut() {
+    for id in state.blocks.pending_ids().cloned().collect::<Vec<_>>() {
+        let record = &state.blocks[&id];
         if let Some(ticket) = record.host_demotion_ticket().cloned() {
             demotion_reservations.push((
                 ticket.operation_id,
@@ -769,18 +793,18 @@ fn advance_generation_locked<M: LiveCacheBackend>(
             tickets.push(PendingCacheOperation::HostDemotion(ticket));
         }
         if let Some(pending) = record.pending_disk().cloned() {
-            if pending.ticket.cancel() {
-                state.telemetry.report.cancellations += 1;
-            }
+            state.telemetry.report.cancellations += u64::from(pending.ticket.cancel());
             tickets.push(PendingCacheOperation::Disk(pending.ticket.clone()));
             if pending.ticket.key.kind != CacheIoOperationKind::Write {
                 if let Some(reserved_host_bytes) = pending.reserved_host_bytes {
                     read_reservations.push((
                         pending.ticket.key.clone(),
-                        (record.physical.id().global_layer, reserved_host_bytes),
+                        (id.global_layer, reserved_host_bytes),
                     ));
                 }
-                record.physical.fail_io_if_matches(&pending.ticket.key);
+                state.blocks.edit(&id, |record| {
+                    record.physical.fail_io_if_matches(&pending.ticket.key)
+                });
             }
         }
     }

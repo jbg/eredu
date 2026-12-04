@@ -201,18 +201,13 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
                                 >(
                                     &record.shapes, &record.dtypes
                                 )?;
-                                let required_host_bytes = state
-                                    .telemetry
-                                    .report
-                                    .current_host_bytes
-                                    .saturating_add(reserved_host_bytes);
+                                let required_host_bytes =
+                                    state.usage.host_bytes.saturating_add(reserved_host_bytes);
                                 if required_host_bytes > self.options().host_budget_bytes() {
-                                    let candidate = eviction_candidate(
-                                        &state,
+                                    let candidate = state.blocks.lifecycle.indexed_victim(
                                         CacheTier::Host,
                                         Some(id),
                                         0,
-                                        self.options().eviction_policy(),
                                     );
                                     let pending_spill = state.pending_spill().cloned();
                                     drop(state);
@@ -245,15 +240,18 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
                                 let submission =
                                     worker.prepare_read(generation, id, &location, record)?;
                                 let ticket = submission.ticket.clone();
-                                let record = state
+                                state
                                     .blocks
-                                    .get_mut(id)
-                                    .ok_or_else(|| CacheLifecycleError::MissingBlock(id.clone()))?;
-                                record.physical.begin_read(CacheIoEntry {
-                                    ticket: ticket.clone(),
-                                    reserved_host_bytes: Some(reserved_host_bytes),
-                                })?;
-                                update_report_totals(&mut state);
+                                    .edit(id, |record| {
+                                        record.physical.begin_read(CacheIoEntry {
+                                            ticket: ticket.clone(),
+                                            reserved_host_bytes: Some(reserved_host_bytes),
+                                        })
+                                    })
+                                    .ok_or_else(|| {
+                                        CacheLifecycleError::MissingBlock(id.clone())
+                                    })??;
+                                publish_usage(&mut state);
                                 drop(host_admission);
                                 (
                                     ticket,
@@ -295,14 +293,16 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
                             let capacity = block.capacity()?;
                             let record = state
                                 .blocks
-                                .get_mut(id)
+                                .get(id)
                                 .ok_or_else(|| CacheLifecycleError::MissingBlock(id.clone()))?;
                             if shapes != record.shapes
                                 || dtypes != record.dtypes
                                 || bytes != record.bytes
                             {
-                                record.physical.fail_io_if_matches(&ticket.key);
-                                update_report_totals(&mut state);
+                                state.blocks.edit(id, |record| {
+                                    record.physical.fail_io_if_matches(&ticket.key)
+                                });
+                                publish_usage(&mut state);
                                 drop(state);
                                 worker.retire(&ticket);
                                 return Err(CacheResidencyError::MalformedShard {
@@ -312,8 +312,10 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
                                 });
                             }
                             if capacity > reserved_host_bytes {
-                                record.physical.fail_io_if_matches(&ticket.key);
-                                update_report_totals(&mut state);
+                                state.blocks.edit(id, |record| {
+                                    record.physical.fail_io_if_matches(&ticket.key)
+                                });
+                                publish_usage(&mut state);
                                 drop(state);
                                 worker.retire(&ticket);
                                 return Err(CacheResidencyError::Runtime(format!(
@@ -321,10 +323,15 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
                                 )));
                             }
                             if record.physical.io_matches(&ticket.key) {
-                                record.physical.finish_read(&ticket.key, block)?;
+                                state
+                                    .blocks
+                                    .edit(id, |record| {
+                                        record.physical.finish_read(&ticket.key, block)
+                                    })
+                                    .expect("read page exists")?;
                             }
                             loaded_from_disk = true;
-                            update_report_totals(&mut state);
+                            publish_usage(&mut state);
                         }
                         Ok(DiskResult::Read(_))
                         | Err(CacheResidencyError::DiskOperationCancelled { .. })
@@ -344,12 +351,12 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
                             ));
                         }
                         Err(error) => {
-                            if let Some(record) = state.blocks.get_mut(id) {
-                                record.physical.fail_io_if_matches(&ticket.key);
-                            }
+                            state
+                                .blocks
+                                .edit(id, |record| record.physical.fail_io_if_matches(&ticket.key));
                             state.telemetry.report.failures += 1;
                             state.layer_activity_mut(id.global_layer).failures += 1;
-                            update_report_totals(&mut state);
+                            publish_usage(&mut state);
                             drop(state);
                             worker.retire(&ticket);
                             return Err(error);
@@ -373,20 +380,23 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
                         .host_resource()
                         .expect("stable host phase owns host resources")
                         .clone();
+                    state.check_device_growth(state.blocks[id].bytes)?;
                     let transfer_reservation = state.pool.reserve_transfer(block.capacity()?)?;
                     let (device_arrays, completions) = block.copy_to_device(transfer_stream)?;
                     if state.generation != generation {
                         return Err(CacheResidencyError::DiskOperationCancelled { generation });
                     }
-                    state.lifecycle.acquire(id)?;
-                    let (bytes, promotion) = {
-                        let record = state
-                            .blocks
-                            .get_mut(id)
-                            .ok_or_else(|| CacheLifecycleError::MissingBlock(id.clone()))?;
-                        let promotion = record.physical.promote_host(device_arrays.clone())?;
-                        (record.bytes, promotion)
-                    };
+                    state.blocks.lifecycle.acquire(id)?;
+                    let (bytes, promotion) = state
+                        .blocks
+                        .edit(id, |record| {
+                            (
+                                record.bytes,
+                                record.physical.promote_host(device_arrays.clone()),
+                            )
+                        })
+                        .ok_or_else(|| CacheLifecycleError::MissingBlock(id.clone()))?;
+                    let promotion = promotion?;
                     state.telemetry.report.demand_misses += 1;
                     if loaded_from_disk {
                         state.telemetry.report.disk_promotions += 1;
@@ -408,11 +418,12 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
                     if let Err(error) = self.rebalance(state, Some(id), true) {
                         let mut state = self.lock()?;
                         if state.generation == generation {
-                            state.lifecycle.release(id)?;
-                            if let Some(record) = state.blocks.get_mut(id) {
-                                record.physical.restore_host(promotion)?;
-                            }
-                            update_report_totals(&mut state);
+                            state.blocks.lifecycle.release(id)?;
+                            state
+                                .blocks
+                                .edit(id, |record| record.physical.restore_host(promotion))
+                                .transpose()?;
+                            publish_usage(&mut state);
                         }
                         return Err(error);
                     }
@@ -430,20 +441,20 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
                         .device_resource()
                         .expect("device phase owns device arrays")
                         .clone();
-                    state.lifecycle.acquire(id)?;
+                    state.blocks.lifecycle.acquire(id)?;
                     drop(state);
                     let completion = match M::device_ready(arrays.arrays()) {
                         Ok(completion) => completion,
                         Err(source) => {
                             if let Ok(mut state) = self.lock() {
-                                let _ = state.lifecycle.release(id);
+                                let _ = state.blocks.lifecycle.release(id);
                             }
                             return Err(source.into());
                         }
                     };
                     let mut state = self.lock()?;
                     if state.generation != generation {
-                        state.lifecycle.release(id)?;
+                        state.blocks.lifecycle.release(id)?;
                         return Err(CacheResidencyError::DiskOperationCancelled { generation });
                     }
                     state.telemetry.report.demand_hits += 1;
@@ -454,7 +465,7 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
                     activity.transfer_wait += transfer_wait;
                     if let Err(error) = self.rebalance_after_lease(state, Some(id)) {
                         if let Ok(mut state) = self.lock() {
-                            let _ = state.lifecycle.release(id);
+                            let _ = state.blocks.lifecycle.release(id);
                         }
                         return Err(error);
                     }
@@ -473,7 +484,7 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
 
     fn release_lease(&self, id: &CacheBlockId) {
         if let Ok(mut state) = self.inner.state.lock() {
-            let released = state.lifecycle.release(id);
+            let released = state.blocks.lifecycle.release(id);
             debug_assert!(
                 released.is_ok(),
                 "cache lease release lost ownership: {released:?}"
