@@ -26,14 +26,30 @@ const TOOL_USE_CHAT_TEMPLATE_NAME: &str = "tool_use";
 /// Ambiguous aliases use the tokenizer's canonical reverse spelling; IDs whose
 /// reverse spelling encodes to a different ID are excluded.
 pub fn token_id_vocabulary(tokenizer: &tokenizers::Tokenizer) -> BTreeMap<u32, String> {
-    tokenizer
-        .get_vocab(true)
-        .into_values()
-        .filter_map(|id| {
-            let token = tokenizer.id_to_token(id)?;
-            (tokenizer.token_to_id(&token) == Some(id)).then_some((id, token))
-        })
-        .collect()
+    let canonical_entry = |id| {
+        let token = tokenizer.id_to_token(id)?;
+        (tokenizer.token_to_id(&token) == Some(id)).then_some((id, token))
+    };
+    // A round trip accounts for one distinct spelling. If every slot is
+    // accounted for, the mapping is complete without copying the forward map.
+    let size = tokenizer.get_vocab_size(true);
+    let mut entries: Vec<_> = (0..=u32::MAX)
+        .take(size)
+        .map_while(canonical_entry)
+        .collect();
+    if entries.len() < size {
+        // After the first hole, discover remaining IDs from the forward map.
+        // Sparse tokenizers may place them arbitrarily far apart.
+        let prefix_len = entries.len();
+        entries.extend(
+            tokenizer
+                .get_vocab(true)
+                .into_values()
+                .filter(|&id| id as usize >= prefix_len)
+                .filter_map(canonical_entry),
+        );
+    }
+    entries.into_iter().collect()
 }
 
 /// Computes a stable fingerprint of the complete token-id vocabulary mapping.
