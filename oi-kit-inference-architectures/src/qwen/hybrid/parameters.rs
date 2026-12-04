@@ -137,17 +137,9 @@ impl GroupProjection<'_> {
                     segments: spec.geometry.qkv_ranges().map_err(invalid)?.to_vec(),
                 };
                 let output_sharding = if spec.tiled_output_heads {
-                    // Each repeat contains one column range per key head. A rank
-                    // takes its key heads from every repeat in stored order.
-                    let width = spec.geometry.value_width() as usize;
-                    let tile = spec.geometry.key_heads() as usize
-                        * spec.geometry.value_dimensions() as usize;
                     S::PartitionedSegments {
                         axis: 1,
-                        segments: (0..width)
-                            .step_by(tile)
-                            .map(|start| start..start + tile)
-                            .collect(),
+                        segments: spec.output_column_segments().collect(),
                     }
                 } else {
                     S::Partitioned { axis: 1 }

@@ -376,18 +376,32 @@ pub fn expert_residency_catalog<C: RecipeCatalog + ?Sized>(
         .map_err(|error| error.to_string())
 }
 
-/// Decode output projections whose packed blocks span independently shardable value heads.
-pub(crate) fn prepare_grouped_heads(
+/// Maps the selected primary representations, excluding the opaque prediction tail.
+pub(crate) fn gguf_tensor_mapping(
+    checkpoint: &oi_kit_inference_gguf::Checkpoint,
+    plan: &GgufCheckpointPlan,
+) -> Result<Vec<oi_kit_inference_gguf::TranslatedTensorLayout>, String> {
+    let mut mapping = checkpoint
+        .translated_outputs(translate_gguf_weight_name)
+        .map_err(|error| error.to_string())?;
+    mapping.retain(|entry| {
+        !plan
+            .catalog_policy
+            .explicitly_allowed_keys
+            .contains(&entry.physical_name)
+    });
+    Ok(mapping)
+}
+
+/// Select dense output projections only where this rank cuts a stored GGUF block.
+pub(crate) fn prepare_recurrent_output_shard(
     config: &HybridConfig,
     checkpoint: &oi_kit_inference_gguf::Checkpoint,
+    rank: Option<oi_kit_inference_core::ParallelRankTopology>,
 ) -> Result<Option<std::sync::Arc<oi_kit_inference_gguf::Checkpoint>>, String> {
-    if config.variant == HybridVariant::Qwen3Next
-        || config.linear_num_key_heads == 1
-        || config.linear_num_key_heads == config.linear_num_value_heads
-    {
+    let Some(rank) = rank.filter(|rank| rank.tensor_parallel_size() > 1) else {
         return Ok(None);
-    }
-    let head_width = config.linear_value_head_dim as u64;
+    };
     let mut decoded = Vec::new();
     for tensor in checkpoint.tensors() {
         let descriptor = tensor.descriptor();
@@ -399,14 +413,33 @@ pub(crate) fn prepare_grouped_heads(
         else {
             continue;
         };
-        if config.layer_schedule.get(layer) != Some(&HybridLayerPolicy::LinearAttention) {
+        let Some(super::MixerParameters::Recurrent(spec)) =
+            config.scopes().target.get(layer).map(|scope| &scope.mixer)
+        else {
             continue;
-        }
+        };
         let (block, _) = descriptor
             .ggml_type
             .block_and_bytes()
             .map_err(|e| e.to_string())?;
-        if !head_width.is_multiple_of(block) {
+        if block == 1 || tensor.is_decoded_f32() {
+            continue;
+        }
+        let keys = spec.geometry.key_heads() as usize;
+        let heads = oi_kit_inference_core::balanced_contiguous_range(
+            keys,
+            rank.tensor_parallel_size(),
+            rank.tensor_parallel_rank(),
+            false,
+        )
+        .map_err(|error| error.to_string())?;
+        let cuts_block = spec.output_column_segments().any(|segment| {
+            let width = segment.len() / keys;
+            let start = segment.start + heads.start * width;
+            let end = segment.start + heads.end * width;
+            !(start as u64).is_multiple_of(block) || !(end as u64).is_multiple_of(block)
+        });
+        if cuts_block {
             decoded.push(descriptor.name.clone());
         }
     }

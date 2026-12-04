@@ -45,7 +45,9 @@ pub use checkpoint::{
     qwen3_next_fused_recipes, safetensors_plan, static_recipes, translate_gguf_weight_name,
     translate_vision_gguf_weight_name, unit_recipes,
 };
-pub(crate) use checkpoint::{gguf_split_member, prepare_grouped_heads};
+pub(crate) use checkpoint::{
+    gguf_split_member, gguf_tensor_mapping, prepare_recurrent_output_shard,
+};
 pub use conditional::{
     ConditionalForwardContext, ConditionalInput, ConditionalKernel, ConditionalLayeredModel,
     ConditionalPartitionInput, ConditionalPipelineBoundary, ConditionalPipelineBoundarySchema,

@@ -863,6 +863,26 @@ impl ArtifactArchitecturePlan {
         Ok(self)
     }
 
+    pub(crate) fn for_recurrent_output_shard(
+        &self,
+        checkpoint: &oi_kit_inference_gguf::Checkpoint,
+        rank: Option<oi_kit_inference_core::ParallelRankTopology>,
+    ) -> Result<Option<Self>, String> {
+        let Some(primary) = self.gguf_plan() else {
+            return Ok(None);
+        };
+        let Some(primary) = primary.for_recurrent_output_shard(checkpoint, rank)? else {
+            return Ok(None);
+        };
+        let mut plan = self.clone();
+        if let Some(projector) = &mut plan.media_projector {
+            projector.set_primary_tensor_mapping(primary.tensor_mapping().to_vec());
+        }
+        plan.family = ArtifactFamilyPlan::Gguf(primary);
+        plan.validation = Default::default();
+        Ok(Some(plan))
+    }
+
     pub(crate) fn select_expert_representation(
         &mut self,
         support: Option<&dyn oi_kit_inference_runtime::ReplicatedTextMechanismSupport>,
