@@ -317,6 +317,7 @@ pub struct StaticMemoryReport {
     #[serde(default = "unreported_device_allocations")]
     pub backend_device_allocated_bytes: Observed<u64>,
     /// Page-locked host transfer buffers held by the backend allocator.
+    #[serde(default = "unreported_pinned_host_bytes")]
     pub backend_pinned_host_bytes: Observed<u64>,
     /// Whether logical host/device tiers share physical capacity.
     pub physical_semantics: PhysicalMemorySemantics,
@@ -326,6 +327,10 @@ pub struct StaticMemoryReport {
 
 fn unreported_device_allocations() -> Observed<u64> {
     Observed::unavailable("total device allocations were not reported")
+}
+
+fn unreported_pinned_host_bytes() -> Observed<u64> {
+    Observed::unavailable("pinned host bytes were not reported")
 }
 
 fn unreported_parameter_conversions() -> Observed<u64> {
@@ -1332,13 +1337,16 @@ mod tests {
         let decoded: StaticMemoryReport = serde_json::from_str(&encoded).unwrap();
         assert_eq!(decoded, report);
         let mut older = serde_json::to_value(&report).unwrap();
-        older
-            .as_object_mut()
-            .unwrap()
-            .remove("current_device_parameter_conversion_bytes");
+        let fields = older.as_object_mut().unwrap();
+        fields.remove("current_device_parameter_conversion_bytes");
+        fields.remove("backend_pinned_host_bytes");
         let decoded: StaticMemoryReport = serde_json::from_value(older).unwrap();
         assert!(matches!(
             decoded.current_device_parameter_conversion_bytes,
+            Observed::Unavailable { .. }
+        ));
+        assert!(matches!(
+            decoded.backend_pinned_host_bytes,
             Observed::Unavailable { .. }
         ));
     }

@@ -1293,7 +1293,15 @@ fn aggregate_request_and_report_round_trip() {
     .unwrap();
     let request: GenerationMemoryRequest = serde_json::from_value(wire["request"].clone()).unwrap();
     let report: GenerationMemoryEstimate = serde_json::from_value(wire["report"].clone()).unwrap();
-    assert_eq!(serde_json::to_value(&request).unwrap(), wire["request"]);
+    assert!(wire["request"]["domains"][0]
+        .get("pinned_host_bytes")
+        .is_none());
+    assert_eq!(request.domains[0].pinned_host_bytes, 0);
+    let encoded = serde_json::to_value(&request).unwrap();
+    assert_eq!(
+        serde_json::from_value::<GenerationMemoryRequest>(encoded).unwrap(),
+        request
+    );
     assert_eq!(serde_json::to_value(&report).unwrap(), wire["report"]);
 }
 

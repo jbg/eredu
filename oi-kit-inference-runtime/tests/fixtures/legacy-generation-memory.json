@@ -237,7 +237,6 @@
     "domains": [
       {
         "already_resident_bytes": 4096,
-        "pinned_host_bytes": 0,
         "backend_overhead": {
           "detail": "test allowance",
           "kind": "estimated",
