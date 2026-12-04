@@ -53,16 +53,69 @@ pub(super) fn serialize<S: Serializer>(
     .serialize(serializer)
 }
 
-#[derive(Deserialize)]
-#[serde(untagged)]
-enum Float {
-    Number(f32),
-    Special(String),
+struct Float;
+
+impl<'de> serde::de::DeserializeSeed<'de> for Float {
+    type Value = f32;
+
+    fn deserialize<D: Deserializer<'de>>(self, deserializer: D) -> Result<f32, D::Error> {
+        deserializer.deserialize_any(self)
+    }
 }
+
+impl serde::de::Visitor<'_> for Float {
+    type Value = f32;
+
+    fn expecting(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
+        formatter.write_str("a number or a non-finite capture value")
+    }
+
+    fn visit_f64<E>(self, value: f64) -> Result<f32, E> {
+        Ok(value as f32)
+    }
+
+    fn visit_i64<E>(self, value: i64) -> Result<f32, E> {
+        Ok(value as f32)
+    }
+
+    fn visit_u64<E>(self, value: u64) -> Result<f32, E> {
+        Ok(value as f32)
+    }
+
+    fn visit_str<E: serde::de::Error>(self, value: &str) -> Result<f32, E> {
+        match value {
+            "nan" => Ok(f32::NAN),
+            "+inf" => Ok(f32::INFINITY),
+            "-inf" => Ok(f32::NEG_INFINITY),
+            _ => Err(E::custom("unknown non-finite capture value")),
+        }
+    }
+}
+
+fn deserialize_floats<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<f32>, D::Error> {
+    struct Values;
+    impl<'de> serde::de::Visitor<'de> for Values {
+        type Value = Vec<f32>;
+
+        fn expecting(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
+            formatter.write_str("an array of capture values")
+        }
+
+        fn visit_seq<A: serde::de::SeqAccess<'de>>(self, mut seq: A) -> Result<Vec<f32>, A::Error> {
+            let mut values = Vec::new();
+            while let Some(value) = seq.next_element_seed(Float)? {
+                values.push(value);
+            }
+            Ok(values)
+        }
+    }
+    deserializer.deserialize_seq(Values)
+}
+
 #[derive(Deserialize)]
 #[serde(tag = "dtype", content = "values", rename_all = "snake_case")]
 enum OwnedData {
-    F32(Vec<Float>),
+    F32(#[serde(deserialize_with = "deserialize_floats")] Vec<f32>),
     I64(Vec<i64>),
     U64(Vec<u64>),
     Bool(Vec<bool>),
@@ -78,20 +131,7 @@ pub(super) fn deserialize<'de, D: Deserializer<'de>>(
     }
     let wire = Wire::deserialize(deserializer)?;
     let data = match wire.data {
-        OwnedData::F32(values) => TensorObservationData::F32(
-            values
-                .into_iter()
-                .map(|v| match v {
-                    Float::Number(n) => Ok(n),
-                    Float::Special(s) => match s.as_str() {
-                        "nan" => Ok(f32::NAN),
-                        "+inf" => Ok(f32::INFINITY),
-                        "-inf" => Ok(f32::NEG_INFINITY),
-                        _ => Err(serde::de::Error::custom("unknown non-finite capture value")),
-                    },
-                })
-                .collect::<Result<_, D::Error>>()?,
-        ),
+        OwnedData::F32(v) => TensorObservationData::F32(v),
         OwnedData::I64(v) => TensorObservationData::I64(v),
         OwnedData::U64(v) => TensorObservationData::U64(v),
         OwnedData::Bool(v) => TensorObservationData::Bool(v),
