@@ -204,7 +204,12 @@ fn resident_decode(
                 2,
                 stream,
             )?;
-            r#where(&row_valid, rows, Array::from_f32(0.), stream)?.as_dtype(source.dtype(), stream)
+            r#where(
+                &row_valid,
+                rows,
+                Array::from_f32(0.).as_dtype(source.dtype(), stream)?,
+                stream,
+            )
         };
         let keys = gather(source_keys)?;
         let values = gather(source_values)?;
@@ -376,15 +381,15 @@ pub(crate) fn attend_indexed_row(
         (
             r#where(
                 &row_valid,
-                take_axis(gathered_keys, &indexes, 2, stream)?,
-                Array::from_f32(0.0),
+                take_axis(&gathered_keys, &indexes, 2, stream)?,
+                Array::from_f32(0.0).as_dtype(gathered_keys.dtype(), stream)?,
                 stream,
             )?
             .as_dtype(keys.dtype(), stream)?,
             r#where(
                 &row_valid,
-                take_axis(gathered_values, &indexes, 2, stream)?,
-                Array::from_f32(0.0),
+                take_axis(&gathered_values, &indexes, 2, stream)?,
+                Array::from_f32(0.0).as_dtype(gathered_values.dtype(), stream)?,
                 stream,
             )?
             .as_dtype(values.dtype(), stream)?,
