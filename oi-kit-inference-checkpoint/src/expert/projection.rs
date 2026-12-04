@@ -352,9 +352,20 @@ impl ExpertProjection {
                 let scale = read(scale, axis())?;
                 let weights = encoded(&weight)?;
                 let scales = encoded(&scale)?;
-                MxFp8MatrixFormat::new(rows, columns)
-                    .and_then(|format| format.decode_rows(weights, scales, 0..rows, required))
-                    .map_err(|e| invalid(&e.to_string()))?
+                let format =
+                    MxFp8MatrixFormat::new(rows, columns).map_err(|e| invalid(&e.to_string()))?;
+                let bytes = match dtype {
+                    ExpertProjectionDtype::F32 => format
+                        .decode_rows_as(weights, scales, 0..rows, required, f32::to_le_bytes)
+                        .map(Vec::into_flattened),
+                    ExpertProjectionDtype::Bf16 => format
+                        .decode_rows_as(weights, scales, 0..rows, required, |v| {
+                            half::bf16::from_f32(v).to_le_bytes()
+                        })
+                        .map(Vec::into_flattened),
+                }
+                .map_err(|e| invalid(&e.to_string()))?;
+                return Ok((bytes, proof));
             }
             ExpertProjectionEncoding::Dense => {
                 use oi_kit_inference_gguf::{ConvertedTensor, DenseDtype};

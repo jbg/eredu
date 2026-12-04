@@ -83,6 +83,23 @@ impl MxFp8MatrixFormat {
         rows: Range<usize>,
         output_byte_limit: usize,
     ) -> Result<Vec<f32>, MxFp8Error> {
+        self.decode_rows_as(
+            weights,
+            scales,
+            rows,
+            output_byte_limit,
+            std::convert::identity,
+        )
+    }
+
+    pub(crate) fn decode_rows_as<T>(
+        self,
+        weights: &[u8],
+        scales: &[u8],
+        rows: Range<usize>,
+        output_byte_limit: usize,
+        encode: impl Fn(f32) -> T,
+    ) -> Result<Vec<T>, MxFp8Error> {
         let blocks_per_row = self.columns / BLOCK_COLUMNS;
         if weights.len() != self.rows * self.columns
             || scales.len() != self.rows * blocks_per_row
@@ -126,7 +143,7 @@ impl MxFp8MatrixFormat {
                     if !value.is_finite() {
                         return Err(error());
                     }
-                    decoded.push(value);
+                    decoded.push(encode(value));
                 }
             }
         }
