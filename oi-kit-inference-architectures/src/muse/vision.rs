@@ -2,14 +2,14 @@
 
 use oi_kit_inference_nn::{
     multimodal::{
-        multi_axis_rotary_embeddings, MultiAxisRotaryLayout, MultiAxisRotarySpec, RotaryAxisSpec,
+        interpolated_patch_embeddings, multi_axis_rotary_embeddings, MultiAxisRotaryLayout,
+        MultiAxisRotarySpec, RotaryAxisSpec,
     },
     sequence_layout::{
-        attention_chunk_lengths, bilinear_interpolation_samples, inverse_permutation,
-        patch_positions, validate_patch_grid, window_partition, InterpolationMode, PatchTraversal,
+        attention_chunk_lengths, inverse_permutation, patch_positions, validate_patch_grid,
+        window_partition, InterpolationMode, PatchTraversal,
     },
-    DeclareLogicalParameters, EmbeddingOperator, Error, Index, LinearOperator, NeuralBackend,
-    Parameterized, Tensor,
+    DeclareLogicalParameters, Error, Index, LinearOperator, NeuralBackend, Parameterized, Tensor,
 };
 
 pub(crate) mod specs;
@@ -206,11 +206,12 @@ impl<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> PatchEmbe
                 &transposed
             }
         };
-        let positions = interpolated_positions::<B>(
+        let positions = interpolated_patch_embeddings::<B::Tensor>(
             &mut self.position_table,
             position_grid,
-            config.position_height,
-            config.position_width,
+            [config.position_height, config.position_width],
+            InterpolationMode::HalfPixel,
+            PatchTraversal::Raster,
             context,
         )?;
         let positions = match config.arithmetic {
@@ -884,45 +885,6 @@ impl<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> VisionTow
         self.static_modules
             .finish_observed(&hidden, &state, context, &mut hook)
     }
-}
-
-fn interpolated_positions<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend>(
-    embedding: &mut B::Embedding,
-    grid: &[(i32, i32, i32)],
-    height: i32,
-    width: i32,
-    context: &<B::Tensor as Tensor>::Context,
-) -> Result<B::Tensor, Error> {
-    let samples = bilinear_interpolation_samples(
-        grid,
-        height,
-        width,
-        InterpolationMode::HalfPixel,
-        PatchTraversal::Raster,
-    )
-    .map_err(Error::backend)?;
-    let length = samples.len() as i32;
-    let mut output: Option<B::Tensor> = None;
-    for corner in 0..4 {
-        let indices = samples
-            .iter()
-            .map(|sample| sample.indices[corner] as i32)
-            .collect::<Vec<_>>();
-        let weights = samples
-            .iter()
-            .map(|sample| sample.weights[corner])
-            .collect::<Vec<_>>();
-        let indices = B::Tensor::from_i32_slice(&indices, &[length], context)?;
-        let weights = B::Tensor::from_f32_slice(&weights, &[length, 1], context)?;
-        let value = embedding
-            .forward(&indices, context)?
-            .multiply(&weights, context)?;
-        output = Some(match output {
-            Some(current) => current.add(&value, context)?,
-            None => value,
-        });
-    }
-    output.ok_or_else(|| Error::backend("Muse-Glimmer vision grid is empty"))
 }
 
 fn rotary_embeddings<T: Tensor>(

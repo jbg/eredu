@@ -2,6 +2,72 @@
 
 use crate::{Error, Tensor};
 
+/// Interpolates a learned spatial table in patch traversal order. Temporal slices
+/// of the same grid share the four corner lookups and their ordered weighted sum.
+pub fn interpolated_patch_embeddings<T: Tensor>(
+    embedding: &mut impl crate::EmbeddingOperator<T>,
+    grid: &[(i32, i32, i32)],
+    source: [i32; 2],
+    mode: crate::sequence_layout::InterpolationMode,
+    traversal: crate::sequence_layout::PatchTraversal,
+    context: &T::Context,
+) -> Result<T, Error> {
+    use crate::sequence_layout::{bilinear_interpolation_samples, validate_patch_grid};
+
+    let spatial = if grid.iter().any(|&(time, _, _)| time > 1) {
+        // Validate the full extent before dropping the temporal dimension.
+        let count = validate_patch_grid(grid, 1, None).map_err(Error::backend)?;
+        Some((
+            count,
+            grid.iter().map(|&(_, h, w)| (1, h, w)).collect::<Vec<_>>(),
+        ))
+    } else {
+        None
+    };
+    let samples = bilinear_interpolation_samples(
+        spatial.as_ref().map_or(grid, |(_, grids)| grids.as_slice()),
+        source[0],
+        source[1],
+        mode,
+        traversal,
+    )
+    .map_err(Error::backend)?;
+    let length = samples.len() as i32;
+    let mut weighted_corner = |corner: usize| {
+        let ids = samples
+            .iter()
+            .map(|s| s.indices[corner] as i32)
+            .collect::<Vec<_>>();
+        let weights = samples
+            .iter()
+            .map(|s| s.weights[corner])
+            .collect::<Vec<_>>();
+        let ids = T::from_i32_slice(&ids, &[length], context)?;
+        let weights = T::from_f32_slice(&weights, &[length, 1], context)?;
+        embedding
+            .forward(&ids, context)?
+            .multiply(&weights, context)
+    };
+    let mut output = weighted_corner(0)?;
+    for corner in 1..4 {
+        output = output.add(&weighted_corner(corner)?, context)?;
+    }
+    let Some((patches, _)) = spatial else {
+        return Ok(output);
+    };
+    let mut ids = Vec::with_capacity(patches as usize);
+    let mut start = 0;
+    for &(time, height, width) in grid {
+        let end = start + height * width;
+        for _ in 0..time {
+            ids.extend(start..end);
+        }
+        start = end;
+    }
+    let ids = T::from_i32_slice(&ids, &[patches], context)?;
+    output.take_axis(&ids, 0, context)
+}
+
 /// One ordered token/embedding segment at decoder ingress.
 #[derive(Debug, Clone, Copy)]
 pub struct OrderedInputPart<'a, T> {
