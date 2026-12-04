@@ -151,6 +151,18 @@ struct TemplateKwargs<'defaults, 'overrides> {
     overrides: Option<&'overrides serde_json::Map<String, serde_json::Value>>,
 }
 
+#[derive(Serialize)]
+struct TemplateContext<'a, M> {
+    messages: M,
+    tools: &'a [serde_json::Value],
+    documents: &'a [Document],
+    add_generation_prompt: bool,
+    #[serde(flatten)]
+    defaults: Option<&'a serde_json::Map<String, serde_json::Value>>,
+    #[serde(flatten)]
+    overrides: Option<&'a serde_json::Map<String, serde_json::Value>>,
+}
+
 impl FromStr for Tokenizer {
     type Err = tokenizers::Error;
 
@@ -267,7 +279,8 @@ impl Tokenizer {
         template_kwargs: Option<&'a serde_json::Map<String, serde_json::Value>>,
     ) -> Result<Vec<String>, Error>
     where
-        I: IntoIterator<Item = Vec<serde_json::Value>>,
+        I: IntoIterator,
+        I::Item: AsRef<[serde_json::Value]>,
     {
         apply_chat_template_json_with_default_kwargs(
             &mut self.env,
@@ -568,7 +581,8 @@ pub fn apply_chat_template_json<'a, I>(
     template_kwargs: Option<&'a serde_json::Map<String, serde_json::Value>>,
 ) -> Result<Vec<String>, Error>
 where
-    I: IntoIterator<Item = Vec<serde_json::Value>>,
+    I: IntoIterator,
+    I::Item: AsRef<[serde_json::Value]>,
 {
     apply_chat_template_json_with_default_kwargs(
         env,
@@ -594,30 +608,23 @@ fn apply_chat_template_json_with_default_kwargs<'a, 'defaults, I>(
     template_kwargs: TemplateKwargs<'defaults, 'a>,
 ) -> Result<Vec<String>, Error>
 where
-    I: IntoIterator<Item = Vec<serde_json::Value>>,
+    I: IntoIterator,
+    I::Item: AsRef<[serde_json::Value]>,
 {
-    let conversations = conversations.into_iter().map(|conversation| {
-        Chat::Owned(vec![Conversation {
-            role: serde_json::Value::Null,
-            content: JsonConversation(conversation),
-        }])
-    });
-
-    apply_chat_template_with_default_kwargs(
-        env,
-        model_template,
-        ApplyChatTemplateArgs {
-            conversations,
-            tools,
-            documents: None,
-            model_id,
-            chat_template_id: None,
-            add_generation_prompt: Some(add_generation_prompt),
-            continue_final_message: None,
-            template_kwargs: template_kwargs.overrides,
-        },
-        template_kwargs.defaults,
-    )
+    let template = select_chat_template(env, &model_template, tools, model_id, None)?;
+    conversations
+        .into_iter()
+        .map(|messages| {
+            Ok(template.render(TemplateContext {
+                messages: messages.as_ref(),
+                tools: tools.unwrap_or_default(),
+                documents: &[],
+                add_generation_prompt,
+                defaults: template_kwargs.defaults,
+                overrides: template_kwargs.overrides,
+            })?)
+        })
+        .collect()
 }
 
 /// Renders structured conversations using a caller-provided MiniJinja environment.
@@ -645,8 +652,6 @@ where
     R: Serialize + 'a,
     T: Serialize + 'a,
 {
-    register_chat_template_helpers(env);
-
     let ApplyChatTemplateArgs {
         conversations,
         tools,
@@ -660,41 +665,42 @@ where
 
     let add_generation_prompt = add_generation_prompt.unwrap_or(false);
     let continue_final_message = continue_final_message.unwrap_or(false);
-    let selected = model_template.select(tools)?;
-
-    let template = match chat_template_id {
-        Some(chat_template_id) => env.get_template(chat_template_id)?,
-        None => {
-            let selected_template_id = match selected.identity() {
-                ChatTemplateIdentity::Single => model_id.to_owned(),
-                ChatTemplateIdentity::Named(name) => {
-                    format!("{model_id}::chat_template::{name}")
-                }
-            };
-            match env.get_template(&selected_template_id) {
-                Ok(template) => template,
-                Err(_) => {
-                    let compatible_template = normalize_chat_template(selected.template());
-                    env.add_template_owned(selected_template_id.clone(), compatible_template)?;
-                    env.get_template(&selected_template_id)
-                        .expect("Newly added template must be present")
-                }
-            }
-        }
-    };
-
+    let template = select_chat_template(env, &model_template, tools, model_id, chat_template_id)?;
     render_jinja_template(
         template,
         conversations,
         tools,
         documents,
-        Some(add_generation_prompt),
-        Some(continue_final_message),
+        add_generation_prompt,
+        continue_final_message,
         TemplateKwargs {
             defaults: default_template_kwargs,
             overrides: template_kwargs,
         },
     )
+}
+
+fn select_chat_template<'env>(
+    env: &'env mut Environment<'static>,
+    model_template: &ModelChatTemplate,
+    tools: Option<&[serde_json::Value]>,
+    model_id: &str,
+    chat_template_id: Option<&str>,
+) -> Result<Template<'env, 'env>, Error> {
+    register_chat_template_helpers(env);
+    let selected = model_template.select(tools)?;
+
+    if let Some(id) = chat_template_id {
+        return Ok(env.get_template(id)?);
+    }
+    let id = match selected.identity() {
+        ChatTemplateIdentity::Single => model_id.to_owned(),
+        ChatTemplateIdentity::Named(name) => format!("{model_id}::chat_template::{name}"),
+    };
+    if env.get_template(&id).is_err() {
+        env.add_template_owned(id.clone(), normalize_chat_template(selected.template()))?;
+    }
+    Ok(env.get_template(&id)?)
 }
 
 /// MiniJinja does not assign semantics to Transformers' assistant-token
@@ -980,23 +986,16 @@ fn render_jinja_template<'a, 'defaults, R, T>(
     conversations: impl IntoIterator<Item = Chat<'a, R, T>>,
     tools: Option<&'a [serde_json::Value]>,
     documents: Option<&'a [Document]>,
-    add_generation_prompt: Option<bool>,
-    continue_final_message: Option<bool>,
+    add_generation_prompt: bool,
+    continue_final_message: bool,
     template_kwargs: TemplateKwargs<'defaults, 'a>,
 ) -> Result<Vec<String>, Error>
 where
     R: Serialize + 'a,
     T: Serialize + 'a,
 {
-    let add_generation_prompt = add_generation_prompt.unwrap_or(false);
-    let continue_final_message = continue_final_message.unwrap_or(false);
-
     let mut rendered = Vec::new();
     for chat in conversations {
-        let empty_tools: &[serde_json::Value] = &[];
-        let empty_documents: &[Document] = &[];
-        let tools = tools.unwrap_or(empty_tools);
-        let documents = documents.unwrap_or(empty_documents);
         let messages = if chat.len() == 1 {
             serde_json::to_value(&chat[0].content)
                 .ok()
@@ -1014,22 +1013,14 @@ where
         }
         .unwrap_or_else(|| serde_json::to_value(&chat).unwrap_or(serde_json::Value::Null));
 
-        let mut context = serde_json::Map::new();
-        context.insert("messages".to_string(), messages);
-        context.insert("tools".to_string(), serde_json::to_value(tools)?);
-        context.insert("documents".to_string(), serde_json::to_value(documents)?);
-        context.insert(
-            "add_generation_prompt".to_string(),
-            serde_json::Value::Bool(add_generation_prompt),
-        );
-        if let Some(default_template_kwargs) = template_kwargs.defaults {
-            context.extend(default_template_kwargs.clone());
-        }
-        if let Some(template_kwargs) = template_kwargs.overrides {
-            context.extend(template_kwargs.clone());
-        }
-
-        let mut rendered_chat = template.render(context)?;
+        let mut rendered_chat = template.render(TemplateContext {
+            messages,
+            tools: tools.unwrap_or_default(),
+            documents: documents.unwrap_or_default(),
+            add_generation_prompt,
+            defaults: template_kwargs.defaults,
+            overrides: template_kwargs.overrides,
+        })?;
 
         if continue_final_message {
             let Some(final_message) = chat
