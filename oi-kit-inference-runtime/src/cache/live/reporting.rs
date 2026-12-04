@@ -169,9 +169,14 @@ pub(super) fn publish_usage<M: LiveCacheBackend>(state: &mut CacheManagerState<M
         state.host_budget_bytes,
         state.disk_budget_bytes,
     );
+    // Host buffers and pending allocations own their pool reservations directly.
+    let manager_usage = CachePoolUsage {
+        host_bytes: 0,
+        ..charge.pool
+    };
     let _ = state
         .pool
-        .update_manager(state.pool_manager_id, charge.pool);
+        .update_manager(state.pool_membership.manager, manager_usage);
 }
 
 fn sample_process<M: LiveCacheBackend>(report: &mut CacheResidencyReport) {

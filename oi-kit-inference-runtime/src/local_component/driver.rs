@@ -33,6 +33,7 @@ where
     A: LayeredArchitecture<B, S>,
     P: LayerwisePolicy<B, A::Unit>,
 {
+    _cache_workers: crate::cache::live::CacheExecutionContext,
     runtime: LayerwiseRuntime<A, B, S, P>,
     state_layout: StateLayout,
     selected_state: Option<SelectedStateRealization>,
@@ -53,10 +54,15 @@ where
         architecture: A,
         policy: P,
         state_layout: StateLayout,
-        selected_state: Option<SelectedStateRealization>,
+        mut selected_state: Option<SelectedStateRealization>,
         executor: B::OwnedExecutor,
     ) -> Self {
+        let cache_workers = crate::cache::live::CacheExecutionContext::default();
+        if let Some(selected) = &mut selected_state {
+            selected.bind_cache_workers(&cache_workers);
+        }
         Self {
+            _cache_workers: cache_workers,
             runtime: LayerwiseRuntime::new(architecture, policy),
             state_layout,
             selected_state,

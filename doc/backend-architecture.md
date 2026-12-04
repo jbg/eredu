@@ -34,6 +34,14 @@ Mechanisms that pass errors into neural execution supply the kind through `Class
 
 Portable crates build independently of native runtimes. Native implementations depend on neutral contracts and supply mechanisms to the portable driver. The default workspace lint forbids unsafe Rust. The exceptions cover the `safemlx` native wrapper, raw `safemlx-sys` bindings and the `oi-kit-inference-ios` example's C ABI. [Repository boundary rules](../AGENTS.md#dependency-direction)
 
+## Paged-cache teardown
+
+The portable execution owner closes admission and joins its disk and host-demotion workers before releasing execution resources. Each manager, fork and restored cache carries the execution owner's registration. Dropping the last manager handle signals its workers and returns while an active transfer can still finish. Standalone callers with their own execution lifetime open catalogs through `CacheExecutionContext::open` and drop the context outside native locks.
+
+Worker inputs and completed host buffers retain their pool charges through physical release, including read results shared by completion tickets. The pool releases unrelated catalog occupancy on retirement. During host-to-device promotion, the transfer reservation covers an exclusively held rollback source until commit or restoration. [Live cache](../oi-kit-inference-runtime/src/cache/live.rs) · [Worker teardown](../oi-kit-inference-runtime/src/cache/live/execution_context.rs)
+
+MLX settles the device-to-host copies and reclaims their terminal submission records on the submitting thread. Those records retain the native transfer allocation even after the copy event completes. [MLX cache transfers](../oi-kit-inference-backend-mlx/src/backend/runtime/cache/native.rs)
+
 ## Follow one operator from a loaded model to Metal
 
 1. **Load the selected session.** The facade's selected plan calls `realize_text`. The portable model loader installs the prepared text driver and returns a model with its tokenizer and generation configuration. [Selected plan](../oi-kit-inference/src/api/prepared.rs) · [Session installation](../oi-kit-inference/src/runtime/model_loading.rs)

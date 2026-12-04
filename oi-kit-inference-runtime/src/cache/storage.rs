@@ -58,6 +58,12 @@ pub struct CacheHostPromotion<H> {
     host: H,
 }
 
+impl<H> CacheHostPromotion<H> {
+    pub(super) fn source_mut(&mut self) -> &mut H {
+        &mut self.host
+    }
+}
+
 /// Canonical physical-resource state machine for one cache block.
 ///
 /// `D`, `H`, and `B` are backend-owned device, host, and backing resources.

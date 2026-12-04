@@ -37,6 +37,7 @@ pub(super) fn load_host_cache_block_direct<M: LiveCacheBackend>(
         ],
     )?;
     Ok(HostCacheBlock {
+        host_charge: None,
         representation,
         buffers: buffers.map(M::freeze_host),
     })

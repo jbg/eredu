@@ -234,6 +234,8 @@ fn stored_dtype(name: &str) -> Result<StoredDtype, CacheResidencyError> {
 struct HostCacheBlock<M: LiveCacheBackend> {
     representation: CacheRepresentation,
     buffers: [M::Host; 2],
+    // Declared after the native handles so the last clone releases its buffers first.
+    host_charge: Option<Arc<CachePoolReservation>>,
 }
 
 impl<M: LiveCacheBackend> HostCacheBlock<M> {
@@ -241,7 +243,18 @@ impl<M: LiveCacheBackend> HostCacheBlock<M> {
         Ok(Self {
             representation: arrays.representation(),
             buffers: M::copy_to_host(arrays.arrays(), queue)?,
+            host_charge: None,
         })
+    }
+
+    fn charge(mut self, admission: CachePoolReservation) -> Result<Self, CacheResidencyError> {
+        self.host_charge = Some(Arc::new(admission));
+        let capacity = self.capacity()?;
+        self.host_charge
+            .as_ref()
+            .expect("installed host charge")
+            .finish_host_allocation(capacity)?;
+        Ok(self)
     }
 
     fn buffers(&self) -> [&M::Host; 2] {
@@ -359,12 +372,13 @@ enum HostDemotionRequest<M: LiveCacheBackend> {
         arrays: Page<M>,
         device: M::Device,
         completion: Arc<HostDemotionCompletion<M>>,
+        host_admission: CachePoolReservation,
+        worker_charge: CacheWorkerCharge,
     },
 }
 
 struct HostDemotionWorker<M: LiveCacheBackend> {
-    sender: mpsc::Sender<HostDemotionRequest<M>>,
-    handle: Mutex<Option<JoinHandle<()>>>,
+    sender: Mutex<Option<mpsc::Sender<HostDemotionRequest<M>>>>,
 }
 
 impl<M: LiveCacheBackend> std::fmt::Debug for HostDemotionWorker<M> {
@@ -374,7 +388,7 @@ impl<M: LiveCacheBackend> std::fmt::Debug for HostDemotionWorker<M> {
 }
 
 impl<M: LiveCacheBackend> HostDemotionWorker<M> {
-    fn new() -> Result<Self, CacheResidencyError> {
+    fn new() -> Result<(Self, JoinHandle<()>), CacheResidencyError> {
         let (sender, receiver) = mpsc::channel();
         let handle = thread::Builder::new()
             .name("oi-kit-inference-cache-host-demotion".into())
@@ -385,18 +399,24 @@ impl<M: LiveCacheBackend> HostDemotionWorker<M> {
                             arrays,
                             device,
                             completion,
+                            host_admission,
+                            worker_charge,
                         } => {
                             let result = catch_unwind(AssertUnwindSafe(|| {
                                 let stream =
                                     M::transfer_queue(device, CacheTransferLane::Demotion)?;
-                                HostCacheBlock::from_device_arrays(&arrays, &stream)
+                                HostCacheBlock::from_device_arrays(&arrays, &stream)?
+                                    .charge(host_admission)
                             }))
                             .unwrap_or_else(|_| {
                                 Err(CacheResidencyError::Runtime(
                                     "cache host demotion worker operation panicked".into(),
                                 ))
                             });
+                            drop(arrays);
                             completion.finish(result);
+                            drop(completion);
+                            drop(worker_charge);
                         }
                     }
                 }
@@ -406,10 +426,16 @@ impl<M: LiveCacheBackend> HostDemotionWorker<M> {
                 path: PathBuf::from("oi-kit-inference-cache-host-demotion"),
                 source,
             })?;
-        Ok(Self {
-            sender,
-            handle: Mutex::new(Some(handle)),
-        })
+        Ok((
+            Self {
+                sender: Mutex::new(Some(sender)),
+            },
+            handle,
+        ))
+    }
+
+    fn disconnect(&self) {
+        self.sender.lock().unwrap_or_else(|e| e.into_inner()).take();
     }
 
     fn submit(
@@ -418,6 +444,8 @@ impl<M: LiveCacheBackend> HostDemotionWorker<M> {
         arrays: Page<M>,
         device: M::Device,
         reserved_host_bytes: u64,
+        host_admission: CachePoolReservation,
+        worker_charge: CacheWorkerCharge,
     ) -> Result<HostDemotionTicket<M>, CacheResidencyError> {
         let completion = Arc::new(HostDemotionCompletion {
             result: Mutex::new(None),
@@ -430,10 +458,16 @@ impl<M: LiveCacheBackend> HostDemotionWorker<M> {
             completion: Arc::clone(&completion),
         };
         self.sender
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_ref()
+            .ok_or(CacheResidencyError::ExecutionContextClosed)?
             .send(HostDemotionRequest::Demote {
                 arrays,
                 device,
                 completion,
+                host_admission,
+                worker_charge,
             })
             .map_err(|_| {
                 CacheResidencyError::Runtime("cache host demotion worker stopped".into())
@@ -442,16 +476,9 @@ impl<M: LiveCacheBackend> HostDemotionWorker<M> {
     }
 }
 
-impl<M: LiveCacheBackend> Drop for HostDemotionWorker<M> {
-    fn drop(&mut self) {
-        // The receiver owns every queued array/device/completion. Disconnecting
-        // the sender lets it finish those messages without joining under a
-        // native retirement lock; dropping JoinHandle only detaches it.
-        if let Ok(handle) = self.handle.get_mut() {
-            handle.take();
-        }
-    }
-}
+mod execution_context;
+pub use execution_context::CacheExecutionContext;
+pub(crate) use execution_context::CacheWorkerRegistration;
 
 mod acquisition;
 mod io;
@@ -517,6 +544,9 @@ pub struct CacheResidencyManager<M: LiveCacheBackend> {
 /// Structured cache residency and persistence failures.
 #[derive(Debug, thiserror::Error)]
 pub enum CacheResidencyError {
+    /// The owning execution context has closed cache-worker admission.
+    #[error("live cache execution context is closed")]
+    ExecutionContextClosed,
     /// Store publication, format or capture allowance failure.
     #[error(transparent)]
     PromptStore(#[from] PromptCacheStoreError),

@@ -493,6 +493,7 @@ fn finalize_prediction<A, B, S, R, P>(
     session: RoutedPartitionSession<A, B, S, R>,
     extension: P,
     binding: PredictionBinding,
+    workers: Option<crate::cache::live::CacheExecutionContext>,
 ) -> Result<RoutedPartitionExecutable<A, B, S, R, SelectedPrediction<P>>, R::Error>
 where
     B: PointToPointBackend<Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context>
@@ -521,9 +522,11 @@ where
     };
     match finalize(resources, session, ()) {
         BoundPartitionExecutable::Local(bound) => bound
+            .with_prediction_workers(workers)
             .install_prediction::<R::Materializer, _>(prediction, capability)
             .map(BoundPartitionExecutable::Local),
         BoundPartitionExecutable::Pipeline(bound) => bound
+            .with_prediction_workers(workers)
             .install_prediction::<R::Materializer, _>(prediction, capability)
             .map(BoundPartitionExecutable::Pipeline),
     }
@@ -765,13 +768,16 @@ where
         P: PreparedRoutedPrediction<B, A>,
     {
         use DenseDecoderPartitionedDispatchError::{Architecture, Visitor};
+        let workers = crate::cache::live::CacheExecutionContext::default();
         let auxiliary_ids = prediction.banks();
         let source = prediction.source().clone();
         let prediction = prediction
             .materialize::<R::Materializer>(
                 &mut self.resources.prediction_context(source),
                 |_, selected| {
-                    crate::state::allocate_selected_prediction_state::<B, R::Materializer>(selected)
+                    crate::state::allocate_selected_prediction_state::<B, R::Materializer>(
+                        selected, &workers,
+                    )
                 },
             )
             .map_err(|error| {
@@ -818,7 +824,8 @@ where
         )
         .map_err(Visitor)?;
         let executable =
-            finalize_prediction(&self.resources, session, prediction, binding).map_err(Visitor)?;
+            finalize_prediction(&self.resources, session, prediction, binding, Some(workers))
+                .map_err(Visitor)?;
         Ok(executable.install())
     }
 }
@@ -915,7 +922,8 @@ where
             provider,
             banks,
         )?;
-        let executable = finalize_prediction(&self.resources, session, prediction, self.binding)?;
+        let executable =
+            finalize_prediction(&self.resources, session, prediction, self.binding, None)?;
         Ok(executable.install())
     }
 }

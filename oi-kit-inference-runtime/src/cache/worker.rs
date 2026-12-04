@@ -453,6 +453,27 @@ where
         self
     }
 
+    pub(super) fn take_thread(&mut self) -> JoinHandle<()> {
+        self.handle
+            .get_mut()
+            .unwrap_or_else(|e| e.into_inner())
+            .take()
+            .expect("new worker owns its thread")
+    }
+
+    /// The execution owner calls this outside catalog and native retirement locks.
+    pub(super) fn stop_for_teardown(&self) {
+        let _admission = self
+            .shared
+            .execution
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        self.shared.stopping.store(true, Ordering::Release);
+        self.shared.space_available.notify_all();
+        // Admission and send use the same lock. No admitted request can race past Stop.
+        let _ = self.sender.send(CacheIoWorkerRequest::Stop);
+    }
+
     /// Prepares new work or joins an exact operation already owned by the worker.
     pub fn prepare(
         &self,

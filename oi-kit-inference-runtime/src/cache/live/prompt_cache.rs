@@ -44,6 +44,7 @@ pub(super) fn transfer_prompt_block<M: LiveCacheBackend>(
         (&block.second_array, M::bytes_mut(&mut second)?),
     ])?;
     Ok(HostCacheBlock {
+        host_charge: None,
         representation: block.representation,
         buffers: [M::freeze_host(first), M::freeze_host(second)],
     })
@@ -271,6 +272,7 @@ impl<M: LiveCacheBackend> CachePayload<M> {
     ) -> Result<Self, BackendFailure> {
         let buffers = M::copy_to_host(arrays, queue)?;
         Ok(Self(CacheBuffers::Block(HostCacheBlock {
+            host_charge: None,
             representation: CacheRepresentation::KeyValue,
             buffers,
         })))

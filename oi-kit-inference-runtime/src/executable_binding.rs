@@ -823,6 +823,7 @@ impl PreparedTextSessionFacts {
         publishes_scores: bool,
     ) -> BoundTextSession<S, I, N, P> {
         BoundTextSession {
+            prediction_workers: None,
             session,
             ingress,
             native,

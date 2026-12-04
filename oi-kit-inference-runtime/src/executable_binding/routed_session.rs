@@ -1453,6 +1453,7 @@ where
     V: RetainedRoutedPredictionMechanisms<B, S>,
 {
     use oi_kit_inference_core::checkpoint_mechanisms::prediction::NativePredictionMaterialization;
+    let workers = crate::cache::live::CacheExecutionContext::default();
     let auxiliary = prediction.banks();
     let mut context = V::Materializer::bind_source(
         prediction.source().clone(),
@@ -1461,7 +1462,9 @@ where
     );
     let mut extension = prediction
         .materialize::<V::Materializer>(&mut context, |_, selected| {
-            crate::state::allocate_selected_prediction_state::<B, V::Materializer>(selected)
+            crate::state::allocate_selected_prediction_state::<B, V::Materializer>(
+                selected, &workers,
+            )
         })
         .map_err(|error| PreparedExecutionError::Architecture(error.to_string()))?;
     drop(context);
@@ -1501,6 +1504,7 @@ where
                     super::NoSelectedPrediction,
                     true,
                 )
+                .with_prediction_workers(Some(workers))
                 .install_prediction::<V::Materializer, _>(
                     super::SelectedPrediction {
                         extension,
@@ -1528,6 +1532,7 @@ where
                     true,
                 )
                 .with_weight_pools(banks, None)
+                .with_prediction_workers(Some(workers))
                 .install_prediction::<V::Materializer, _>(
                     super::SelectedPrediction {
                         extension,

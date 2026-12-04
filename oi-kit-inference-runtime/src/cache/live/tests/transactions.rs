@@ -178,6 +178,11 @@ fn promoted_and_cancelled_writes_retain_host_reservations_until_release() {
         .with_pool(pool.clone())
         .unwrap();
     let manager = Cache::new(options).unwrap();
+    let admission = pool.reserve(CachePoolUsage {
+        host_bytes: host_capacity,
+        ..CachePoolUsage::default()
+    }).unwrap();
+    let host_block = host_block.charge(admission).unwrap();
     let worker = manager.inner.disk_worker.as_ref().unwrap();
     let id = disk_test_id(0);
     let (started_tx, started_rx) = mpsc::channel();
@@ -194,6 +199,7 @@ fn promoted_and_cancelled_writes_retain_host_reservations_until_release() {
         .prepare(
             key.clone(),
             DiskTask::PauseWrite {
+                block: host_block.clone(),
                 started: started_tx,
                 release: release_rx,
                 staged,
