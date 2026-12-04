@@ -116,6 +116,7 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
         options: PagedCacheOptions,
         copy_arrays: bool,
     ) -> Result<Self, CacheResidencyError> {
+        self.bind_transfer_device(stream)?;
         let (blocks, tails) = {
             let state = self.lock()?;
             let blocks = state
@@ -134,6 +135,7 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
             (blocks, tails)
         };
         let fork = Self::new(options)?;
+        fork.bind_transfer_device(stream)?;
         for (id, protected, publication) in blocks {
             let lease = self.lease_block(&id, stream)?;
             let arrays = if copy_arrays {

@@ -80,8 +80,13 @@ where
         cache: Option<Self::LiveCache>,
         rank: Option<CacheRankIdentity>,
         global_layer_start: usize,
-        _: &Context<B>,
+        context: &Context<B>,
     ) -> Result<Self::State, Self::Error> {
+        if let Some(manager) = &cache {
+            manager
+                .bind_transfer_device(context)
+                .map_err(|error| N::state_failure(BackendFailure::from_error(error)))?;
+        }
         N::Owner::allocate(selected, cache, rank, global_layer_start).map_err(N::state_failure)
     }
 

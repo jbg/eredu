@@ -220,6 +220,10 @@ pub(super) struct CacheManagerState<M: LiveCacheBackend> {
 }
 
 impl<M: LiveCacheBackend> CacheManagerState<M> {
+    pub(super) fn transfer_device(&self) -> M::Device {
+        self.transfer_device.clone().unwrap_or_else(M::host_device)
+    }
+
     pub(super) fn check_device_growth(&self, bytes: u64) -> Result<(), CachePoolError> {
         self.usage
             .device_bytes
