@@ -117,8 +117,10 @@ pub struct CacheRestore<M: LiveCacheBackend> {
 impl<M: LiveCacheBackend> CacheRestore<M> {
     /// Starts constructing a cache for restored pages.
     pub fn new(options: PagedCacheOptions, stream: &Queue<M>) -> Result<Self, CacheResidencyError> {
+        let manager = CacheResidencyManager::new(options)?;
+        manager.bind_transfer_device(stream)?;
         Ok(Self {
-            manager: CacheResidencyManager::new(options)?,
+            manager,
             stream: stream.clone(),
             tensors: Vec::new(),
         })
@@ -355,7 +357,7 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
         descriptor: &PromptCacheDescriptor,
         state_arrays: Vec<PromptCacheStateArray<M::Tensor>>,
     ) -> Result<CacheExport<M>, CacheResidencyError> {
-        let records = {
+        let (records, unsealed_streams, device) = {
             let state = self.lock()?;
             let mut records = Vec::new();
             for record in state.blocks.values().filter(|record| {
@@ -369,7 +371,14 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
                 }
                 records.push(record.clone());
             }
-            records
+            let unsealed_streams = state
+                .blocks
+                .lifecycle
+                .tails()
+                .filter(|(_, tail)| tail.bytes != 0)
+                .map(|(stream, _)| stream)
+                .collect();
+            (records, unsealed_streams, state.transfer_device())
         };
         let blocks = records
             .iter()
@@ -410,14 +419,6 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
                 CacheResidencyError::Runtime("native transfer capacity overflow".into())
             })?);
         }
-        let unsealed_streams = self
-            .lock()?
-            .blocks
-            .lifecycle
-            .tails()
-            .filter(|(_, tail)| tail.bytes != 0)
-            .map(|(stream, _)| stream)
-            .collect();
         Ok(CacheExport {
             manager: self.clone(),
             inventory: PromptCacheExportInventory {
@@ -429,7 +430,7 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
             },
             records,
             states: state_arrays,
-            stream: M::transfer_queue(M::host_device(), CacheTransferLane::Persistence)?,
+            stream: M::transfer_queue(device, CacheTransferLane::Persistence)?,
         })
     }
 }
