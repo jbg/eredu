@@ -3268,11 +3268,25 @@ pub fn partition_selected_replicated_text_materialization_tasks<G, A>(
     let mut companions = BTreeMap::<&str, Vec<ReplicatedTextOutputCompanion>>::new();
     let mut all_targets = BTreeSet::new();
     let mut owned_targets = BTreeSet::new();
+    // Each target belongs to exactly one validated group. Any member identifies
+    // the candidate binding, even if the partition visits members in a different order.
+    let local_by_target: HashMap<_, _> = partition
+        .parameter_bindings()
+        .iter()
+        .flat_map(|binding| {
+            binding
+                .members()
+                .iter()
+                .map(move |member| (member.target(), binding))
+        })
+        .collect();
     for tagged in parameters.groups() {
-        let local = partition.parameter_bindings().iter().any(|binding| {
-            binding.owner() == tagged.owner()
-                && parameter_groups_have_same_members(binding.group(), tagged.group())
-        });
+        let local = local_by_target
+            .get(tagged.members()[0].target())
+            .is_some_and(|binding| {
+                binding.owner() == tagged.owner()
+                    && parameter_groups_have_same_members(binding.group(), tagged.group())
+            });
         for member in tagged.members() {
             if !all_targets.insert(member.target()) {
                 return Err(ReplicatedTextContractError::invalid(format!(
