@@ -2,12 +2,13 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     error::Error,
     fs,
+    io::{BufReader, Read, Seek, SeekFrom},
     path::{Path, PathBuf},
 };
 
 use safetensors::{
-    tensor::{serialize_to_file, TensorView},
-    Dtype, SafeTensorError, SafeTensors,
+    tensor::{serialize_to_file, TensorInfo, TensorView},
+    SafeTensorError,
 };
 use serde_json::json;
 
@@ -18,23 +19,14 @@ use crate::{
     WeightQuantization,
 };
 
-struct CopiedTensor {
-    dtype: Dtype,
-    shape: Vec<usize>,
+struct InputTensor<'a> {
+    info: &'a TensorInfo,
     bytes: Vec<u8>,
 }
 
-impl CopiedTensor {
-    fn copy(view: TensorView<'_>) -> Self {
-        Self {
-            dtype: view.dtype(),
-            shape: view.shape().to_vec(),
-            bytes: view.data().to_vec(),
-        }
-    }
-
+impl InputTensor<'_> {
     fn view(&self) -> Result<TensorView<'_>, SafeTensorError> {
-        TensorView::new(self.dtype, self.shape.clone(), &self.bytes)
+        TensorView::new(self.info.dtype, self.info.shape.clone(), &self.bytes)
     }
 }
 
@@ -97,8 +89,8 @@ pub trait SafetensorsWeightPacker {
     fn view<'a>(&self, tensor: &'a Self::Ready) -> Result<TensorView<'a>, Self::Error>;
 }
 
-enum ShardTensor {
-    Copied(CopiedTensor),
+enum ShardTensor<'a> {
+    Copied(InputTensor<'a>),
     Packed { index: usize, bytes: usize },
 }
 
@@ -234,6 +226,74 @@ pub fn quantize_checkpoint<P: SafetensorsWeightPacker>(
     result
 }
 
+// Keep small tensor reads together. An individual tensor can exceed the batch size.
+const INPUT_BATCH_BYTES: usize = 1024 * 1024;
+
+fn for_each_input_tensor<'a>(
+    shards: &'a SafetensorsShards,
+    mut visit: impl FnMut(&str, InputTensor<'a>) -> Result<(), CheckpointConversionError>,
+) -> Result<(), CheckpointConversionError> {
+    for path in shards.payload_paths() {
+        let shard = shards.admission(path);
+        let header = shard.header(path)?;
+        let mut reader = BufReader::new(shard.file.open_validated(path)?);
+        let mut entries = header
+            .tensors
+            .keys()
+            .map(|name| {
+                (
+                    name.as_str(),
+                    header.metadata.info(name).expect("admitted tensor"),
+                )
+            })
+            .peekable();
+        while entries.peek().is_some() {
+            let mut batch = Vec::new();
+            let mut batch_bytes = 0;
+            while let Some(&(name, info)) = entries.peek() {
+                let (start, end) = info.data_offsets;
+                let len = end - start;
+                if !batch.is_empty() && len.saturating_add(batch_bytes) > INPUT_BATCH_BYTES {
+                    break;
+                }
+                entries.next();
+                batch_bytes += len;
+                batch.push((
+                    name,
+                    InputTensor {
+                        info,
+                        bytes: vec![0; len],
+                    },
+                ));
+            }
+            // Read in physical order, then pack in deterministic source-name order.
+            let mut reads: Vec<_> = batch
+                .iter_mut()
+                .map(|(_, tensor)| {
+                    (
+                        header.payload_offset as u64 + tensor.info.data_offsets.0 as u64,
+                        &mut tensor.bytes,
+                    )
+                })
+                .collect();
+            reads.sort_unstable_by_key(|(offset, _)| *offset);
+            let mut position = None;
+            for (offset, bytes) in reads {
+                if position != Some(offset) {
+                    reader.seek(SeekFrom::Start(offset))?;
+                }
+                reader.read_exact(bytes)?;
+                position = Some(offset + bytes.len() as u64);
+            }
+            shard.file.validate_file(path, reader.get_ref())?;
+            for (name, tensor) in batch {
+                visit(name, tensor)?;
+            }
+        }
+    }
+    Ok(())
+}
+
 fn write_checkpoint<P: SafetensorsWeightPacker>(
     source_dir: &Path,
     output_dir: &Path,
@@ -259,98 +319,74 @@ fn write_checkpoint<P: SafetensorsWeightPacker>(
     let mut quantized_tensors = 0;
     let mut copied_tensors = 0;
 
-    let mut paths = shards.payload_paths().iter().peekable();
-    while let Some(path) = paths.next() {
-        let bytes = shards.admission(path).file.read_all(path)?;
-        let source = SafeTensors::deserialize(&bytes)?;
-        let mut tensors: Vec<_> = source.iter().collect();
-        tensors.sort_unstable_by_key(|(name, _)| *name);
-        let mut borrowed = Vec::new();
-        for (name, view) in tensors {
-            let packed = targets
-                .remove(name)
-                .map(|target| {
-                    let packed = packer
-                        .pack(view.clone(), options.plan.quantization())
-                        .map_err(|source| CheckpointConversionError::Pack {
-                            tensor: name.into(),
-                            source: Box::new(source),
-                        })?;
-                    packed.named(target).map(|tensors| {
-                        tensors
-                            .into_iter()
-                            .map(|(name, tensor)| {
-                                let bytes = packer.packed_bytes(&tensor);
-                                (name, tensor, bytes)
-                            })
-                            .collect::<Vec<_>>()
-                    })
+    for_each_input_tensor(shards, |name, tensor| {
+        let packed = targets
+            .remove(name)
+            .map(|target| {
+                let packed = packer
+                    .pack(tensor.view()?, options.plan.quantization())
+                    .map_err(|source| CheckpointConversionError::Pack {
+                        tensor: name.into(),
+                        source: Box::new(source),
+                    })?;
+                packed.named(target).map(|tensors| {
+                    tensors
+                        .into_iter()
+                        .map(|(name, tensor)| {
+                            let bytes = packer.packed_bytes(&tensor);
+                            (name, tensor, bytes)
+                        })
+                        .collect::<Vec<_>>()
                 })
-                .transpose()?;
-            let incoming = match &packed {
-                Some(tensors) => tensors.iter().try_fold(0usize, |bytes, (_, _, size)| {
-                    bytes
-                        .checked_add(*size)
-                        .ok_or(CheckpointConversionError::SizeOverflow)
-                })?,
-                None => view.data().len(),
-            };
-            if (!pending.tensors.is_empty() || !borrowed.is_empty())
-                && pending.bytes.saturating_add(incoming) > options.shard_size_bytes
-            {
-                pending.write(
-                    &mut borrowed,
-                    output_dir,
-                    &mut temporary,
-                    &mut locations,
-                    packer,
-                )?;
-            }
-            if let Some(tensors) = packed {
-                quantized_tensors += 1;
-                for (name, tensor, bytes) in tensors {
-                    let index = pending.packed.len();
-                    pending.packed.push(tensor);
-                    if !names.insert(name.clone()) {
-                        return Err(CheckpointConversionError::DuplicateOutput(name));
-                    }
-                    pending
-                        .tensors
-                        .push((name, ShardTensor::Packed { index, bytes }));
-                }
-            } else {
-                copied_tensors += 1;
-                if !names.insert(name.into()) {
-                    return Err(CheckpointConversionError::DuplicateOutput(name.into()));
-                }
-                borrowed.push((name, view));
-            }
-            pending.bytes += incoming;
-            total_size = total_size
-                .checked_add(incoming)
-                .ok_or(CheckpointConversionError::SizeOverflow)?;
+            })
+            .transpose()?;
+        let incoming = match &packed {
+            Some(tensors) => tensors.iter().try_fold(0usize, |bytes, (_, _, size)| {
+                bytes
+                    .checked_add(*size)
+                    .ok_or(CheckpointConversionError::SizeOverflow)
+            })?,
+            None => tensor.bytes.len(),
+        };
+        if !pending.tensors.is_empty()
+            && pending.bytes.saturating_add(incoming) > options.shard_size_bytes
+        {
+            pending.write(output_dir, &mut temporary, &mut locations, packer)?;
         }
-        if paths.peek().is_some() {
-            // Only tensors carried into the next input shard need independent backing.
-            pending.tensors.extend(
-                borrowed.into_iter().map(|(name, view)| {
-                    (name.into(), ShardTensor::Copied(CopiedTensor::copy(view)))
-                }),
-            );
-        } else if targets.is_empty() && (!pending.tensors.is_empty() || !borrowed.is_empty()) {
-            pending.write(
-                &mut borrowed,
-                output_dir,
-                &mut temporary,
-                &mut locations,
-                packer,
-            )?;
+        if let Some(tensors) = packed {
+            quantized_tensors += 1;
+            for (name, tensor, bytes) in tensors {
+                let index = pending.packed.len();
+                pending.packed.push(tensor);
+                if !names.insert(name.clone()) {
+                    return Err(CheckpointConversionError::DuplicateOutput(name));
+                }
+                pending
+                    .tensors
+                    .push((name, ShardTensor::Packed { index, bytes }));
+            }
+        } else {
+            copied_tensors += 1;
+            if !names.insert(name.into()) {
+                return Err(CheckpointConversionError::DuplicateOutput(name.into()));
+            }
+            pending
+                .tensors
+                .push((name.into(), ShardTensor::Copied(tensor)));
         }
-    }
+        pending.bytes += incoming;
+        total_size = total_size
+            .checked_add(incoming)
+            .ok_or(CheckpointConversionError::SizeOverflow)?;
+        Ok(())
+    })?;
     if !targets.is_empty() {
         return Err(CheckpointConversionError::MissingTargets(
             targets.into_keys().map(str::to_owned).collect(),
         ));
+    }
+    if !pending.tensors.is_empty() {
+        pending.write(output_dir, &mut temporary, &mut locations, packer)?;
     }
     finalize_shards(output_dir, &temporary, &locations, total_size)?;
     fs::write(
@@ -366,16 +402,15 @@ fn write_checkpoint<P: SafetensorsWeightPacker>(
     })
 }
 
-struct PendingShard<T> {
-    tensors: Vec<(String, ShardTensor)>,
+struct PendingShard<'a, T> {
+    tensors: Vec<(String, ShardTensor<'a>)>,
     packed: Vec<T>,
     bytes: usize,
 }
 
-impl<T> PendingShard<T> {
+impl<T> PendingShard<'_, T> {
     fn write(
         &mut self,
-        borrowed: &mut Vec<(&str, TensorView<'_>)>,
         output_dir: &Path,
         temporary: &mut Vec<PathBuf>,
         locations: &mut BTreeMap<String, usize>,
@@ -418,14 +453,7 @@ impl<T> PendingShard<T> {
         }
         let index = temporary.len();
         let path = output_dir.join(format!(".quantized-{index:05}.safetensors"));
-        let tensors = views
-            .iter()
-            .chain(borrowed.iter())
-            .map(|(name, view)| (*name, view));
-        serialize_to_file(tensors, None, &path)?;
-        for (name, _) in borrowed.drain(..) {
-            locations.insert(name.into(), index);
-        }
+        serialize_to_file(views, None, &path)?;
         for (name, _) in self.tensors.drain(..) {
             locations.insert(name, index);
         }

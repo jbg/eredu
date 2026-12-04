@@ -1798,15 +1798,7 @@ impl AdmittedFile {
         Ok(Self { identity })
     }
 
-    pub(crate) fn read_all(&self, path: &Path) -> Result<Vec<u8>, StoreError> {
-        let mut file = self.open_validated(path)?;
-        let mut bytes = Vec::new();
-        std::io::Read::read_to_end(&mut file, &mut bytes).map_err(|error| fs_error(path, error))?;
-        self.validate_file(path, &file)?;
-        Ok(bytes)
-    }
-
-    fn open_validated(&self, path: &Path) -> Result<File, StoreError> {
+    pub(crate) fn open_validated(&self, path: &Path) -> Result<File, StoreError> {
         if path != self.identity.canonical_path {
             return Err(StoreError::AdmittedFileChanged {
                 path: path.to_path_buf(),
@@ -1817,7 +1809,7 @@ impl AdmittedFile {
         Ok(file)
     }
 
-    fn validate_file(&self, path: &Path, file: &File) -> Result<(), StoreError> {
+    pub(crate) fn validate_file(&self, path: &Path, file: &File) -> Result<(), StoreError> {
         let current = AdmittedFileIdentity::from_metadata(
             path,
             &file.metadata().map_err(|error| fs_error(path, error))?,
