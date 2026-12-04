@@ -5,11 +5,43 @@ use safemlx::{
     Array, Dtype, Stream,
 };
 
-pub(super) fn per_axis_angles(
+pub(super) fn tables(
+    positions: &Array,
+    spec: &MultiAxisRotarySpec,
+    dimensions: i32,
+    context: &Stream,
+) -> Result<(Array, Array)> {
+    // Each layout duplicates either each axis separately or the complete frequency half.
+    let sections = match spec.layout {
+        MultiAxisRotaryLayout::IndependentAxes => per_axis_angles(positions, spec, context)?,
+        MultiAxisRotaryLayout::SplitHalves => {
+            let axes = per_axis_angles(positions, spec, context)?;
+            vec![concatenate_axis(&axes, -1, context)?]
+        }
+        MultiAxisRotaryLayout::RoundRobinSections
+        | MultiAxisRotaryLayout::RoundRobinSectionsWithZeroOverflow => {
+            vec![round_robin_angles(positions, spec, dimensions, context)?]
+        }
+    };
+    let mut cosines = Vec::with_capacity(sections.len() * 2);
+    let mut sines = Vec::with_capacity(sections.len() * 2);
+    for angles in sections {
+        let cosine = angles.cos(context)?;
+        let sine = angles.sin(context)?;
+        cosines.extend([cosine.clone(), cosine]);
+        sines.extend([sine.clone(), sine]);
+    }
+    Ok((
+        concatenate_axis(&cosines, -1, context)?,
+        concatenate_axis(&sines, -1, context)?,
+    ))
+}
+
+fn per_axis_angles(
     positions: &Array,
     spec: &MultiAxisRotarySpec,
     context: &Stream,
-) -> Result<Array> {
+) -> Result<Vec<Array>> {
     let mut axis_angles = Vec::with_capacity(spec.axes.len());
     for (axis_index, axis) in spec.axes.iter().enumerate() {
         let inv = (0..axis.dimensions)
@@ -25,19 +57,10 @@ pub(super) fn per_axis_angles(
             .expand_dims(-1, context)?;
         axis_angles.push(positions.multiply(inv, context)?);
     }
-    if spec.layout == MultiAxisRotaryLayout::IndependentAxes {
-        let mut expanded = Vec::with_capacity(axis_angles.len());
-        for angles in axis_angles {
-            expanded.push(concatenate_axis(&[angles.clone(), angles], -1, context)?);
-        }
-        concatenate_axis(&expanded, -1, context)
-    } else {
-        let half = concatenate_axis(&axis_angles, -1, context)?;
-        concatenate_axis(&[half.clone(), half], -1, context)
-    }
+    Ok(axis_angles)
 }
 
-pub(super) fn round_robin_angles(
+fn round_robin_angles(
     positions: &Array,
     spec: &MultiAxisRotarySpec,
     dimensions: i32,
@@ -69,6 +92,5 @@ pub(super) fn round_robin_angles(
         .map(|index| 1.0 / spec.base.powf(2.0 * index as f32 / dimensions as f32))
         .collect::<Vec<_>>();
     let inv = Array::from_slice(&inv, &[1, half]).copy(context)?;
-    let angles = selected.multiply(inv, context)?;
-    concatenate_axis(&[angles.clone(), angles], -1, context)
+    selected.multiply(inv, context)
 }
