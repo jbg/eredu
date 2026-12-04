@@ -912,7 +912,7 @@ pub(super) fn sorted_expert_panel(
         let output = super::grouped::selection::sum_routed_columns(
             &values,
             sum.weights,
-            &inverse,
+            super::grouped::selection::RoutedSumIndices::Rows(&inverse),
             dtype,
             stream,
         )?;

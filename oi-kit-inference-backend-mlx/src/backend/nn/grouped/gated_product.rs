@@ -703,20 +703,7 @@ impl PackedGatedProductGroups {
         if self.reduction == oi_kit_inference_nn::GroupReduction::Sum {
             return sum_slots(outputs, top_k_weights, stream);
         }
-        let plan = topk_group_plan(top_k_index, stream)?;
-        let sorted = outputs.reshape(&[-1, self.hidden_dim], stream)?.take_axis(
-            &plan.selection_indices,
-            0,
-            stream,
-        )?;
-        weighted_group_sum(
-            sorted,
-            top_k_weights,
-            &plan,
-            outputs.dim(0),
-            self.reduction,
-            stream,
-        )
+        super::selection::sum_slots_by_group(outputs, top_k_index, top_k_weights, stream)
     }
 
     fn ordered_projection_softcaps(&self) -> Option<(f32, f32)> {
