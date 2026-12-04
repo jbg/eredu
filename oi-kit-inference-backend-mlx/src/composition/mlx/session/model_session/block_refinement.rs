@@ -127,11 +127,11 @@ impl<Dispatch> TextRefinementNative for MlxBackend<'_, Dispatch> {
         let ((output, tail), recovery) = scope.finish(completed)?;
         Ok(Submission {
             output,
-            completion: MlxTextCompletion {
-                token: tail.completion,
-                model: submission.completion,
-                recovery: RefCell::new(Some(recovery)),
-            },
+            completion: MlxTextCompletion::submitted(
+                tail.completion,
+                submission.completion,
+                Some(recovery),
+            ),
         })
     }
 }

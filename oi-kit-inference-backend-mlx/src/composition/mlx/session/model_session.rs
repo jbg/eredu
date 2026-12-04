@@ -537,6 +537,12 @@ impl<'a, Dispatch> oi_kit_inference_core::backend::TextSamplingNative<MlxBackend
         super::generation::finish_sampling(scope, completion, token, stream)
     }
 
+    fn complete_host_progress(
+        lease: oi_kit_inference_core::SubmissionLease,
+    ) -> Result<MlxTextCompletion, Error> {
+        Ok(MlxTextCompletion::settled(lease))
+    }
+
     fn completion_cancellation_mode() -> Option<oi_kit_inference_core::CompletionCancellationMode> {
         Some(oi_kit_inference_core::CompletionCancellationMode::QuarantineUntilComplete)
     }

@@ -231,17 +231,17 @@ where
         let state = shared_state::<B>(state);
         let (backend, session) = runtime.parts_mut();
         let last = B::shared_token_id(backend, &committed)?;
-        let root = match proposal {
+        let completion = match proposal {
             SharedTextProposal::CausalTail => {
                 let submission = session.advance_observed_decode(
                     backend,
                     TextDecodeInput::TokenId(last),
                     &mut NoopObserver,
                 )?;
-                submission.completion.wait()?;
-                state.decoding.next_logits = Some(submission.output.clone());
+                let scores = submission.wait()?;
+                state.decoding.next_logits = Some(scores.clone());
                 state.decoding.committed_token_cached = true;
-                submission.output
+                B::finish_shared_progress(session.retain_scores(backend, scores)?)?
             }
             SharedTextProposal::Verify {
                 capacity,
@@ -296,10 +296,9 @@ where
                 observer.finish()?;
                 *state.randomness = Some(transaction.proposal_randomness().clone());
                 state.decoding.speculative = Some(Box::new(transaction));
-                B::shared_progress_value()
+                N::complete_host_progress(session.acquire_submission()?)?
             }
         };
-        let completion = B::finish_shared_progress(session.retain_scores(backend, root)?)?;
         Ok(Submission {
             output: TextOperationOutput::Progress {
                 pending: PendingTextInput::Continue,

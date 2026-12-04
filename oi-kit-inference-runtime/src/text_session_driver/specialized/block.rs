@@ -309,7 +309,13 @@ where
                 session.advance_refinement(backend, &canvas, feedback.as_ref(), observer)?
             }
             GenerationPhase::Finalization => {
-                session.retain_scores(backend, B::shared_progress_value())?
+                let refinement = state
+                    .decoding
+                    .refinement
+                    .as_ref()
+                    .and_then(|block| block.refinement())
+                    .ok_or_else(|| block_error("missing finalization canvas"))?;
+                session.retain_scores(backend, B::block_canvas_root(refinement.canvas()))?
             }
         };
         let scope = B::open_block_scope(&submission)?;

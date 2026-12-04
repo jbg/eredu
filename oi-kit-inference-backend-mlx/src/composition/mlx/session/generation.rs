@@ -73,10 +73,6 @@ pub(super) fn finish_sampling(
             stream: stream.clone(),
             owner: std::rc::Rc::clone(model.owner()),
         },
-        completion: MlxTextCompletion {
-            model,
-            token: sampled.completion,
-            recovery: std::cell::RefCell::new(Some(recovery)),
-        },
+        completion: MlxTextCompletion::submitted(sampled.completion, model, Some(recovery)),
     })
 }

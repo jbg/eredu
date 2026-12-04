@@ -481,9 +481,7 @@ impl SharedTextNative for CandleContext {
     fn shared_token_id(&self, token: &CandleToken) -> Result<u32, BackendFailure> {
         Ok(token.0)
     }
-    fn shared_progress_value() -> CandleTensor {
-        CandleTensor::from_f32_slice(&[0.], &[1], &Self::cpu()).expect("CPU progress marker")
-    }
+
     fn finish_shared_progress(
         submission: Submission<CandleTensor, Self::TextCompletion>,
     ) -> Result<Self::TextCompletion, BackendFailure> {
