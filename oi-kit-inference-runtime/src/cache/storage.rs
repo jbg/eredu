@@ -30,6 +30,16 @@ pub enum CacheStoragePhase {
 }
 
 impl CacheStoragePhase {
+    /// Tier from which a stable page can be evicted. Active transfers own their pages.
+    pub(super) const fn eviction_tier(self) -> Option<CacheTier> {
+        match self {
+            Self::DemotingToHost | Self::HostWriting | Self::DiskReading => None,
+            Self::Device | Self::HostUnbacked | Self::HostBacked | Self::DiskReady => {
+                Some(self.tier())
+            }
+        }
+    }
+
     /// Logical accounting tier for the phase.
     pub const fn tier(self) -> CacheTier {
         match self {

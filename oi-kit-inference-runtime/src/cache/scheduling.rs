@@ -113,17 +113,7 @@ pub fn select_cache_victim<'a>(
     lifecycle
         .eviction_candidate(
             pages
-                .filter(|page| {
-                    matches!(
-                        (page.phase, tier),
-                        (CacheStoragePhase::Device, CacheTier::Device)
-                            | (
-                                CacheStoragePhase::HostUnbacked | CacheStoragePhase::HostBacked,
-                                CacheTier::Host
-                            )
-                            | (CacheStoragePhase::DiskReady, CacheTier::Disk)
-                    )
-                })
+                .filter(|page| page.phase.eviction_tier() == Some(tier))
                 .map(|page| page.id.clone()),
             required,
             recent_per_layer,
@@ -158,18 +148,38 @@ impl CacheRebalance<'_> {
         host_capacity: impl FnOnce(&CacheBlockId) -> Result<u64, E>,
         spill_pending: impl Fn() -> bool,
     ) -> Result<CacheRebalanceAction, E> {
-        use CacheRebalanceAction as Action;
+        self.next_with_lookups(
+            |tier, recent| {
+                select_cache_victim(
+                    self.lifecycle,
+                    pages.clone(),
+                    tier,
+                    self.required,
+                    recent,
+                    self.options.eviction_policy(),
+                )
+            },
+            || {
+                pages
+                    .clone()
+                    .any(|page| page.phase == CacheStoragePhase::DemotingToHost)
+            },
+            |id| pages.clone().any(|page| page.id == id && page.backed),
+            host_capacity,
+            spill_pending,
+        )
+    }
 
-        let victim = |tier, recent| {
-            select_cache_victim(
-                self.lifecycle,
-                pages.clone(),
-                tier,
-                self.required,
-                recent,
-                self.options.eviction_policy(),
-            )
-        };
+    /// The live manager supplies indexed queries under the same catalog lock.
+    pub(super) fn next_with_lookups<E>(
+        &self,
+        victim: impl Fn(CacheTier, usize) -> Option<CacheBlockId>,
+        demotion_pending: impl FnOnce() -> bool,
+        backed: impl FnOnce(&CacheBlockId) -> bool,
+        host_capacity: impl FnOnce(&CacheBlockId) -> Result<u64, E>,
+        spill_pending: impl Fn() -> bool,
+    ) -> Result<CacheRebalanceAction, E> {
+        use CacheRebalanceAction as Action;
         let evict_host = || {
             victim(CacheTier::Host, 0)
                 .map(|id| Action::ReleaseHost { id, urgent: true })
@@ -179,10 +189,7 @@ impl CacheRebalance<'_> {
         let pool_device_over = self.pool.current_device_bytes > self.pool.limits.device_bytes();
         let attributed_layer = self.required.map(|id| id.global_layer);
         if local_device_over || pool_device_over {
-            if pages
-                .clone()
-                .any(|page| page.phase == CacheStoragePhase::DemotingToHost)
-            {
+            if demotion_pending() {
                 return Ok(Action::SettleDemotion);
             }
             let Some(id) =
@@ -210,7 +217,7 @@ impl CacheRebalance<'_> {
                     needs_live_disk: false,
                 }));
             };
-            if pages.clone().any(|page| page.id == &id && page.backed) {
+            if backed(&id) {
                 return Ok(Action::ReleaseDevice(id));
             }
             let capacity = host_capacity(&id)?;

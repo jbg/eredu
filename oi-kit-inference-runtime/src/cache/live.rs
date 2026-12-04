@@ -471,10 +471,10 @@ pub use prompt_cache::{
     CacheExport, CacheRestore, LoadedPromptCacheStateTensor, PromptCacheStateArray, RestoreCache,
     RestoredCache,
 };
-use reporting::update_report_totals;
+use reporting::publish_usage;
 use state::*;
 pub use stream::{CacheAttentionRead, CacheStreamCheckpoint, CacheStreamState, LiveCacheStream};
-use transitions::{eviction_candidate, HostDemotionProgress, PendingCacheOperation};
+use transitions::{HostDemotionProgress, PendingCacheOperation};
 
 /// Storage that the portable driver can open for an admitted mutable state.
 pub trait SelectedLiveCache: Sized {

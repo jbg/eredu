@@ -97,11 +97,17 @@ impl<M: LiveCacheBackend> DiskWriteCommit<M> {
         if generation != self.key.generation {
             return staged.map(|_| DiskResult::Write);
         }
-        let record = state.blocks.get_mut(&self.key.id);
-        let bytes = record.as_ref().map_or(0, |record| record.bytes);
+        let bytes = state
+            .blocks
+            .get(&self.key.id)
+            .map_or(0, |record| record.bytes);
         let result = staged.and_then(|staged| {
-            staged
-                .publish(generation, record.map(|record| &mut record.physical))
+            state
+                .blocks
+                .edit(&self.key.id, |record| {
+                    staged.publish(generation, Some(&mut record.physical))
+                })
+                .unwrap_or(Ok(false))
                 .map_err(|error| Arc::new(error.into()))
         });
         match &result {
@@ -114,15 +120,15 @@ impl<M: LiveCacheBackend> DiskWriteCommit<M> {
             }
             Ok(false) => {}
             Err(error) => {
-                if let Some(record) = state.blocks.get_mut(&self.key.id) {
-                    record.physical.fail_io_if_matches(&self.key);
-                }
+                state.blocks.edit(&self.key.id, |record| {
+                    record.physical.fail_io_if_matches(&self.key)
+                });
                 state.telemetry.report.failures += 1;
                 state.layer_activity_mut(self.key.id.global_layer).failures += 1;
                 state.background_disk_error = Some(Arc::clone(error));
             }
         }
-        update_report_totals(&mut state);
+        publish_usage(&mut state);
         result.map(|_| DiskResult::Write)
     }
 }
@@ -145,11 +151,11 @@ impl<M: LiveCacheBackend> Drop for DiskWriteCommit<M> {
         {
             return;
         }
-        if let Some(record) = state.blocks.get_mut(&self.key.id) {
-            record.physical.fail_io_if_matches(&self.key);
-        }
+        state.blocks.edit(&self.key.id, |record| {
+            record.physical.fail_io_if_matches(&self.key)
+        });
         if state.host_write_reservations.remove(&self.key).is_some() {
-            update_report_totals(&mut state);
+            publish_usage(&mut state);
         }
     }
 }
