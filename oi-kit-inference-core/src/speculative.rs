@@ -2687,7 +2687,6 @@ where
     let mut sequence = sequence.clone();
     let mut constraint = constraint.fork().map_err(SpeculativeDriverError::Output)?;
     let mut target_randomness = target_randomness.cloned();
-    let mut history = sequence.tokens().to_vec();
     let mut round = crate::generation::VerificationCursor::new(proposal_count)
         .map_err(SpeculativeDriverError::Generation)?;
     let mut finish_reason = None;
@@ -2697,7 +2696,7 @@ where
         let target = sampler.process_logits(
             &raw,
             temperature,
-            &history,
+            sequence.tokens(),
             SamplingPlacement::Target,
             context,
         )?;
@@ -2717,7 +2716,6 @@ where
                     SamplingPlacement::Target,
                     context,
                 )?;
-                history.push(proposal.token);
                 finish_reason = commit_terminal_token(
                     &mut sequence,
                     &mut sampler,
@@ -2770,7 +2768,7 @@ where
         let target = sampler.process_logits(
             &raw,
             temperature,
-            &history,
+            sequence.tokens(),
             SamplingPlacement::Target,
             context,
         )?;
@@ -3053,15 +3051,6 @@ where
             runtime
                 .observe_lifecycle(SpeculativeLifecycleStage::Observation)
                 .map_err(SpeculativeDriverError::Output)?;
-            let mut canonical_proposal_prefix = runtime.sequence().tokens().to_vec();
-            canonical_proposal_prefix.extend(
-                block
-                    .as_ref()
-                    .expect("pending draft")
-                    .proposals
-                    .iter()
-                    .map(|proposal| proposal.token),
-            );
             let resolved = resolve_round::<E, S, C>(
                 executor,
                 verification.as_ref().expect("pending verification"),
@@ -3073,9 +3062,12 @@ where
                 temperature,
                 context,
             )?;
+            // A bonus follows full acceptance, so the accepted prefix is exactly
+            // the history assumed by the optimistic branch before that bonus.
+            let prefix_end = runtime.sequence().tokens().len() + resolved.accepted_proposals;
             let continuation = resolve_optimistic_branch(
                 optimistic.take(),
-                &canonical_proposal_prefix,
+                &resolved.sequence.tokens()[..prefix_end],
                 resolved.bonus_token,
                 resolved.finish_reason.is_some(),
                 &mut stats,
