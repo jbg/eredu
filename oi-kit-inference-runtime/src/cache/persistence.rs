@@ -740,10 +740,12 @@ pub fn inspect_prompt_cache(
     directory: impl AsRef<Path>,
 ) -> Result<PromptCacheManifest, PromptCachePersistenceError> {
     let directory = resolve_prompt_cache_root(directory.as_ref())?;
-    inspect_prompt_cache_generation(&directory)
+    let manifest = read_prompt_cache_manifest(&directory)?;
+    validate_prompt_cache_manifest(&directory, &manifest)?;
+    Ok(manifest)
 }
 
-fn inspect_prompt_cache_generation(
+fn read_prompt_cache_manifest(
     directory: &Path,
 ) -> Result<PromptCacheManifest, PromptCachePersistenceError> {
     let manifest_path = directory.join("manifest.json");
@@ -768,10 +770,7 @@ fn inspect_prompt_cache_generation(
     if schema_version != PROMPT_CACHE_SCHEMA_VERSION {
         return Err(PromptCacheError::UnsupportedSchema(schema_version).into());
     }
-    let manifest =
-        serde_json::from_value(value).map_err(PromptCachePersistenceError::ManifestJson)?;
-    validate_prompt_cache_manifest(directory, &manifest)?;
-    Ok(manifest)
+    serde_json::from_value(value).map_err(PromptCachePersistenceError::ManifestJson)
 }
 
 /// Resolves the active immutable generation selected by the durable pointer.
