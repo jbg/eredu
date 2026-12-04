@@ -123,7 +123,7 @@ fn build_gpt(
             metadata
                 .get("tokenizer.ggml.pre")
                 .and_then(GgufMetadataValue::as_str),
-            Some("gpt-4o" | "inkling2"),
+            Some("gpt-4o" | "inkling2" | "qwen4"),
         ))
         .fuse_unk(true);
     if let Some(unknown) = special_token(metadata, tokens, "unknown_token_id")? {
@@ -190,6 +190,17 @@ fn build_gpt(
         tokenizer.with_pre_tokenizer(Some(PreTokenizerSequence::new(vec![
             PreTokenizerWrapper::Split(Split::new(
                 SplitPattern::Regex(LFM2_PATTERN.into()),
+                SplitDelimiterBehavior::Isolated,
+                false,
+            )?),
+            PreTokenizerWrapper::ByteLevel(ByteLevel::new(false, false, false)),
+        ])));
+    } else if pre_tokenizer == "qwen4" {
+        // The Qwen4 reference tokenizer is tiktoken-based and does not normalize.
+        const QWEN4_PATTERN: &str = r"(?i:'s|'t|'re|'ve|'m|'ll|'d)|[^\r\n\p{L}\p{N}]?[\p{L}\p{M}]+|\p{N}| ?[^\s\p{L}\p{M}\p{N}]+[\r\n]*|\s*[\r\n]+|\s+(?!\S)|\s+";
+        tokenizer.with_pre_tokenizer(Some(PreTokenizerSequence::new(vec![
+            PreTokenizerWrapper::Split(Split::new(
+                SplitPattern::Regex(QWEN4_PATTERN.into()),
                 SplitDelimiterBehavior::Isolated,
                 false,
             )?),
@@ -990,6 +1001,66 @@ mod tests {
             assert!(serialized.contains(r"\\p{N}{1,3}"));
             assert!(serialized.contains("ByteLevel"));
         }
+    }
+
+    #[test]
+    fn qwen4_keeps_marks_in_words_and_emits_vocabulary_words_directly() {
+        // Byte-level vocabulary in byte order, then extra pieces. The expected IDs
+        // are llama.cpp 1579b025's `llama-tokenize` output for a GGUF carrying
+        // exactly this vocabulary, these merges and `tokenizer.ggml.pre = qwen4`.
+        let mut byte_level = Vec::new();
+        let mut unprintable = 0;
+        for byte in 0..=255u32 {
+            if matches!(byte, 33..=126 | 161..=172 | 174..=255) {
+                byte_level.push(char::from_u32(byte).unwrap().to_string());
+            } else {
+                byte_level.push(char::from_u32(256 + unprintable).unwrap().to_string());
+                unprintable += 1;
+            }
+        }
+        let mark = "\u{cc}\u{123}";
+        let mut tokens = byte_level;
+        tokens.extend(["ab", "abc", &format!("a{mark}"), mark, "<|end|>"].map(str::to_owned));
+        let mut token_types = vec![1; tokens.len()];
+        token_types[260] = 3;
+        let metadata = HashMap::from([
+            (
+                "general.architecture".into(),
+                GgufMetadataValue::String("qwen4exp".into()),
+            ),
+            (
+                "tokenizer.ggml.model".into(),
+                GgufMetadataValue::String("gpt2".into()),
+            ),
+            (
+                "tokenizer.ggml.pre".into(),
+                GgufMetadataValue::String("qwen4".into()),
+            ),
+            (
+                "tokenizer.ggml.tokens".into(),
+                GgufMetadataValue::Array(GgufMetadataArray::String(tokens)),
+            ),
+            (
+                "tokenizer.ggml.token_type".into(),
+                GgufMetadataValue::Array(GgufMetadataArray::Int32(token_types)),
+            ),
+            (
+                "tokenizer.ggml.merges".into(),
+                GgufMetadataValue::Array(GgufMetadataArray::String(
+                    ["a b", "\u{cc} \u{123}", &format!("a {mark}")]
+                        .map(str::to_owned)
+                        .to_vec(),
+                )),
+            ),
+        ]);
+        let tokenizer = from_metadata(&metadata).unwrap().unwrap().tokenizer;
+        let input = "abc a\u{301}bc 12 abc<|end|>";
+        let encoded = tokenizer.encode(input, false).unwrap();
+        assert_eq!(
+            encoded.get_ids(),
+            &[257, 32, 258, 98, 99, 32, 49, 50, 32, 256, 99, 260]
+        );
+        assert_eq!(tokenizer.decode(encoded.get_ids(), false).unwrap(), input);
     }
 
     #[test]
