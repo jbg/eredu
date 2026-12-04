@@ -6973,6 +6973,24 @@ pub trait Tensor: Clone + Debug + Sized + 'static {
     fn squeeze_axes(&self, axes: &[i32], context: &Self::Context) -> Result<Self, Error>;
     /// Creates a tensor view using backend-neutral axis indexes.
     fn index(&self, indexes: &[Index], context: &Self::Context) -> Result<Self, Error>;
+    /// Reverses the order of elements along the final axis of a nonscalar tensor.
+    fn reverse_last_axis(&self, context: &Self::Context) -> Result<Self, Error> {
+        let &length = self
+            .shape()
+            .last()
+            .ok_or_else(|| Error::backend("cannot reverse a scalar"))?;
+        if length <= 1 {
+            return Ok(self.clone());
+        }
+        let mut indices = Vec::new();
+        indices.try_reserve_exact(length as usize)?;
+        indices.extend((0..length).rev());
+        self.take_axis(
+            &Self::from_i32_slice(&indices, &[length], context)?,
+            -1,
+            context,
+        )
+    }
     /// Bounds retained storage by this tensor's logical payload plus bounded
     /// backend allocation overhead, preserving shape, dtype and values. Unlike
     /// a view or clone, it cannot retain storage proportional to a larger source.

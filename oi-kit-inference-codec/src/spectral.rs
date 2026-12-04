@@ -141,6 +141,7 @@ impl<T: Tensor> PeriodicHannStft<T> {
             .cast_float(TensorElementType::F32, context)?
             .squeeze_axes(&[1], context)?;
         let padded = match self.endpoints {
+            _ if left == 0 && right == 0 => input,
             AnalysisEndpoints::Zero => {
                 T::pad(&input, &[(0, 0), (left, right)], PadMode::Constant, context)?
             }
@@ -151,22 +152,14 @@ impl<T: Tensor> PeriodicHannStft<T> {
                         "reflective STFT padding must be smaller than the waveform",
                     ));
                 }
-                let indices = (-left..samples + right)
-                    .map(|i| {
-                        if i < 0 {
-                            -i
-                        } else if i >= samples {
-                            samples - 2 - (i - samples)
-                        } else {
-                            i
-                        }
-                    })
-                    .collect::<Vec<_>>();
-                input.take_axis(
-                    &T::from_i32_slice(&indices, &[samples + left + right], context)?,
-                    1,
-                    context,
-                )?
+                let reflected = |start, end| {
+                    input
+                        .index(&[Index::Full, Index::Range(start, end)], context)?
+                        .reverse_last_axis(context)
+                };
+                let prefix = reflected(1, 1 + left)?;
+                let suffix = reflected(samples - 1 - right, samples - 1)?;
+                T::concatenate(&[prefix, input, suffix], 1, context)?
             }
         };
         let framed = padded

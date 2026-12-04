@@ -556,6 +556,17 @@ impl Tensor for MlxTensor {
         )
     }
 
+    fn reverse_last_axis(&self, context: &Self::Context) -> Result<Self, Error> {
+        use safemlx::ops::indexing::{Ellipsis, IntoStrideBy};
+        if self.shape().is_empty() {
+            return Err(Error::backend("cannot reverse a scalar"));
+        }
+        tensor(
+            self.0
+                .try_index_device((Ellipsis, (..).stride_by(-1)), context),
+        )
+    }
+
     fn supports_row_selection(context: &Self::Context) -> bool {
         context
             .get_device()
