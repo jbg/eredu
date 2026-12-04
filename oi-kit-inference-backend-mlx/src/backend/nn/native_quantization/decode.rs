@@ -173,14 +173,41 @@ pub(super) fn native_grouped_linear_cpu(
         let outputs = &mut output[start * rows..end * rows];
         for output_row in 0..weight.rows {
             weight.decode_row(&packed, group, output_row, &mut weights)?;
-            for (input, output) in inputs
-                .chunks_exact(columns)
-                .zip(outputs.chunks_exact_mut(rows))
-            {
-                output[output_row as usize] = dot_f32(input, &weights);
-            }
+            project_decoded_row(inputs, &weights, outputs, rows, output_row as usize);
         }
         start = end;
     }
     Array::from_slice(&output, &[input.dim(0), weight.rows]).copy(stream)
+}
+
+// Accumulate independent routes together so they share the weight load and
+// each keeps its original column-order FMA chain.
+fn project_decoded_row(
+    inputs: &[f32],
+    weights: &[f32],
+    outputs: &mut [f32],
+    rows: usize,
+    row: usize,
+) {
+    let width = weights.len();
+    let mut batches = inputs.chunks_exact(4 * width);
+    let mut destinations = outputs.chunks_exact_mut(4 * rows);
+    for (inputs, outputs) in batches.by_ref().zip(destinations.by_ref()) {
+        let mut sums = [0.0; 4];
+        for (col, &weight) in weights.iter().enumerate() {
+            for lane in 0..4 {
+                sums[lane] = inputs[lane * width + col].mul_add(weight, sums[lane]);
+            }
+        }
+        for (values, sum) in outputs.chunks_exact_mut(rows).zip(sums) {
+            values[row] = sum;
+        }
+    }
+    for (input, output) in batches
+        .remainder()
+        .chunks_exact(width)
+        .zip(destinations.into_remainder().chunks_exact_mut(rows))
+    {
+        output[row] = dot_f32(input, weights);
+    }
 }
