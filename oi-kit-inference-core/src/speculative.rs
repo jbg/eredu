@@ -444,6 +444,24 @@ pub struct SpeculativeStats {
 }
 
 impl SpeculativeStats {
+    // Candidate counters include prior rounds. Only newly accepted lengths are
+    // staged, so a failed verification leaves the request's history intact.
+    fn stage_round(&self) -> Self {
+        Self {
+            accept_lens: Vec::new(),
+            ..*self
+        }
+    }
+
+    fn commit_round(&mut self, round: Self) {
+        let mut accept_lens = std::mem::take(&mut self.accept_lens);
+        accept_lens.extend(round.accept_lens);
+        *self = Self {
+            accept_lens,
+            ..round
+        };
+    }
+
     /// Host time from lane submission to first commitment, before publication.
     /// No draft proposal or visible-text event starts this metric. Preparation
     /// and time queued before submission are included in the terminal output's
@@ -4370,14 +4388,14 @@ where
                     &mut self.cache,
                     pending,
                     &mut self.runtime,
-                    self.stats.clone(),
+                    self.stats.stage_round(),
                     options
                         .completion_wait()
                         .map_err(SpeculativeDriverError::Generation)?,
                     context,
                 )
             })?;
-            self.stats = stats;
+            self.stats.commit_round(stats);
             self.transition(SpeculativeRequestStatus::Cancelled)?;
             self.stats.elapsed = self.started.elapsed();
             return Ok(());
@@ -4390,7 +4408,7 @@ where
                 &mut self.runtime,
                 self.target_randomness.as_ref(),
                 self.config.temperature,
-                self.stats.clone(),
+                self.stats.stage_round(),
                 options,
                 context,
             )
@@ -4398,7 +4416,7 @@ where
         self.target_state = Some(published.target_state);
         self.pending_committed_tokens = published.pending_committed_tokens;
         self.target_randomness = published.target_randomness;
-        self.stats = published.stats;
+        self.stats.commit_round(published.stats);
         match published.status {
             SpeculativePublicationStatus::Continue(continuation) => {
                 self.block = continuation.into_block();
