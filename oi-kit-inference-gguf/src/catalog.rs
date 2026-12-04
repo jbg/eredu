@@ -433,7 +433,7 @@ impl Checkpoint {
                 "selected tensor is not present in checkpoint",
             ));
         }
-        validate_logical_names(self.tensors())?;
+        validate_logical_names(&self.shards)?;
         Ok(self)
     }
 
@@ -571,17 +571,18 @@ impl Checkpoint {
                     )));
                 }
             }
-            validate_logical_names(tensors.iter())?;
+            let shard = CatalogShard {
+                path: path.to_path_buf(),
+                split_no: 0,
+                version: first.version(),
+                endian: first.endian(),
+                alignment: first.alignment(),
+                tensors,
+            };
+            validate_logical_names(std::slice::from_ref(&shard))?;
             return Ok(Self {
-                physical_tensor_count: tensors.len(),
-                shards: Arc::new([CatalogShard {
-                    path: path.to_path_buf(),
-                    split_no: 0,
-                    version: first.version(),
-                    endian: first.endian(),
-                    alignment: first.alignment(),
-                    tensors,
-                }]),
+                physical_tensor_count: shard.tensors.len(),
+                shards: Arc::new([shard]),
                 metadata: Arc::new(first.into_metadata()),
                 limits,
                 payload_access,
@@ -598,10 +599,10 @@ impl Checkpoint {
         let expected_tensors = required_split_value(metadata, SPLIT_TENSORS_COUNT, path)?;
         let paths = shard_paths(path, split_count)?;
         let mut shards = Vec::with_capacity(split_count);
-        let mut names = HashMap::<String, PathBuf>::new();
+        let mut names = HashMap::<String, usize>::new();
         let first_tensors = catalog_tensors(first.tensors(), first.endian(), representation)?;
         for tensor in &first_tensors {
-            names.insert(tensor.descriptor.name.clone(), path.to_path_buf());
+            names.insert(tensor.descriptor.name.clone(), 0);
         }
         let mut physical_tensor_count = first_tensors.len();
         shards.push(CatalogShard {
@@ -642,11 +643,11 @@ impl Checkpoint {
 
             let tensors = catalog_tensors(reader.tensors(), reader.endian(), representation)?;
             for tensor in &tensors {
-                let source = tensor.descriptor.name.clone();
-                if let Some(previous) = names.insert(source.clone(), shard_path.clone()) {
+                let source = &tensor.descriptor.name;
+                if let Some(previous) = names.insert(source.clone(), split_no) {
                     return Err(shard_error(format!(
                         "tensor {source:?} is duplicated across GGUF shards {:?} and {:?}",
-                        previous.display(),
+                        shards[previous].path.display(),
                         shard_path.display()
                     )));
                 }
@@ -669,7 +670,7 @@ impl Checkpoint {
                 "sharded GGUF declares {expected_tensors} tensors in {SPLIT_TENSORS_COUNT}, but {physical_tensor_count} were cataloged"
             )));
         }
-        validate_logical_names(shards.iter().flat_map(|shard| shard.tensors.iter()))?;
+        validate_logical_names(&shards)?;
         Ok(Self {
             metadata: Arc::new(metadata),
             shards: shards.into(),
@@ -1228,16 +1229,24 @@ fn explicit_quantized_tensor(
     })
 }
 
-fn validate_logical_names<'a>(tensors: impl Iterator<Item = &'a CatalogTensor>) -> Result<()> {
-    let mut owners = HashMap::<String, String>::new();
+fn validate_logical_names(shards: &[CatalogShard]) -> Result<()> {
+    let tensors = shards.iter().flat_map(|shard| &shard.tensors);
+    // Admission already checked physical names. Most encodings expose only that name.
+    if tensors.clone().all(|tensor| {
+        matches!(tensor.outputs.as_slice(), [output] if output.name == tensor.descriptor.name)
+    }) {
+        return Ok(());
+    }
+
+    let mut owners = HashMap::new();
     for tensor in tensors {
         for output in &tensor.outputs {
             if let Some(first_source) =
-                owners.insert(output.name.clone(), tensor.descriptor.name.clone())
+                owners.insert(output.name.as_str(), tensor.descriptor.name.as_str())
             {
                 return Err(Error::DuplicateLogicalTensor {
                     name: output.name.clone(),
-                    first_source,
+                    first_source: first_source.to_owned(),
                     second_source: tensor.descriptor.name.clone(),
                 });
             }
