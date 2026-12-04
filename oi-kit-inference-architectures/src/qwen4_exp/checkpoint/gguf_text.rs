@@ -1,4 +1,5 @@
-//! Text-weight contracts for llama.cpp 2145525a4081d66ff1a87cf43ef809f95a85ac0c.
+//! Text-weight contracts for llama.cpp 2145525a4081d66ff1a87cf43ef809f95a85ac0c, plus
+//! the merged shared-input projections written by later converters.
 //! Preparation is header-only; materialization is restricted to one owner/expert.
 use super::recipes::ParameterScope;
 use crate::qwen4_exp::{
@@ -41,6 +42,8 @@ struct Entry {
     scope: ParameterScope,
     expert: bool,
     transform: Transform,
+    /// Output-row range inside a merged physical tensor.
+    rows: Option<(usize, usize)>,
 }
 impl Entry {
     fn new(
@@ -56,6 +59,7 @@ impl Entry {
             scope,
             expert: false,
             transform: Transform::default(),
+            rows: None,
         }
     }
     fn offset(mut self) -> Self {
@@ -456,6 +460,68 @@ fn entries(parameters: &TargetParameters) -> Result<Vec<Entry>, String> {
     }
     Ok(e)
 }
+/// Projections that current llama.cpp converters publish as one tensor whose
+/// output rows are the members' rows in this order.
+const MERGED_ROWS: [(&str, [&str; 2]); 4] = [
+    ("hc_attn_down_inject", ["hc_attn_down", "hc_attn_inject"]),
+    ("hc_ffn_down_inject", ["hc_ffn_down", "hc_ffn_inject"]),
+    ("attn_qkv_gate", ["attn_qkv", "attn_gate"]),
+    ("ssm_beta_alpha", ["ssm_beta", "ssm_alpha"]),
+];
+/// Points member entries at a published merged tensor and its row range. A layer
+/// must use either the merged tensor or all of its members, never both.
+fn use_merged_rows(entries: &mut [Entry], checkpoint: &Checkpoint) -> Result<(), String> {
+    let descriptors: BTreeMap<&str, _> = checkpoint
+        .tensors()
+        .map(|t| (t.descriptor().name.as_str(), t.descriptor()))
+        .collect();
+    let present: BTreeSet<&str> = descriptors.keys().copied().collect();
+    let layers: BTreeSet<String> = entries
+        .iter()
+        .filter_map(|e| {
+            let rest = e.physical.strip_prefix("blk.")?;
+            Some(format!("blk.{}", rest.split_once('.')?.0))
+        })
+        .collect();
+    for layer in layers {
+        for (merged, members) in MERGED_ROWS {
+            let merged = format!("{layer}.{merged}.weight");
+            let Some(descriptor) = descriptors.get(merged.as_str()) else {
+                continue;
+            };
+            // Members read whole encoded rows, so each row must consist of
+            // complete native blocks.
+            let (block, _) = descriptor
+                .ggml_type
+                .block_and_bytes()
+                .map_err(|e| e.to_string())?;
+            if !descriptor
+                .dimensions
+                .first()
+                .is_some_and(|width| width.is_multiple_of(block))
+            {
+                return Err(format!(
+                    "{merged} rows are not whole {block}-value GGUF blocks"
+                ));
+            }
+            let mut start = 0;
+            for member in members {
+                let physical = format!("{layer}.{member}.weight");
+                if present.contains(physical.as_str()) {
+                    return Err(format!("GGUF contains both {merged} and {physical}"));
+                }
+                let entry = entries
+                    .iter_mut()
+                    .find(|e| e.physical == physical && e.shape.len() == 2)
+                    .ok_or_else(|| format!("{merged} has no declared {member} projection"))?;
+                entry.physical = merged.clone();
+                entry.rows = Some((start, start + entry.shape[0]));
+                start += entry.shape[0];
+            }
+        }
+    }
+    Ok(())
+}
 /// Metadata-only text layout, representation and recipe authority. Binding consumes
 /// an existing exact source; this plan never opens a store or reads tensor payloads.
 #[derive(Clone)]
@@ -509,6 +575,7 @@ impl GgufTextPlan {
         }
         let parameters = Arc::new(super::schema::target_parameters(&config).map_err(fail)?);
         let mut entries = entries(&parameters).map_err(fail)?;
+        use_merged_rows(&mut entries, checkpoint).map_err(fail)?;
         // The published gate is [1,h]; accept its equivalent squeezed vector too.
         for entry in &mut entries {
             if entry.canonical.ends_with(".shared_expert_gate.weight")
@@ -593,8 +660,24 @@ impl GgufTextPlan {
             .clone()
             .into_tensor_representation(decoded, QuantizedTensorRepresentation::DecodedF32)
             .map_err(|e| fail(e.to_string()))?;
+        let mut merged_shapes = BTreeMap::<&str, Vec<usize>>::new();
+        for e in &entries {
+            if let Some((_, end)) = e.rows {
+                let shape = merged_shapes
+                    .entry(&e.physical)
+                    .or_insert_with(|| vec![0, e.shape[1]]);
+                if shape[1] != e.shape[1] {
+                    return Err(fail(format!(
+                        "{} members have different input widths",
+                        e.physical
+                    )));
+                }
+                shape[0] = shape[0].max(end);
+            }
+        }
         let mut constraints: Vec<_> = entries
             .iter()
+            .filter(|e| e.rows.is_none())
             .map(|e| {
                 GgufTensorConstraint::required(
                     &e.physical,
@@ -609,6 +692,13 @@ impl GgufTextPlan {
                 )
             })
             .collect();
+        constraints.extend(merged_shapes.into_iter().map(|(physical, shape)| {
+            GgufTensorConstraint::required(
+                physical,
+                shape,
+                GgufTypeConstraint::OperationClass(TensorOperation::Matrix),
+            )
+        }));
         constraints.push(table.constraint().clone());
         // All owners share one physical source; each binding projects its exact keys.
         let plan = GgufCheckpointPlan::new(
@@ -632,8 +722,11 @@ impl GgufTextPlan {
                     crate::linear_format::gguf_tensor_format(tensor, shard.endian())
                         .map_err(fail)?,
                 );
-                for output in tensor.outputs() {
-                    mapped.insert(output.name.clone(), entry.output(&output.name));
+                // Merged tensors keep their physical keys; recipes select member rows.
+                if entry.rows.is_none() {
+                    for output in tensor.outputs() {
+                        mapped.insert(output.name.clone(), entry.output(&output.name));
+                    }
                 }
             }
         }
@@ -786,15 +879,40 @@ impl GgufTextPlan {
             .iter()
             .filter(|e| e.scope == scope && !e.expert)
         {
+            let source = if e.rows.is_some() {
+                &e.physical
+            } else {
+                &e.canonical
+            };
+            let source_prefix = source.strip_suffix(".weight").unwrap_or(source);
+            let target_prefix = e.canonical.strip_suffix(".weight").unwrap_or(&e.canonical);
             let keys = self.catalog.keys();
             for key in keys.into_iter().filter(|k| {
-                *k == e.canonical
-                    || e.canonical
-                        .strip_suffix(".weight")
-                        .is_some_and(|p| *k == format!("{p}.scales") || *k == format!("{p}.biases"))
+                k == source
+                    || (source.ends_with(".weight")
+                        && (*k == format!("{source_prefix}.scales")
+                            || *k == format!("{source_prefix}.biases")))
             }) {
-                let shape = self.catalog.metadata(&key)?.logical_shape;
-                let mut recipe = Recipe::source(&key, TensorSelection::Full);
+                let mut shape = self.catalog.metadata(&key)?.logical_shape;
+                // Member rows are read directly from the merged source, together
+                // with the same rows of any scale or bias companion.
+                let selection = match e.rows {
+                    Some((start, end)) => {
+                        shape[0] = end - start;
+                        TensorSelection::Range {
+                            axis: 0,
+                            start,
+                            end,
+                        }
+                    }
+                    None => TensorSelection::Full,
+                };
+                let mut recipe = Recipe::source(&key, selection);
+                let target = if key == *source {
+                    e.canonical.clone()
+                } else {
+                    format!("{target_prefix}{}", &key[source_prefix.len()..])
+                };
                 if e.transform.neg_log {
                     recipe = Recipe::NegLog {
                         input: Box::new(recipe),
@@ -822,7 +940,7 @@ impl GgufTextPlan {
                         shape: shape.clone(),
                     };
                 }
-                result.insert(key, recipe);
+                result.insert(target, recipe);
             }
         }
         if let ParameterScope::Target(l) = scope {
