@@ -1703,19 +1703,61 @@ impl<T: Tensor> ResidualVectorQuantization<T> {
                 codes.shape()
             )));
         }
-        let mut out: Option<T> = None;
-        for (index, layer) in self.layers.iter_mut().enumerate() {
-            let code = codes.index(
-                &[Index::Full, Index::At(index as i32), Index::Full],
-                context,
-            )?;
-            let quantized = layer.decode_one(&code, context)?;
-            out = Some(match out {
-                None => quantized,
-                Some(prev) => prev.add(&quantized, context)?,
+        let tables: Vec<_> = self
+            .layers
+            .iter()
+            .map(|layer| {
+                let book = &layer._codebook;
+                (book.embedding_sum.as_ref(), book.cluster_usage.as_ref())
+            })
+            .collect();
+        let rows = i64::from(codes.dim(0)) * i64::from(codes.dim(2));
+        let sparse = tables
+            .first()
+            .and_then(|(sum, _)| sum.shape().first())
+            .is_some_and(|&bins| {
+                // All gathered sums plus one normalized output fit in one full table,
+                // even on backends that materialize the whole bank immediately.
+                rows <= i64::from(bins) / (i64::from(codes.dim(1)) + 1)
+                    && tables.iter().all(|(sum, usage)| {
+                        matches!(sum.shape(), [n, _] if *n == bins) && usage.shape() == [bins]
+                    })
             });
-        }
-        out.ok_or_else(|| Error::InvalidShape("Mimi RVQ has no layers".into()))
+        let sum = if sparse {
+            let ids = codes.swap_axes(0, 1, context)?;
+            let pairs = T::gather_paired_rows(&tables, &ids, context)?;
+            Self::sum_embeddings(
+                pairs
+                    .into_iter()
+                    .map(|(sum, usage)| EuclideanCodebook::normalize(&sum, &usage, context)),
+                context,
+            )?
+        } else {
+            Self::sum_embeddings(
+                self.layers.iter().enumerate().map(|(index, layer)| {
+                    let ids = codes.index(
+                        &[Index::Full, Index::At(index as i32), Index::Full],
+                        context,
+                    )?;
+                    Ok(layer
+                        ._codebook
+                        .embedding(context)?
+                        .take_axis(&ids, 0, context)?)
+                }),
+                context,
+            )?
+        };
+        Ok(sum.swap_axes(1, 2, context)?)
+    }
+
+    fn sum_embeddings(
+        mut rows: impl Iterator<Item = Result<T, Error>>,
+        context: &T::Context,
+    ) -> Result<T, Error> {
+        let first = rows
+            .next()
+            .ok_or_else(|| Error::InvalidShape("Mimi RVQ has no layers".into()))??;
+        rows.try_fold(first, |sum, row| Ok(sum.add(&row?, context)?))
     }
 }
 
@@ -1732,13 +1774,6 @@ impl<T: Tensor> VectorQuantization<T> {
         Ok(Self {
             _codebook: EuclideanCodebook::unloaded(spec, context)?,
         })
-    }
-
-    fn decode_one(&mut self, codes: &T, context: &T::Context) -> Result<T, Error> {
-        self._codebook
-            .decode(codes, context)?
-            .swap_axes(1, 2, context)
-            .map_err(Into::into)
     }
 }
 
@@ -1764,12 +1799,18 @@ impl<T: Tensor> EuclideanCodebook<T> {
     }
 
     fn embedding(&self, context: &T::Context) -> Result<T, Error> {
-        let usage = self
-            .cluster_usage
-            .as_ref()
+        Self::normalize(
+            self.embedding_sum.as_ref(),
+            self.cluster_usage.as_ref(),
+            context,
+        )
+    }
+
+    fn normalize(sum: &T, usage: &T, context: &T::Context) -> Result<T, Error> {
+        let usage = usage
             .maximum_scalar(EPSILON, context)?
-            .expand_dims(1, context)?;
-        Ok(self.embedding_sum.as_ref().divide(&usage, context)?)
+            .expand_dims(-1, context)?;
+        Ok(sum.divide(&usage, context)?)
     }
 
     /// Returns the nearest codes and the same normalized table for the residual update.
@@ -1795,22 +1836,6 @@ impl<T: Tensor> EuclideanCodebook<T> {
         let codes =
             T::argmin_axis(&dists, -1, false, context)?.reshape(&[batch, frames], context)?;
         Ok((codes, embedding))
-    }
-
-    fn decode(&self, codes: &T, context: &T::Context) -> Result<T, Error> {
-        if codes.shape().len() != 2 {
-            return Err(Error::InvalidShape(format!(
-                "Mimi codebook decode expects [batch, frames], got {:?}",
-                codes.shape()
-            )));
-        }
-        let batch = codes.dim(0);
-        let frames = codes.dim(1);
-        let embedding = self.embedding(context)?;
-        let flat = codes.reshape(&[batch * frames], context)?;
-        Ok(embedding
-            .take_axis(&flat, 0, context)?
-            .reshape(&[batch, frames, embedding.dim(1)], context)?)
     }
 }
 
