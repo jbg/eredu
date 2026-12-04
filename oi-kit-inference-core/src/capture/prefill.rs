@@ -45,6 +45,22 @@ impl AdmittedCapturePlan {
         }
         let mut projected = self.clone();
         for (selection, point) in projected.plan.selections.iter_mut().zip(&projected.points) {
+            if let CaptureTransform::TokenScores {
+                position: Some(row),
+                ..
+            } = &mut selection.transform
+            {
+                if selection.schedule.includes(CapturePhase::Prefill, 0) && *row >= span.total {
+                    return Err(CaptureError::Invalid(
+                        "selected score position lies outside the prompt".into(),
+                    ));
+                }
+                if (span.start..span.end).contains(row) {
+                    *row -= span.start;
+                } else {
+                    selection.schedule.prefill = false;
+                }
+            }
             for slice in &mut selection.slices {
                 let axis = point
                     .axes

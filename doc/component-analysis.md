@@ -215,7 +215,9 @@ signed summation; it is not inference or attribution policy in the backend.
 up to 64 selected raw scores, their strongest different-token competitors,
 competition ranks and full-model-vocabulary log probabilities for the selected row.
 An explicit zero-based `position` selects a sequence row; `None` selects the final
-row. The position must exist in each captured invocation.
+row. In chunked ordinary prefill, the position is absolute in the admitted prompt
+and selects a row in the corresponding physical span. In decode and independently
+shaped captures, the position must exist in each selected invocation.
 It performs no sampling or forcing. The distribution includes every model output
 ID; tokenizer and grammar membership are reported separately. Nonlinear output
 transforms already applied by the architecture are included in these scores.

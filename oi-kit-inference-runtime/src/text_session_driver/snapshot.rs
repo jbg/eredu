@@ -367,10 +367,8 @@ where
                     [],
                 )
                 .map_err(BackendFailure::from_error)?];
-                let input = match prompt.cache_identity() {
-                    Some(identity) => super::TextPromptView::with_cache_identity(&parts, identity),
-                    None => super::TextPromptView::new(&parts),
-                };
+                let mut input = prompt.borrowed();
+                input.parts = &parts;
                 super::PreparedTextPrompt::from(input)
             } else {
                 B::complete_prompt_tensors(prompt.borrowed().parts.iter().flat_map(|part| {

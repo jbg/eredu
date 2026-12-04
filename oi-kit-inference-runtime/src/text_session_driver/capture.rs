@@ -229,6 +229,24 @@ pub fn prepared_prompt_capture_shape(
     Ok((sequence, media))
 }
 
+/// Binds decoder records to their absolute range. Ingress steps have no decoder span.
+pub(super) fn project_retained_prefill_step(
+    capture: &mut CaptureSession,
+    cursor: &ErasedPrefillCursor,
+    step: &crate::prefill::PrefillStep,
+) -> Result<(), BackendFailure> {
+    if let crate::prefill::PrefillStep::Decoder(range) = step {
+        capture
+            .set_prefill_span(CapturePrefillSpan {
+                start: range.start as u64,
+                end: range.end as u64,
+                total: cursor.token_count() as u64,
+            })
+            .map_err(|error| BackendFailure::from(error).with_model_state_preserved(true))?;
+    }
+    Ok(())
+}
+
 /// Exact decoder span of a retained prompt, when it differs from full prefill.
 pub fn retained_prefill_span(
     cursor: &ErasedPrefillCursor,

@@ -207,17 +207,25 @@ where
     S: crate::RuntimeState<B>,
     A: CompositeArchitecture<B, S>,
 {
+    // A fragment's tensors describe this invocation. Its optional cache identity
+    // describes the complete prefix and may only be published after the final fragment.
+    let fragment = input.is_prefill_fragment();
     let prepared = M::prepared_input(input)?;
     let (admitted, identity) =
         crate::composite_execution::admit_selected_composite_input::<A, B, S>(
             admission,
             processor,
             &prepared,
-            input.cache_identity(),
-            fingerprint_text,
+            input.cache_identity().filter(|_| !fragment),
+            fingerprint_text && !fragment,
             &M::tensor_input_inspector(),
         )
         .map_err(BackendFailure::from_error)?;
+    let identity = if fragment {
+        input.cache_identity().cloned()
+    } else {
+        identity
+    };
     Ok((prepared, admitted, identity))
 }
 
@@ -718,22 +726,15 @@ where
         let prepared = prepare_composite_prompt::<A, B, S, M>(
             &self.ingress.admission,
             &self.ingress.processor,
-            if input.is_prefill_fragment() {
-                TextPromptView::new(input.parts)
-            } else {
-                input
-            },
+            input,
             true,
         )
         .map_err(Into::into);
-        let fragment_identity = input
-            .is_prefill_fragment()
-            .then(|| input.cache_identity().cloned());
         let output = self
             .execute_composite_text(
                 CompositeTextInvocation::FinalPositionPrefill {
                     prompt: prepared,
-                    fragment_identity,
+                    fragment_identity: None,
                 },
                 stream,
                 &mut crate::NoopObserver,
