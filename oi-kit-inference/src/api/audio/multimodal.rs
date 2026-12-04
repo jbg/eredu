@@ -131,7 +131,7 @@ impl<'a, F: RealtimeBackendFactory<Mechanisms: MediaGraphMechanisms>>
                 .start(&mechanisms, &mut |text| encode(&self.tokenizer, text))
                 .map_err(AudioTaskError::from)?,
         );
-        let decoder = TextDecoder::from_shared_tokenizer(self.tokenizer.shared_tokenizer(), true);
+        let decoder = TextDecoder::from_shared_tokenizer(self.tokenizer.reader(), true);
         Ok(AudioTaskSession::from_bound(session, decoder, None, false))
     }
 }

@@ -214,10 +214,8 @@ where
         .with_forecast_profiles(forecast_profiles)
         .with_vocabulary(
             self.tokenizer
-                .get_vocab(true)
-                .values()
-                .copied()
-                .max()
+                .reader()
+                .max_token_id()
                 .map_or(0, |id| id as usize + 1),
         );
         #[cfg(feature = "tensor-capture")]

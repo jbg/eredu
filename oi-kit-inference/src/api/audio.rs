@@ -169,7 +169,7 @@ impl<'a, F: RealtimeBackendFactory<Mechanisms: MediaGraphMechanisms>> PreparedAu
         } else {
             Prompt::Transcribe
         };
-        let decoder = TextDecoder::from_shared_tokenizer(tokenizer.shared_tokenizer(), true);
+        let decoder = TextDecoder::from_shared_tokenizer(tokenizer.reader(), true);
         Ok(Self {
             factory,
             selected: PreparedResidentAudio::select(

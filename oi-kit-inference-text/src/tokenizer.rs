@@ -4,7 +4,7 @@ use std::{
     ops::{Deref, DerefMut},
     path::Path,
     str::FromStr,
-    sync::Arc,
+    sync::{Arc, OnceLock},
 };
 
 use minijinja::{Environment, Template};
@@ -157,9 +157,45 @@ impl ModelChatTemplate {
 /// Wrapper around [`tokenizers::Tokenizer`] and [`minijinja::Environment`]
 /// providing more utilities.
 pub struct Tokenizer {
-    inner: Arc<tokenizers::Tokenizer>,
+    inner: Arc<TokenizerReader>,
     env: Environment<'static>,
     template_kwargs: serde_json::Map<String, serde_json::Value>,
+}
+
+/// Immutable tokenization configuration and its lazily computed vocabulary bounds.
+#[derive(Clone)]
+pub struct TokenizerReader {
+    tokenizer: Arc<tokenizers::Tokenizer>,
+    bounds: OnceLock<Option<(u32, usize)>>,
+}
+
+impl Deref for TokenizerReader {
+    type Target = tokenizers::Tokenizer;
+
+    fn deref(&self) -> &Self::Target {
+        &self.tokenizer
+    }
+}
+
+impl TokenizerReader {
+    fn vocabulary_bounds(&self) -> Option<(u32, usize)> {
+        *self.bounds.get_or_init(|| {
+            self.get_vocab(true)
+                .into_iter()
+                .map(|(token, id)| (id, token.len()))
+                .reduce(|(id, len), (next_id, next_len)| (id.max(next_id), len.max(next_len)))
+        })
+    }
+
+    /// Largest ID in the forward vocabulary, including added tokens and aliases.
+    pub fn max_token_id(&self) -> Option<u32> {
+        self.vocabulary_bounds().map(|(id, _)| id)
+    }
+
+    /// Longest vocabulary spelling in bytes, including added tokens and aliases.
+    pub fn max_token_bytes(&self) -> Option<usize> {
+        self.vocabulary_bounds().map(|(_, len)| len)
+    }
 }
 
 struct TemplateKwargs<'defaults, 'overrides> {
@@ -196,7 +232,10 @@ impl Tokenizer {
         env.set_trim_blocks(true);
         env.set_lstrip_blocks(true);
         Self {
-            inner: Arc::new(tokenizer),
+            inner: Arc::new(TokenizerReader {
+                tokenizer: Arc::new(tokenizer),
+                bounds: OnceLock::new(),
+            }),
             env,
             template_kwargs: serde_json::Map::new(),
         }
@@ -205,6 +244,11 @@ impl Tokenizer {
     /// Shares the current tokenization configuration with an independent reader.
     /// Mutating the underlying tokenizer detaches it from existing readers.
     pub fn shared_tokenizer(&self) -> Arc<tokenizers::Tokenizer> {
+        Arc::clone(&self.inner.tokenizer)
+    }
+
+    /// Shares tokenization and vocabulary bounds with an independent reader.
+    pub fn reader(&self) -> Arc<TokenizerReader> {
         Arc::clone(&self.inner)
     }
 
@@ -386,7 +430,9 @@ impl Deref for Tokenizer {
 
 impl DerefMut for Tokenizer {
     fn deref_mut(&mut self) -> &mut Self::Target {
-        Arc::make_mut(&mut self.inner)
+        let reader = Arc::make_mut(&mut self.inner);
+        reader.bounds.take();
+        Arc::make_mut(&mut reader.tokenizer)
     }
 }
 
