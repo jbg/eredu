@@ -6,7 +6,7 @@ pub use oi_kit_inference_core::residency::observations::{
     DenseResidencyMechanisms, NativeResidencyObservations,
 };
 use oi_kit_inference_core::residency::{
-    BackgroundPrefetchReport, MemoryTier, OffloadUnitId, PrefetchDemandResolution,
+    BackgroundPrefetchReport, MemoryTier, OffloadUnitId, PrefetchDemandResolution, ResidencyLedger,
 };
 
 use crate::{
@@ -309,12 +309,15 @@ impl<M: DenseStreamMechanisms> DenseStreamController<M> {
     }
 
     fn observe_group(&self, group: &str, prefill: bool) -> Result<(), DenseStreamError<M::Error>> {
-        let units = self
+        let (current, streamed) = self
             .manager
-            .residency_snapshot()
-            .map_err(DenseStreamError::Residency)?
-            .units;
-        self.telemetry.observe_group(group, prefill, &units)?;
+            .observe_ledger(|ledger| {
+                self.telemetry
+                    .measure_group(group, ledger.resident_unit_bytes())
+            })
+            .map_err(DenseStreamError::Residency)??;
+        self.telemetry
+            .record_occupancy(group, prefill, current, streamed)?;
         Ok(())
     }
 
@@ -352,9 +355,8 @@ impl<M: DenseStreamMechanisms> DenseStreamController<M> {
     ) -> Result<DenseStreamForwardGuard<M>, DenseStreamError<M::Error>> {
         let offload = self
             .manager
-            .residency_snapshot()
-            .map_err(DenseStreamError::Residency)?
-            .offload;
+            .observe_ledger(ResidencyLedger::telemetry)
+            .map_err(DenseStreamError::Residency)?;
         self.telemetry.begin_forward(prefill, &offload)?;
         Ok(DenseStreamForwardGuard {
             controller: Arc::clone(self),
@@ -371,9 +373,8 @@ impl<M: DenseStreamMechanisms> DenseStreamController<M> {
         .map_err(DenseStreamError::Residency)?;
         let offload = self
             .manager
-            .residency_snapshot()
-            .map_err(DenseStreamError::Residency)?
-            .offload;
+            .observe_ledger(ResidencyLedger::telemetry)
+            .map_err(DenseStreamError::Residency)?;
         self.telemetry.commit_forward(&offload)?;
         Ok(())
     }

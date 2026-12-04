@@ -1226,6 +1226,17 @@ impl ResidentCopyStatus {
     }
 }
 
+/// Published parameter allocations for one unit at a point in time.
+#[derive(Clone, Copy, Debug)]
+pub struct ResidentUnitBytes<'a> {
+    /// Stable identifier borrowed from the ledger or report.
+    pub id: &'a OffloadUnitId,
+    /// Allocated bytes if a host copy is published.
+    pub host: Option<u64>,
+    /// Allocated bytes if a device copy is published.
+    pub device: Option<u64>,
+}
+
 /// Point-in-time logical residency for one planned unit.
 #[derive(Debug, Clone, Eq, PartialEq, Serialize, Deserialize)]
 pub struct UnitResidencyReport {
@@ -1243,6 +1254,15 @@ pub struct UnitResidencyReport {
 }
 
 impl UnitResidencyReport {
+    /// Projects the published allocations without copying the unit identity.
+    pub fn resident_bytes(&self) -> ResidentUnitBytes<'_> {
+        ResidentUnitBytes {
+            id: &self.id,
+            host: self.host_resident.then_some(self.host_allocated_bytes),
+            device: self.device_resident.then_some(self.device_allocated_bytes),
+        }
+    }
+
     /// Stable unit identifier.
     pub fn id(&self) -> &OffloadUnitId {
         &self.id
@@ -1924,6 +1944,25 @@ impl ResidencyLedger {
     /// Returns immutable accounting telemetry.
     pub fn telemetry(&self) -> OffloadReport {
         self.telemetry.snapshot()
+    }
+
+    /// Borrows only units with published copies, in stable identifier order.
+    pub fn resident_unit_bytes(&self) -> impl Iterator<Item = ResidentUnitBytes<'_>> {
+        self.units.values().filter_map(|unit| {
+            let host = unit
+                .host
+                .and_then(LedgerCopy::status)
+                .map(ResidentCopyStatus::bytes);
+            let device = unit
+                .device
+                .and_then(LedgerCopy::status)
+                .map(ResidentCopyStatus::bytes);
+            (host.is_some() || device.is_some()).then_some(ResidentUnitBytes {
+                id: unit.spec.id(),
+                host,
+                device,
+            })
+        })
     }
 
     /// Returns logical unit reports in stable identifier order.

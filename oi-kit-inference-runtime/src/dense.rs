@@ -2,12 +2,9 @@
 
 use oi_kit_inference_core::residency::{
     BackgroundPrefetchReport, MemoryTier, OffloadReport, OffloadUnitId, ResidencyPolicy,
-    TransferDirection, UnitResidencyReport,
+    ResidentUnitBytes, TransferDirection, UnitResidencyReport,
 };
-use std::{
-    collections::{BTreeMap, BTreeSet},
-    sync::Mutex,
-};
+use std::{collections::BTreeMap, sync::Mutex};
 
 use crate::ResidencyReport;
 use oi_kit_inference_checkpoint::quantization::WeightMaterializationReport;
@@ -506,7 +503,7 @@ struct DensePassActivity {
 #[derive(Debug, Clone)]
 struct DenseExecutionGroupPlan {
     id: String,
-    units: Vec<OffloadUnitId>,
+    units: Vec<usize>,
 }
 
 #[derive(Debug, Default, Clone, Copy)]
@@ -518,6 +515,27 @@ struct DenseExecutionGroupState {
     peak_device_bytes: u64,
 }
 
+#[derive(Debug, Default)]
+struct DenseOccupancy {
+    host_layers: usize,
+    host_bytes: u64,
+    device_layers: usize,
+    device_bytes: u64,
+}
+
+impl DenseOccupancy {
+    fn add(&mut self, unit: ResidentUnitBytes<'_>) {
+        if let Some(bytes) = unit.host {
+            self.host_layers += 1;
+            self.host_bytes += bytes;
+        }
+        if let Some(bytes) = unit.device {
+            self.device_layers += 1;
+            self.device_bytes += bytes;
+        }
+    }
+}
+
 /// Backend-neutral lifecycle and aggregation state for dense-stream telemetry.
 #[derive(Debug)]
 pub struct DenseStreamTelemetry {
@@ -527,6 +545,7 @@ pub struct DenseStreamTelemetry {
     pinned_static_device_bytes: u64,
     transfer_stream_index: i32,
     groups: Vec<DenseExecutionGroupPlan>,
+    unit_indices: BTreeMap<OffloadUnitId, usize>,
     group_activity: Mutex<BTreeMap<String, DenseExecutionGroupState>>,
     pass: Mutex<DensePassState>,
 }
@@ -541,9 +560,20 @@ impl DenseStreamTelemetry {
         transfer_stream_index: i32,
         groups: impl IntoIterator<Item = (String, Vec<OffloadUnitId>)>,
     ) -> Self {
+        let mut unit_indices = BTreeMap::new();
         let groups = groups
             .into_iter()
-            .map(|(id, units)| DenseExecutionGroupPlan { id, units })
+            .map(|(id, units)| {
+                let mut units: Vec<_> = units
+                    .into_iter()
+                    .map(|unit| {
+                        let next = unit_indices.len();
+                        *unit_indices.entry(unit).or_insert(next)
+                    })
+                    .collect();
+                units.sort_unstable();
+                DenseExecutionGroupPlan { id, units }
+            })
             .collect::<Vec<_>>();
         let group_activity = groups
             .iter()
@@ -556,6 +586,7 @@ impl DenseStreamTelemetry {
             pinned_static_device_bytes,
             transfer_stream_index,
             groups,
+            unit_indices,
             group_activity: Mutex::new(group_activity),
             pass: Mutex::new(DensePassState {
                 active: None,
@@ -595,17 +626,42 @@ impl DenseStreamTelemetry {
         prefill: bool,
         units: &[UnitResidencyReport],
     ) -> Result<(), DenseStreamTelemetryError> {
+        let copies = units.iter().map(UnitResidencyReport::resident_bytes);
+        let (current, streamed) = self.measure_group(group, copies)?;
+        self.record_occupancy(group, prefill, current, streamed)
+    }
+
+    fn measure_group<'a>(
+        &self,
+        group: &str,
+        copies: impl Iterator<Item = ResidentUnitBytes<'a>>,
+    ) -> Result<(DenseOccupancy, DenseOccupancy), DenseStreamTelemetryError> {
         let plan = self
             .groups
             .iter()
             .find(|candidate| candidate.id == group)
             .ok_or_else(|| DenseStreamTelemetryError::UnknownExecutionGroup(group.to_string()))?;
-        let ids = plan.units.iter().collect::<BTreeSet<_>>();
-        let group_units = units
-            .iter()
-            .filter(|unit| ids.contains(unit.id()))
-            .collect::<Vec<_>>();
-        let (host_layers, host_bytes, device_layers, device_bytes) = occupancy(&group_units);
+        let mut current = DenseOccupancy::default();
+        let mut streamed = DenseOccupancy::default();
+        for unit in copies {
+            let Some(index) = self.unit_indices.get(unit.id) else {
+                continue;
+            };
+            if plan.units.binary_search(index).is_ok() {
+                current.add(unit);
+            }
+            streamed.add(unit);
+        }
+        Ok((current, streamed))
+    }
+
+    fn record_occupancy(
+        &self,
+        group: &str,
+        prefill: bool,
+        current: DenseOccupancy,
+        streamed: DenseOccupancy,
+    ) -> Result<(), DenseStreamTelemetryError> {
         let mut activity = self
             .group_activity
             .lock()
@@ -613,22 +669,12 @@ impl DenseStreamTelemetry {
         let state = activity
             .get_mut(group)
             .ok_or_else(|| DenseStreamTelemetryError::UnknownExecutionGroup(group.to_string()))?;
-        state.peak_host_layers = state.peak_host_layers.max(host_layers);
-        state.peak_host_bytes = state.peak_host_bytes.max(host_bytes);
-        state.peak_device_layers = state.peak_device_layers.max(device_layers);
-        state.peak_device_bytes = state.peak_device_bytes.max(device_bytes);
+        state.peak_host_layers = state.peak_host_layers.max(current.host_layers);
+        state.peak_host_bytes = state.peak_host_bytes.max(current.host_bytes);
+        state.peak_device_layers = state.peak_device_layers.max(current.device_layers);
+        state.peak_device_bytes = state.peak_device_bytes.max(current.device_bytes);
         drop(activity);
 
-        let streamed = self
-            .groups
-            .iter()
-            .flat_map(|group| group.units.iter())
-            .collect::<BTreeSet<_>>();
-        let streamed_units = units
-            .iter()
-            .filter(|unit| streamed.contains(unit.id()))
-            .collect::<Vec<_>>();
-        let (host_layers, host_bytes, device_layers, device_bytes) = occupancy(&streamed_units);
         let mut pass = self
             .pass
             .lock()
@@ -645,10 +691,13 @@ impl DenseStreamTelemetry {
             ));
         }
         active.peaks.set_peaks(
-            active.peaks.peak_host_layers().max(host_layers),
-            active.peaks.peak_host_bytes().max(host_bytes),
-            active.peaks.peak_device_layers().max(device_layers),
-            active.peaks.peak_device_bytes().max(device_bytes),
+            active.peaks.peak_host_layers().max(streamed.host_layers),
+            active.peaks.peak_host_bytes().max(streamed.host_bytes),
+            active
+                .peaks
+                .peak_device_layers()
+                .max(streamed.device_layers),
+            active.peaks.peak_device_bytes().max(streamed.device_bytes),
         );
         Ok(())
     }
@@ -707,16 +756,14 @@ impl DenseStreamTelemetry {
         residency: ResidencyReport,
         background: BackgroundPrefetchReport,
     ) -> Result<DenseDiskStreamReport, DenseStreamTelemetryError> {
-        let streamed = self
-            .groups
-            .iter()
-            .flat_map(|group| group.units.iter())
-            .collect::<BTreeSet<_>>();
-        let units = residency
-            .units()
-            .iter()
-            .map(|unit| (unit.id(), unit))
-            .collect::<BTreeMap<_, _>>();
+        let mut units = vec![None; self.unit_indices.len()];
+        let mut current = DenseOccupancy::default();
+        for unit in residency.units() {
+            if let Some(&index) = self.unit_indices.get(unit.id()) {
+                units[index] = Some(unit);
+                current.add(unit.resident_bytes());
+            }
+        }
         let pinned_device_bytes = residency
             .units()
             .iter()
@@ -729,36 +776,24 @@ impl DenseStreamTelemetry {
             .filter(|unit| unit.policy() == ResidencyPolicy::Pinned && unit.device_resident())
             .count();
         let tier_report = |tier: MemoryTier| {
-            let current = residency
-                .units()
-                .iter()
-                .filter(|unit| streamed.contains(unit.id()))
-                .filter(|unit| match tier {
-                    MemoryTier::Host => unit.host_resident(),
-                    MemoryTier::Device => unit.device_resident(),
-                    MemoryTier::Disk => false,
-                })
-                .collect::<Vec<_>>();
-            let (pinned_bytes, pinned_count) = if tier == MemoryTier::Device {
-                (pinned_device_bytes, pinned_device_count)
+            let (layers, bytes, pinned_bytes, pinned_count) = if tier == MemoryTier::Device {
+                (
+                    current.device_layers,
+                    current.device_bytes,
+                    pinned_device_bytes,
+                    pinned_device_count,
+                )
             } else {
-                (0, 0)
+                (current.host_layers, current.host_bytes, 0, 0)
             };
             DenseTierResidencyReport::new(
-                current.len(),
+                layers,
                 residency
                     .offload()
                     .peak_resident_units()
                     .get(tier)
                     .saturating_sub(pinned_count),
-                current
-                    .iter()
-                    .map(|unit| match tier {
-                        MemoryTier::Host => unit.host_allocated_bytes(),
-                        MemoryTier::Device => unit.device_allocated_bytes(),
-                        MemoryTier::Disk => 0,
-                    })
-                    .sum(),
+                bytes,
                 residency
                     .offload()
                     .peak_resident_bytes()
@@ -775,25 +810,26 @@ impl DenseStreamTelemetry {
             .groups
             .iter()
             .map(|group| {
-                let group_units = group
-                    .units
-                    .iter()
-                    .filter_map(|id| units.get(id).copied())
-                    .collect::<Vec<_>>();
+                let mut count = 0;
+                let mut expected_bytes = 0;
+                let mut occupied = DenseOccupancy::default();
+                for unit in group.units.iter().filter_map(|&index| units[index]) {
+                    count += 1;
+                    expected_bytes += unit.expected_bytes();
+                    occupied.add(unit.resident_bytes());
+                }
                 let observed = activity.get(&group.id).copied().unwrap_or_default();
-                let (host_layers, host_bytes, device_layers, device_bytes) =
-                    occupancy(&group_units);
                 DenseExecutionGroupReport::new(
                     group.id.clone(),
-                    group_units.len(),
-                    group_units.iter().map(|unit| unit.expected_bytes()).sum(),
+                    count,
+                    expected_bytes,
                     observed.completed_executions,
-                    host_layers,
-                    host_bytes,
+                    occupied.host_layers,
+                    occupied.host_bytes,
                     observed.peak_host_layers,
                     observed.peak_host_bytes,
-                    device_layers,
-                    device_bytes,
+                    occupied.device_layers,
+                    occupied.device_bytes,
                     observed.peak_device_layers,
                     observed.peak_device_bytes,
                 )
@@ -820,22 +856,6 @@ impl DenseStreamTelemetry {
             pass.decode,
         ))
     }
-}
-
-fn occupancy(units: &[&UnitResidencyReport]) -> (usize, u64, usize, u64) {
-    let host_layers = units.iter().filter(|unit| unit.host_resident()).count();
-    let host_bytes = units
-        .iter()
-        .filter(|unit| unit.host_resident())
-        .map(|unit| unit.host_allocated_bytes())
-        .sum();
-    let device_layers = units.iter().filter(|unit| unit.device_resident()).count();
-    let device_bytes = units
-        .iter()
-        .filter(|unit| unit.device_resident())
-        .map(|unit| unit.device_allocated_bytes())
-        .sum();
-    (host_layers, host_bytes, device_layers, device_bytes)
 }
 
 /// Invalid dense-stream telemetry lifecycle or execution-group access.
