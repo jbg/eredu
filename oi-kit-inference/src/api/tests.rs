@@ -2719,7 +2719,7 @@ fn inkling_real_checkpoint_template_is_recognized() {
     let ids = raw_tokenizer.encode(response, false).unwrap();
     let mut state = PreparedChatSemanticState::new(
         PreparedChatTokenDecoder {
-            decoder: crate::api::TextDecoder::from_shared_tokenizer(raw_tokenizer.into(), true),
+            decoder: crate::api::TextDecoder::from_shared_tokenizer(tokenizer.reader(), true),
         },
         plan.create_parser_with_stops([]).unwrap(),
         plan.structural_tokens()

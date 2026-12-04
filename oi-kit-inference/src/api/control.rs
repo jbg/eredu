@@ -1086,7 +1086,7 @@ impl<B: TextGenerationBackend, S: oi_kit_inference_core::TextExecutionSession<B>
             let decoder = PreparedChatTokenDecoder {
                 decoder: self.text_decoder(true),
             };
-            let vocabulary = std::sync::Arc::clone(&decoder.decoder.tokenizer);
+            let vocabulary = self.tokenizer.shared_tokenizer();
             let domain = oi_kit_inference_core::sampling::TokenDomain::new(
                 self.token_validity
                     .allowed_mask()

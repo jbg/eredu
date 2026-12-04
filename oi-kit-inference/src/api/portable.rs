@@ -8,7 +8,9 @@ use oi_kit_inference_core::generation::{
 use oi_kit_inference_core::{
     ModelRuntime, TextExecutionSession, TextGenerationBackend, TextGenerationConfig, TokenOutput,
 };
-use oi_kit_inference_text::tokenizer::{ModelChatTemplate, Tokenizer as ChatTokenizer};
+use oi_kit_inference_text::tokenizer::{
+    ModelChatTemplate, Tokenizer as ChatTokenizer, TokenizerReader,
+};
 
 /// Backend-independent failure from tokenizer-aware text facade operations.
 #[derive(Debug, thiserror::Error)]
@@ -237,7 +239,7 @@ pub enum TextDecoderError {
 pub struct TextDecoder {
     // Immutable tokenizer configuration is shared between exact decoder forks;
     // only the incremental IDs/prefix below are independently copied.
-    pub(crate) tokenizer: std::sync::Arc<tokenizers::Tokenizer>,
+    pub(crate) tokenizer: std::sync::Arc<TokenizerReader>,
     pub(crate) skip_special_tokens: bool,
     pub(crate) ids: Vec<u32>,
     pub(crate) prefix: String,
@@ -247,7 +249,7 @@ pub struct TextDecoder {
 impl TextDecoder {
     /// Creates independent incremental state over an immutable tokenizer.
     pub(crate) fn from_shared_tokenizer(
-        tokenizer: std::sync::Arc<tokenizers::Tokenizer>,
+        tokenizer: std::sync::Arc<TokenizerReader>,
         skip_special_tokens: bool,
     ) -> Self {
         Self {
@@ -318,12 +320,7 @@ impl TextDecoder {
                 ),
             }
         }
-        let token_bytes = self
-            .tokenizer
-            .get_vocab(true)
-            .keys()
-            .map(String::len)
-            .max()? as u64;
+        let token_bytes = self.tokenizer.max_token_bytes()? as u64;
         let raw = token_bytes.checked_mul(max_tokens)?;
         let decoded = match self.tokenizer.get_decoder() {
             Some(decoder) => decoded_bound(decoder, raw, max_tokens)?,
@@ -542,7 +539,7 @@ impl<B: TextGenerationBackend, S: TextExecutionSession<B>> LoadedModel<B, S> {
 
     /// Creates an independent stateful decoder for streaming generated tokens.
     pub fn text_decoder(&self, skip_special_tokens: bool) -> TextDecoder {
-        TextDecoder::from_shared_tokenizer(self.tokenizer.shared_tokenizer(), skip_special_tokens)
+        TextDecoder::from_shared_tokenizer(self.tokenizer.reader(), skip_special_tokens)
     }
 
     /// Returns sampling values from `generation_config.json` or, in its absence, embedded GGUF metadata.
