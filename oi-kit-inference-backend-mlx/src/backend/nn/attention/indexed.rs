@@ -321,41 +321,30 @@ fn resident_selected_attention(
         let mut outputs = Vec::new();
         for query in 0..q.dim(2) {
             let positions = positions(input, batch, query, stream)?;
-            let output = if positions.iter().all(Option::is_some) {
-                // A resident source can gather directly in slot order, including repeats.
-                let [keys, values] = gather_resident_rows(
+            let selected = positions.len() as i32;
+            let present = positions.iter().flatten().count();
+            let valid = (present != positions.len()).then(|| {
+                Array::from_slice(
+                    &positions.iter().map(Option::is_some).collect::<Vec<_>>(),
+                    &[selected],
+                )
+            });
+            let gathered = if present > 0 {
+                let safe = positions
+                    .iter()
+                    .map(|pos| pos.unwrap_or(input.key_position_offset));
+                Some(gather_resident_rows(
                     input,
                     batch,
-                    positions.iter().flatten().copied(),
+                    safe,
                     cpu_heads.as_ref(),
                     stream,
-                )?;
-                let mask = mask_row(
-                    input.mask,
-                    input,
-                    batch,
-                    query,
-                    positions.len() as i32,
-                    stream,
-                )?;
-                let output = attend_selected(input, batch, query, keys, values, mask, stream)?;
-                safemlx::transforms::eval([&output])?;
-                output
+                )?)
             } else {
-                let (unique, slots) = oi_kit_inference_nn::compact_indexed_positions(&positions);
-                let gathered = if unique.is_empty() {
-                    None
-                } else {
-                    Some(gather_resident_rows(
-                        input,
-                        batch,
-                        unique.into_iter(),
-                        None,
-                        stream,
-                    )?)
-                };
-                attend_indexed_row(input, batch, query, &slots, gathered, stream)?
+                None
             };
+            let output =
+                attend_gathered_row(input, batch, query, gathered, valid.as_ref(), stream)?;
             outputs.push(output);
         }
         batches.push(concatenate_axis(&outputs, 2, stream)?);
@@ -377,10 +366,9 @@ pub(crate) fn attend_indexed_row(
     let gathered_count = 1 + slots.iter().flatten().max().copied().unwrap_or(-1);
     let valid = Array::from_slice(
         &slots.iter().map(Option::is_some).collect::<Vec<_>>(),
-        &[1, 1, 1, selected],
+        &[selected],
     );
-    let [selected_keys, selected_values] = if let Some([gathered_keys, gathered_values]) = gathered
-    {
+    let gathered = if let Some([gathered_keys, gathered_values]) = gathered {
         if gathered_keys.shape() != [1, keys.dim(1), gathered_count, keys.dim(3)]
             || gathered_values.shape() != [1, values.dim(1), gathered_count, values.dim(3)]
         {
@@ -395,42 +383,65 @@ pub(crate) fn attend_indexed_row(
                 .collect::<Vec<_>>(),
             &[selected],
         );
-        let row_valid = valid.reshape(&[1, 1, selected, 1], stream)?;
-        // Invalid slots must not read a real row or retain NaNs from the
-        // harmless gather index used to fill their physical positions.
-        let [rows_k, rows_v] = map_key_values(&gathered_keys, &gathered_values, |source| {
-            r#where(
-                &row_valid,
-                take_axis(source, &indexes, 2, stream)?,
-                Array::from_f32(0.0).as_dtype(source.dtype(), stream)?,
-                stream,
-            )
-        })?;
-        [
-            rows_k.as_dtype(keys.dtype(), stream)?,
-            rows_v.as_dtype(values.dtype(), stream)?,
-        ]
+        Some(map_key_values(
+            &gathered_keys,
+            &gathered_values,
+            |source| take_axis(source, &indexes, 2, stream),
+        )?)
     } else {
-        map_key_values(keys, values, |source| {
+        None
+    };
+    attend_gathered_row(input, batch, query, gathered, Some(&valid), stream)
+}
+
+fn attend_gathered_row(
+    input: &IndexedAttentionInput<'_, MlxTensor>,
+    batch: i32,
+    query: i32,
+    gathered: Option<[Array; 2]>,
+    valid: Option<&Array>,
+    stream: &Stream,
+) -> Result<Array, Exception> {
+    let keys = input.keys.as_array();
+    let values = input.values.as_array();
+    let selected = input.selected_positions.as_array().dim(2);
+    let mut selected_mask = mask_row(input.mask, input, batch, query, selected, stream)?;
+    if let Some(valid) = valid {
+        selected_mask = r#where(
+            valid.reshape(&[1, 1, 1, selected], stream)?,
+            selected_mask,
+            Array::from_f32(f32::NEG_INFINITY),
+            stream,
+        )?;
+    }
+    let [selected_keys, selected_values] = match (gathered, valid) {
+        (Some([keys, values]), Some(valid)) => {
+            let row_valid = valid.reshape(&[1, 1, selected, 1], stream)?;
+            // A harmless gather index can still refer to a NaN.
+            map_key_values(&keys, &values, |source| {
+                r#where(
+                    &row_valid,
+                    source,
+                    Array::from_f32(0.).as_dtype(source.dtype(), stream)?,
+                    stream,
+                )
+            })?
+        }
+        (Some(rows), None) => rows,
+        (None, _) => map_key_values(keys, values, |source| {
             zeros_dtype(
                 &[1, source.dim(1), selected, source.dim(3)],
                 source.dtype(),
                 stream,
             )
-        })?
+        })?,
     };
-    let selected_mask = r#where(
-        valid,
-        mask_row(input.mask, input, batch, query, selected, stream)?,
-        Array::from_f32(f32::NEG_INFINITY),
-        stream,
-    )?;
     let output = attend_selected(
         input,
         batch,
         query,
-        selected_keys,
-        selected_values,
+        selected_keys.as_dtype(keys.dtype(), stream)?,
+        selected_values.as_dtype(values.dtype(), stream)?,
         selected_mask,
         stream,
     )?;
