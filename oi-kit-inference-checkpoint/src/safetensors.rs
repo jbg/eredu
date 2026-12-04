@@ -172,7 +172,7 @@ pub struct SafetensorsShards(Arc<ShardCatalog>);
 struct ShardCatalog {
     payload_paths: Vec<PathBuf>,
     logical_payload_paths: BTreeMap<String, PathBuf>,
-    tensor_locations: Option<BTreeMap<String, PathBuf>>,
+    tensor_locations: Option<Arc<BTreeMap<String, PathBuf>>>,
     admissions: BTreeMap<PathBuf, Arc<AdmittedShard>>,
     recipes: crate::recipe::RecipeInferenceCache,
 }
@@ -350,7 +350,7 @@ impl SafetensorsShards {
         Ok(Self(Arc::new(ShardCatalog {
             payload_paths,
             logical_payload_paths,
-            tensor_locations,
+            tensor_locations: tensor_locations.map(Arc::new),
             admissions,
             recipes: Default::default(),
         })))
@@ -390,7 +390,11 @@ impl SafetensorsShards {
     ///
     /// `None` denotes a direct file or an unindexed `model.safetensors` file.
     pub fn tensor_locations(&self) -> Option<&BTreeMap<String, PathBuf>> {
-        self.0.tensor_locations.as_ref()
+        self.0.tensor_locations.as_deref()
+    }
+
+    pub(crate) fn shared_tensor_locations(&self) -> Option<Arc<BTreeMap<String, PathBuf>>> {
+        self.0.tensor_locations.clone()
     }
 }
 
