@@ -123,7 +123,8 @@ pub trait PreparationMechanismProvider {
     /// Portable media and prepared-tensor primitives.
     fn processor_capabilities(&self) -> MediaPrimitiveCapabilities;
 
-    /// Portable speculative execution mechanisms.
+    /// Reports speculative mechanisms for the target or draft preparation selected
+    /// as described in [`NativePreparation::speculative_capabilities`].
     fn speculative_capabilities(&self) -> SpeculativeMechanismCapabilities;
 
     /// Portable communication operations, bounds, framing, and completion support.
