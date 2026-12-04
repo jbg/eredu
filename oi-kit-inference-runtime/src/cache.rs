@@ -131,7 +131,7 @@ impl CachePoolLimits {
 /// Occupancy on each independently admitted cache resource axis.
 #[derive(Debug, Clone, Copy, Default, Eq, PartialEq, Serialize, Deserialize)]
 pub struct CachePoolUsage {
-    /// Concrete execution-device allocations.
+    /// Logical device bytes of cache pages, mutable tails, and retained demotions.
     pub device_bytes: u64,
     /// Concrete physical host allocations.
     pub host_bytes: u64,
@@ -186,7 +186,7 @@ pub struct CachePoolReport {
     pub pool_id: u64,
     /// Number of registered live cache managers.
     pub managers: usize,
-    /// Current aggregate device bytes.
+    /// Current aggregate logical device-cache bytes.
     pub current_device_bytes: u64,
     /// Peak aggregate device bytes successfully admitted.
     pub peak_device_bytes: u64,

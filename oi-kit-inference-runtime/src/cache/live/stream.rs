@@ -182,22 +182,25 @@ impl<M: LiveCacheAppendBackend> CacheResidencyManager<M> {
                 let input_end = input_start + take;
                 let append = |index: usize| -> Result<M::Tensor, BackendFailure> {
                     let next = M::slice_tokens(inputs[index], axis, input_start..input_end, queue)?;
-                    match &tail {
+                    let part = match &tail {
                         Some(values) => {
-                            M::concatenate_tokens(&[&values[index], &next], axis, queue)
+                            M::concatenate_tokens(&[&values[index], &next], axis, queue)?
                         }
-                        None => Ok(next),
+                        None => next,
+                    };
+                    // A standalone slice can pin the whole prefill allocation after
+                    // its sibling pages spill. Keep only the admitted page extent.
+                    let compact = match stream.representation {
+                        CacheRepresentation::AppendStream { .. } => index == 0,
+                        _ => tail.is_none() && take < length && M::bytes(&part) != 0,
+                    };
+                    if compact {
+                        M::compact_tokens(&part, queue)
+                    } else {
+                        Ok(part)
                     }
                 };
                 let first = append(0)?;
-                let first = if matches!(
-                    stream.representation,
-                    CacheRepresentation::AppendStream { .. }
-                ) {
-                    M::compact_tokens(&first, queue)?
-                } else {
-                    first
-                };
                 let second = append(1)?;
                 let tail_end = tail_start + i64::from(tail_len + take);
                 self.set_tail_state(

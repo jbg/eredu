@@ -40,7 +40,9 @@ The portable execution owner closes admission and joins its disk and host-demoti
 
 Worker inputs and completed host buffers retain their pool charges through physical release, including read results shared by completion tickets. The pool releases unrelated catalog occupancy on retirement. During host-to-device promotion, the transfer reservation covers an exclusively held rollback source until commit or restoration. [Live cache](../oi-kit-inference-runtime/src/cache/live.rs) · [Worker teardown](../oi-kit-inference-runtime/src/cache/live/execution_context.rs)
 
-MLX settles the device-to-host copies and reclaims their terminal submission records on the submitting thread. Those records retain the native transfer allocation even after the copy event completes. [MLX cache transfers](../oi-kit-inference-backend-mlx/src/backend/runtime/cache/native.rs)
+The device pool accounts for the logical extent of cache pages and mutable tails. When a prefill spans multiple pages, the cache compacts slices that would otherwise keep the entire input tensor alive after sibling pages spill. [Page construction](../oi-kit-inference-runtime/src/cache/live/stream.rs)
+
+MLX settles the device-to-host copies and reclaims their terminal submission records on the submitting thread. Those records retain the native transfer allocation even after the copy event completes. In the reverse direction, Metal copies into an independent device array sized for the tensor payload. This lets the page-rounded host transfer buffer be released when its transfer and host owners finish. [MLX cache transfers](../oi-kit-inference-backend-mlx/src/backend/runtime/cache/native.rs) · [Native host transfer implementation](../safemlx-sys/src/mlx-c/patches/mlx-host-transfer-buffer.patch)
 
 ## Follow one operator from a loaded model to Metal
 

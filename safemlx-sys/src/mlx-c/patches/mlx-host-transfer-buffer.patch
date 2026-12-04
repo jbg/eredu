@@ -528,10 +528,10 @@ index 8859513..53c178f 100644
      return active_memory_;
 diff --git a/mlx/backend/metal/host_transfer.cpp b/mlx/backend/metal/host_transfer.cpp
 new file mode 100644
-index 0000000..6438034
+index 0000000..97f3dbb
 --- /dev/null
 +++ b/mlx/backend/metal/host_transfer.cpp
-@@ -0,0 +1,18 @@
+@@ -0,0 +1,20 @@
 +// Copyright © 2026 Apple Inc.
 +
 +#include "mlx/backend/gpu/host_transfer.h"
@@ -546,7 +546,9 @@ index 0000000..6438034
 +}
 +
 +void copy_host_to_gpu(const array& input, array& output, const Stream& stream) {
-+  copy_gpu(input, output, CopyType::Vector, stream);
++  // A promoted array must release the page-rounded host backing after the copy.
++  output.set_data(allocator::malloc(output.nbytes()));
++  copy_gpu_inplace(input, output, CopyType::Vector, stream);
 +}
 +
 +} // namespace mlx::core
