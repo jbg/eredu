@@ -149,7 +149,7 @@ impl VisionConfig {
                     time,
                 )?
             } else {
-                time
+                0
             };
             window_chunks = add(window_chunks, windows)?;
         }
@@ -171,12 +171,17 @@ impl VisionConfig {
         } else {
             mul(patches, 4)?
         };
-        // Rotary [time,y,x] and [y,x] arrays; permutation/inverse; full/window
-        // chunk vectors. These are payload totals across phases, not peak bytes.
+        // Both schedules retain the merge-group order. Only windowed execution
+        // constructs an inverse and separate chunk lengths. Totals span phases.
+        let order_bytes = if self.mode == VisionMode::WindowScheduled {
+            8
+        } else {
+            4
+        };
         add(
             add(position_bytes, mul(patches, 20)?)?,
             add(
-                mul(patches / unit, 8)?,
+                mul(patches / unit, order_bytes)?,
                 mul(add(full_chunks, window_chunks)?, 4)?,
             )?,
         )
