@@ -22,35 +22,42 @@ pub(crate) fn positions(
         .selected_positions
         .as_array()
         .try_index_device((batch, query, ..), stream)?;
+    if input
+        .validity
+        .is_some_and(|v| v.as_array().dtype() != Dtype::Bool)
+    {
+        return Err(Exception::custom("indexed validity must be boolean"));
+    }
+    if !matches!(array.dtype(), Dtype::Int32 | Dtype::Uint32) {
+        return Err(Exception::custom(
+            "indexed positions must be 32-bit integers",
+        ));
+    }
+    if array.size() == 0 {
+        return Ok(Vec::new());
+    }
     let values = array.evaluated()?;
     let valid = input
         .validity
         .map(|value| {
-            if value.as_array().dtype() != Dtype::Bool {
-                return Err(Exception::custom("indexed validity must be boolean"));
-            }
-            let row = value
+            value
                 .as_array()
-                .try_index_device((batch, query, ..), stream)?;
-            row.into_evaluated()
+                .try_index_device((batch, query, ..), stream)?
+                .into_evaluated()
         })
         .transpose()?;
     let valid = valid.as_ref().map(|row| row.as_slice::<bool>());
     let eligible = |slot: usize| valid.is_none_or(|row| row[slot]);
-    match array.dtype() {
-        Dtype::Int32 => oi_kit_inference_nn::decode_indexed_positions(
+    if array.dtype() == Dtype::Int32 {
+        oi_kit_inference_nn::decode_indexed_positions(
             values.as_slice::<i32>().iter().copied().map(i64::from),
             eligible,
-        ),
-        Dtype::Uint32 => oi_kit_inference_nn::decode_indexed_positions(
+        )
+    } else {
+        oi_kit_inference_nn::decode_indexed_positions(
             values.as_slice::<u32>().iter().copied().map(i64::from),
             eligible,
-        ),
-        _ => {
-            return Err(Exception::custom(
-                "indexed positions must be 32-bit integers",
-            ))
-        }
+        )
     }
     .map_err(|error| Exception::custom(error.to_string()))
 }
@@ -98,15 +105,15 @@ pub fn indexed_sparse_attention(
 fn gather_resident_rows(
     input: &IndexedAttentionInput<'_, MlxTensor>,
     batch: i32,
-    positions: &[i32],
+    positions: impl Iterator<Item = i32>,
+    heads: Option<&Array>,
     stream: &Stream,
 ) -> Result<[Array; 2], Exception> {
     let origin = i64::from(input.key_position_offset);
     let length = i64::from(input.keys.as_array().dim(2));
     let indexes = positions
-        .iter()
         .map(|position| {
-            let index = i64::from(*position) - origin;
+            let index = i64::from(position) - origin;
             if index < 0 || index >= length {
                 return Err(Exception::custom(
                     "indexed position is outside retained source",
@@ -116,13 +123,16 @@ fn gather_resident_rows(
         })
         .collect::<Result<Vec<_>, _>>()?;
     let indexes = Array::from_slice(&indexes, &[indexes.len() as i32]);
-    let gather = |source: &MlxTensor| {
-        let batch = source
-            .as_array()
-            .try_index_device((batch..batch + 1, .., .., ..), stream)?;
+    let gather = |source: &Array| {
+        if let Some(heads) = heads {
+            return source
+                .try_index_device((batch, heads, &indexes, ..), stream)?
+                .expand_dims(0, stream);
+        }
+        let batch = source.try_index_device((batch..batch + 1, .., .., ..), stream)?;
         take_axis(batch, &indexes, 2, stream)
     };
-    Ok([gather(input.keys)?, gather(input.values)?])
+    Ok([gather(input.keys.as_array())?, gather(input.values.as_array())?])
 }
 
 // One resident query per batch needs no host position list or reader lease.
@@ -272,18 +282,55 @@ fn resident_selected_attention(
         .validate()
         .map_err(|e| Exception::custom(e.to_string()))?;
     let q = input.queries.as_array();
+    // CPU grouped attention consumes contiguous [head, slot, channel] rows.
+    // Index both axes to produce them in that order directly.
+    let kv_heads = input.keys.as_array().dim(1);
+    let cpu_heads = if kv_heads > 1 && stream.get_device()?.get_type()? == safemlx::DeviceType::Cpu
+    {
+        Some(Array::arange::<_, i32>(None, kv_heads, None, stream)?.expand_dims(1, stream)?)
+    } else {
+        None
+    };
     let mut batches = Vec::new();
     for batch in 0..q.dim(0) {
         let mut outputs = Vec::new();
         for query in 0..q.dim(2) {
             let positions = positions(input, batch, query, stream)?;
-            let (unique, slots) = oi_kit_inference_nn::compact_indexed_positions(&positions);
-            let gathered = if unique.is_empty() {
-                None
+            let output = if positions.iter().all(Option::is_some) {
+                // A resident source can gather directly in slot order, including repeats.
+                let [keys, values] = gather_resident_rows(
+                    input,
+                    batch,
+                    positions.iter().flatten().copied(),
+                    cpu_heads.as_ref(),
+                    stream,
+                )?;
+                let mask = mask_row(
+                    input.mask,
+                    input,
+                    batch,
+                    query,
+                    positions.len() as i32,
+                    stream,
+                )?;
+                let output = attend_selected(input, batch, query, keys, values, mask, stream)?;
+                safemlx::transforms::eval([&output])?;
+                output
             } else {
-                Some(gather_resident_rows(input, batch, &unique, stream)?)
+                let (unique, slots) = oi_kit_inference_nn::compact_indexed_positions(&positions);
+                let gathered = if unique.is_empty() {
+                    None
+                } else {
+                    Some(gather_resident_rows(
+                        input,
+                        batch,
+                        unique.into_iter(),
+                        None,
+                        stream,
+                    )?)
+                };
+                attend_indexed_row(input, batch, query, &slots, gathered, stream)?
             };
-            let output = attend_indexed_row(input, batch, query, &slots, gathered, stream)?;
             outputs.push(output);
         }
         batches.push(concatenate_axis(&outputs, 2, stream)?);
