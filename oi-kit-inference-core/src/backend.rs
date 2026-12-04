@@ -2300,6 +2300,18 @@ pub trait TextOperationDriver<B: TextGenerationBackend>: BackendSession<B> + Siz
         Err("backend retains a complete prefill pass")
     }
 
+    /// Checks instrumentation against an actual plain-text split before installation.
+    #[cfg(feature = "tensor-capture")]
+    fn validate_split_prefill_capture(
+        &self,
+        _tokens: usize,
+        _chunk: std::num::NonZeroUsize,
+        _capture: &crate::capture::AdmittedCapturePlan,
+        _intervention: Option<&crate::intervention::AdmittedInterventionPlan>,
+    ) -> Result<(), crate::capture::CaptureError> {
+        Ok(())
+    }
+
     /// Observes weight residency for this loaded session when supported.
     /// An unavailable report is distinct from a failed observation.
     fn residency_telemetry(&self) -> Result<Option<crate::ResidencyTelemetry>, BackendFailure> {
@@ -3509,15 +3521,9 @@ where
         &mut self,
         plan: crate::capture::AdmittedCapturePlan,
     ) -> Result<(), crate::run_preparation::TextCaptureSetupError> {
-        let local = if !matches!(self.inner.step, Some(PendingTextInput::Prefill(_))) {
-            Err(crate::capture::CaptureError::Invalid(
-                "capture must be configured before generation".into(),
-            ))
-        } else {
-            self.runtime
-                .session()
-                .configure_text_capture(&mut self.inner.backend_state, plan)
-        };
+        let local = self
+            .inner
+            .install_instrumentation(self.runtime.session(), plan, None);
         self.runtime.finish_text_preparation(
             crate::run_preparation::TextPreparationStage::Instrumentation,
             local.map_err(crate::run_preparation::TextCaptureSetupError::Capture),
@@ -3532,17 +3538,9 @@ where
         capture: crate::capture::AdmittedCapturePlan,
         plan: crate::intervention::AdmittedInterventionPlan,
     ) -> Result<(), crate::run_preparation::TextCaptureSetupError> {
-        let local = if !matches!(self.inner.step, Some(PendingTextInput::Prefill(_))) {
-            Err(crate::capture::CaptureError::Invalid(
-                "interventions must be configured before generation".into(),
-            ))
-        } else {
-            self.runtime.session().configure_text_interventions(
-                &mut self.inner.backend_state,
-                capture,
-                plan,
-            )
-        };
+        let local = self
+            .inner
+            .install_instrumentation(self.runtime.session(), capture, Some(plan));
         self.runtime.finish_text_preparation(
             crate::run_preparation::TextPreparationStage::Instrumentation,
             local.map_err(crate::run_preparation::TextCaptureSetupError::Capture),

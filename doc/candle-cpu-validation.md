@@ -173,6 +173,12 @@ compares all 49,152 vocabulary entries.
 All compared scores match exactly, satisfying the existing relative L2 limit
 of `0.02`. Every row has cosine similarity 1 and top-five overlap 5/5.
 
+With 600 repetitions of token 260, two greedy output tokens and a four-candidate
+`model.logits` capture, automatic prefill produces spans `[0, 512)` and
+`[512, 600)`. The first span emits progress. Continuous observed generation and
+explicit stepping both emit `[198, 198]`. All four candidate IDs and raw scores
+at the first prediction and cached decode match the unchunked Candle run exactly.
+
 ### Reproduce
 
 Use the checked-in `validation/gguf_reference.cpp` with the llama.cpp source

@@ -134,42 +134,53 @@ impl<R: 'static, N> TextSessionDriver<R, N, CausalTextGeneration> {
         prompt: N::Prefill,
         domain: Option<CaptureTokenDomain<'_>>,
         capture: &mut CaptureSession,
-    ) -> Result<Output<B, N>, TextOperationError<BackendFailure>>
+        final_chunk: bool,
+    ) -> Result<Output<B, N>, BackendFailure>
     where
         B: TextGenerationBackend<Error = BackendFailure>,
         N: TextSessionMechanisms<B, Resources = R>,
         R: DerefMut<Target = TextSessionResourcesFor<B, N>>,
     {
-        let request = capture.plan().request();
-        let geometry = self
-            .resources()
-            .model
-            .as_ref()
-            .prepared_input_plans(prompt.borrowed())
-            .map_err(|error| TextOperationError::Backend(BackendFailure::from_error(error)))?;
-        let (count, media) =
-            crate::text_session_driver::capture::prepared_prompt_capture_shape(&geometry)
-                .map_err(|error| TextOperationError::Backend(BackendFailure::from_error(error)))?;
-        if capture.plan().invocation_bounds().is_some() {
-            let mut shape = self
-                .text_capture_shape(count)
-                .map_err(|error| TextOperationError::Backend(BackendFailure::from_error(error)))?;
-            shape.media = media;
-            prepare_local_invocation(
-                capture,
-                0,
-                oi_kit_inference_core::capture::CapturePhase::Prefill,
-                shape,
-            )
-            .map_err(TextOperationError::Backend)?;
-        }
-        if capture.plan().invocation_bounds().is_none() && count != request.prompt_tokens {
-            return Err(TextOperationError::Backend(
-                BackendFailure::from_error(CaptureError::Invalid(
-                    "actual decoder prompt positions differ from admitted capture geometry".into(),
-                ))
-                .with_model_state_preserved(true),
-            ));
+        let mut request = capture.plan().request();
+        if let Some(cursor) = prompt.prefill_cursor() {
+            if let Some(span) = crate::text_session_driver::capture::retained_prefill_span(cursor)
+                .map_err(BackendFailure::from)?
+            {
+                capture.set_prefill_span(span).map_err(|error| {
+                    BackendFailure::from(error).with_model_state_preserved(true)
+                })?;
+            }
+        } else {
+            let geometry = self
+                .resources()
+                .model
+                .as_ref()
+                .prepared_input_plans(prompt.borrowed())
+                .map_err(BackendFailure::from_error)?;
+            let (count, media) =
+                crate::text_session_driver::capture::prepared_prompt_capture_shape(&geometry)
+                    .map_err(BackendFailure::from_error)?;
+            if capture.plan().invocation_bounds().is_some() {
+                let mut shape = self
+                    .text_capture_shape(count)
+                    .map_err(BackendFailure::from_error)?;
+                shape.media = media;
+                prepare_local_invocation(
+                    capture,
+                    0,
+                    oi_kit_inference_core::capture::CapturePhase::Prefill,
+                    shape,
+                )?;
+            } else {
+                capture
+                    .prepare_plain_prefill_span(count, final_chunk)
+                    .map_err(|error| {
+                        BackendFailure::from(error).with_model_state_preserved(true)
+                    })?;
+                // The executable validates its physical input. The observer retains
+                // the complete admitted request and its absolute span.
+                request.prompt_tokens = count;
+            }
         }
         self.submit_local_observed(backend, domain, capture, 0, |session, observer| {
             session.run_prefill(backend, Ok(prompt), Some(request), Some(observer))
@@ -187,7 +198,7 @@ impl<R: 'static, N> TextSessionDriver<R, N, CausalTextGeneration> {
         domain: Option<CaptureTokenDomain<'_>>,
         prediction: u64,
         capture: &mut CaptureSession,
-    ) -> Result<Output<B, N>, TextOperationError<BackendFailure>>
+    ) -> Result<Output<B, N>, BackendFailure>
     where
         B: TextGenerationBackend<Error = BackendFailure>,
         N: TextSessionMechanisms<B, Resources = R>,
@@ -196,14 +207,13 @@ impl<R: 'static, N> TextSessionDriver<R, N, CausalTextGeneration> {
         if capture.plan().invocation_bounds().is_some() {
             let shape = self
                 .text_capture_shape(1)
-                .map_err(|error| TextOperationError::Backend(BackendFailure::from_error(error)))?;
+                .map_err(BackendFailure::from_error)?;
             prepare_local_invocation(
                 capture,
                 prediction,
                 oi_kit_inference_core::capture::CapturePhase::Decode,
                 shape,
-            )
-            .map_err(TextOperationError::Backend)?;
+            )?;
         }
         self.submit_local_observed(backend, domain, capture, prediction, |session, observer| {
             session.run_decode(backend, input, Some(observer))
@@ -221,29 +231,71 @@ impl<R: 'static, N> TextSessionDriver<R, N, CausalTextGeneration> {
             &mut super::super::TextObserver<'_, B, N>,
         )
             -> Result<(super::super::RawTextSubmission<B, N>, bool), BackendFailure>,
-    ) -> Result<Output<B, N>, TextOperationError<BackendFailure>>
+    ) -> Result<Output<B, N>, BackendFailure>
     where
         B: TextGenerationBackend<Error = BackendFailure>,
         N: TextSessionMechanisms<B, Resources = R>,
         R: DerefMut<Target = TextSessionResourcesFor<B, N>>,
     {
-        let collector = N::local_capture(N::context(backend), domain)
-            .ok_or_else(|| {
-                BackendFailure::from_error(CaptureError::Unsupported(
-                    "no local tensor collector".into(),
-                ))
-                .with_model_state_preserved(true)
-            })
-            .map_err(TextOperationError::Backend)?;
+        let collector = local_collector::<B, N>(backend, domain)?;
         let mut observer =
             crate::text_session_driver::capture::local_text_capture(capture, collector, prediction);
-        let (submission, publish) =
-            execute(self, &mut observer).map_err(TextOperationError::Backend)?;
+        let (submission, publish) = execute(self, &mut observer)?;
         Ok(Submission {
             output: N::publish_scores(submission.output, publish),
             completion: submission.completion,
         })
     }
+}
+
+pub(super) fn advance_local_capture_prefix<B: LocalCausalBackend>(
+    runtime: &mut ModelRuntime<B, LocalCausalSession<B>>,
+    prompt: &mut TextPromptFor<B>,
+    max_tokens: std::num::NonZeroUsize,
+    capture: &mut CaptureSession,
+) -> Result<bool, BackendFailure> {
+    let (backend, session) = runtime.parts_mut();
+    if session.resources().model.as_ref().retains_prefill_cursor() {
+        let step = session.prepare_prefill_prefix(
+            backend,
+            prompt,
+            max_tokens,
+            Some(capture.plan().request()),
+        )?;
+        if let Some(cursor) = prompt.prefill_cursor_mut() {
+            let Some(step) = step else { return Ok(false) };
+            crate::text_session_driver::capture::project_retained_prefill_step(
+                capture, cursor, &step,
+            )?;
+            let collector = local_collector::<B, B>(backend, None)?;
+            let mut observer =
+                crate::text_session_driver::capture::local_text_capture(capture, collector, 0);
+            session.advance_prefill_prefix(backend, cursor, &step, &mut observer)?;
+            return Ok(true);
+        }
+    }
+    let (prefix, suffix) = prompt.split_plain_prompt(backend, max_tokens)?;
+    session
+        .submit_local_capture_prefill(backend, prefix, None, capture, false)?
+        .wait()?;
+    *prompt = suffix;
+    Ok(true)
+}
+
+fn local_collector<'a, B, N>(
+    backend: &'a B,
+    domain: Option<CaptureTokenDomain<'a>>,
+) -> Result<N::LocalCollector<'a>, BackendFailure>
+where
+    B: TextGenerationBackend<Error = BackendFailure>,
+    N: TextSessionMechanisms<B>,
+{
+    N::local_capture(N::context(backend), domain).ok_or_else(|| {
+        BackendFailure::from(CaptureError::Unsupported(
+            "no local tensor collector".into(),
+        ))
+        .with_model_state_preserved(true)
+    })
 }
 
 pub(super) fn no_local_intervention() -> CaptureError {

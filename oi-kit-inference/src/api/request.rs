@@ -52,7 +52,8 @@ pub struct PreparedChatGenerationSettings {
     /// Deterministic root seed used by the selected backend for stochastic sampling.
     pub seed: u64,
     /// Prompt chunking for eligible ordinary text execution (automatic by default).
-    /// Media, bounded observations, and speculative execution retain their full pass.
+    /// Local read-only capture follows eligible plain-text chunks. Architecture
+    /// invocation limits and specialized execution policies also apply.
     pub prefill: oi_kit_inference_core::PrefillChunkPolicy,
     /// Initial decoding policy. Absence inherits the session's drafting selection,
     /// or the target's trained default when no drafting policy is retained.

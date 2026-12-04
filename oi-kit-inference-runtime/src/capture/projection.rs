@@ -202,3 +202,62 @@ pub(super) fn build_projection(
         selections,
     })
 }
+
+/// Checks the known costs of each physical plain-text span, then the remaining
+/// decode schedule. Runtime admission still charges actual work on its live ledger.
+#[cfg(feature = "tensor-capture")]
+pub(crate) fn preflight_plain_prefill_chunks(
+    plan: &AdmittedCapturePlan,
+    chunk: std::num::NonZeroUsize,
+    mut estimate: impl FnMut(
+        &[u64],
+        &CaptureSelection,
+        &ResolvedCaptureSlice,
+    ) -> Result<CaptureUsage, CaptureError>,
+) -> Result<(), CaptureError> {
+    let total = plan.request().prompt_tokens;
+    let mut prefill = CaptureUsage::default();
+    let mut start = 0_u64;
+    while start < total {
+        let end = start.saturating_add(chunk.get() as u64).min(total);
+        let span = CapturePrefillSpan { start, end, total };
+        let projected = plan.for_prefill_span(span)?;
+        let shape = projected.geometry_at(CapturePhase::Prefill, 0, None)?;
+        let mut step = CaptureUsage::default();
+        for (selection, point) in projected.plan().selections.iter().zip(projected.points()) {
+            step = step.checked_add(metadata_reservation(selection, point)?)?;
+            if plan.plan().limits.on_limit == CaptureLimitPolicy::Fail
+                && selection.schedule.includes(CapturePhase::Prefill, 0)
+                && prefill_span_invokes(span, selection)
+            {
+                if let Some(shape) = shape.resolve(point)? {
+                    let slice = resolve_slice(point, selection, &shape)?;
+                    step = step.checked_add(estimate(&shape, selection, &slice)?)?;
+                }
+            }
+        }
+        if let Some(budget) = step.exceeded(plan.plan().limits.per_step) {
+            return Err(CaptureError::Limit {
+                budget,
+                cumulative: false,
+            });
+        }
+        prefill = prefill.checked_add(step)?;
+        if let Some(budget) = prefill.exceeded(plan.plan().limits.cumulative) {
+            return Err(CaptureError::Limit {
+                budget,
+                cumulative: true,
+            });
+        }
+        start = end;
+    }
+    preflight_continuation(
+        plan,
+        &[],
+        CaptureUsage::default(),
+        &[],
+        1,
+        prefill,
+        estimate,
+    )
+}

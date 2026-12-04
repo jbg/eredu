@@ -7,9 +7,7 @@ use std::ops::DerefMut;
 
 use oi_kit_inference_core::{
     backend::{CausalTextSession, NativeTextValues, TextSamplingNative},
-    capture::{
-        CaptureError, CapturePhase, CapturePrefillSpan, CaptureTensorOperations, CaptureTokenDomain,
-    },
+    capture::{CaptureError, CapturePhase, CaptureTensorOperations, CaptureTokenDomain},
     BackendError, BackendProvider, ModelRuntime, Submission, TextOperationError,
     TextOperationPolicyError,
 };
@@ -21,7 +19,6 @@ use super::{
 };
 use crate::{
     capture::{partition::PartitionCaptureHookTransport, CaptureSession},
-    prefill::PrefillStep,
     NoopObserver,
 };
 
@@ -411,20 +408,8 @@ where
             if let Some(cursor) = prompt.prefill_cursor_mut() {
                 let Some(step) = step else { return Ok(false) };
                 if let Some(capture) = state.capture.as_deref_mut() {
-                    if let PrefillStep::Decoder(range) = &step {
-                        capture
-                            .set_prefill_span(CapturePrefillSpan {
-                                start: range.start as u64,
-                                end: range.end as u64,
-                                total: cursor.token_count() as u64,
-                            })
-                            .map_err(|error| {
-                                N::preparation_error(
-                                    oi_kit_inference_core::BackendFailure::classified(error)
-                                        .with_model_state_preserved(true),
-                                )
-                            })?;
-                    }
+                    super::capture::project_retained_prefill_step(capture, cursor, &step)
+                        .map_err(N::preparation_error)?;
                     let prepared = session.prepare_capture_observer(capture);
                     let mut observer =
                         prepared.open::<N::Collector>(capture, N::context(backend), None, 0);

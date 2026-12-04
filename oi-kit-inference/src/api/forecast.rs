@@ -422,12 +422,35 @@ impl<
             instrumented,
         )?;
         if instrumented {
-            let projection = S::capture_memory_projection(
-                &self.runtime,
-                prepared.capture_plan(),
-                prepared.intervention.as_ref(),
-                0,
-            )?;
+            // The prediction projection counts one prefill record batch. Split
+            // prefill can emit and charge multiple batches at prediction zero.
+            let plain_tokens = prepared.prompt.as_ref().map_or_else(
+                || Some(prepared.prompt_token_ids.len()),
+                S::plain_text_prefill_tokens,
+            );
+            let may_split = self
+                .runtime
+                .session()
+                .text_prefill_chunking_support()
+                .is_ok()
+                && plain_tokens.is_some_and(|tokens| {
+                    let policy = prepared.settings.prefill;
+                    let chunk = policy.automatic_reserve_bytes().map_or_else(
+                        || policy.unresolved_limit(),
+                        |reserve| S::automatic_prefill_chunk(&self.runtime, tokens, 0, reserve),
+                    );
+                    tokens > chunk.get()
+                });
+            let projection = if may_split {
+                None
+            } else {
+                S::capture_memory_projection(
+                    &self.runtime,
+                    prepared.capture_plan(),
+                    prepared.intervention.as_ref(),
+                    0,
+                )?
+            };
             result.capture = Some(CaptureMemoryPlan::new(
                 &result.request,
                 prepared.capture_plan(),

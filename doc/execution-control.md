@@ -70,8 +70,17 @@ participating experts. A supported router accepts exclusion, contribution
 zeroing, score bias, and forced selections. Sparse activation edits address the
 units of participating experts before their down projection. Ordinary and
 controlled generation use the same capture budgets, execution hooks and receipts.
-Local capture requires a complete, single-sequence prefill invocation. Controlled
-speculation attributes raw score records to the target or draft at an
+Local read-only capture follows the selected chunk size for eligible single-sequence
+plain-text prompts. Each completed prefix delivers a bounded capture batch with an
+absolute `prefill_span` and consumes cumulative credits. Progress keeps prediction
+zero pending. The final chunk produces its `TopCandidates` or last-row `TokenScores`
+and commits the first token. An explicit prompt score row belongs to the chunk
+containing that position. Before the sampling decision, its raw scores have no
+token-filter domain annotation. Nonempty interventions and independently shaped
+capture plans require complete local prefill and reject an incompatible plain-text
+chunk bound at setup.
+
+Controlled speculation attributes raw score records to the target or draft at an
 absolute prediction position.
 
 An embedded drafting plan uses the selected target architecture's predictor

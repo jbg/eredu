@@ -3,6 +3,8 @@
 use oi_kit_inference_core::capture::*;
 
 mod projection;
+#[cfg(feature = "tensor-capture")]
+pub(crate) use projection::preflight_plain_prefill_chunks;
 pub use projection::{
     project_capture_usage, CaptureUsageOutlook, CaptureUsageProjection, ScheduledCaptureUsage,
 };
@@ -125,6 +127,28 @@ impl CaptureSession {
         self.prefill_original = Some(std::sync::Arc::clone(&self.plan));
         self.plan = std::sync::Arc::new(projected);
         self.checkpoint_ready = false;
+        Ok(())
+    }
+
+    /// Projects consecutive plain-text fragments from the last drained, committed
+    /// span. A final fragment must consume the entire remaining request.
+    #[cfg(feature = "tensor-capture")]
+    pub(crate) fn prepare_plain_prefill_span(
+        &mut self,
+        tokens: u64,
+        final_chunk: bool,
+    ) -> Result<(), CaptureError> {
+        let start = self.prefill_progress.map_or(0, |span| span.end);
+        let end = add(start, tokens)?;
+        let total = self.plan.request().prompt_tokens;
+        if tokens == 0 || end > total || final_chunk != (end == total) {
+            return Err(CaptureError::Invalid(
+                "actual decoder prompt positions differ from admitted capture geometry".into(),
+            ));
+        }
+        if start != 0 || !final_chunk {
+            self.set_prefill_span(CapturePrefillSpan { start, end, total })?;
+        }
         Ok(())
     }
 
@@ -350,18 +374,11 @@ impl CaptureSession {
                 source_shape: None,
                 source_dtype: None,
                 selected_shape: None,
-                outcome: if self.plan.prefill_span().is_some_and(|span| {
-                    selection
-                        .slices
-                        .iter()
-                        .any(|slice| slice.start == slice.end)
-                        || (span.end < span.total
-                            && matches!(
-                                selection.transform,
-                                CaptureTransform::TokenScores { .. }
-                                    | CaptureTransform::TopCandidates { .. }
-                            ))
-                }) {
+                outcome: if self
+                    .plan
+                    .prefill_span()
+                    .is_some_and(|span| !prefill_span_invokes(span, selection))
+                {
                     CaptureOutcome::Skipped {
                         reason: CaptureSkipReason::NotInvoked,
                     }
@@ -525,6 +542,21 @@ impl CaptureSession {
             self.plan = original;
         }
         result
+    }
+}
+
+fn prefill_span_invokes(span: CapturePrefillSpan, selection: &CaptureSelection) -> bool {
+    if selection
+        .slices
+        .iter()
+        .any(|slice| slice.start == slice.end)
+    {
+        return false;
+    }
+    match selection.transform {
+        CaptureTransform::TokenScores { position: None, .. }
+        | CaptureTransform::TopCandidates { .. } => span.end == span.total,
+        _ => true,
     }
 }
 

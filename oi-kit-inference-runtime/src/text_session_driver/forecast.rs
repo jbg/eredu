@@ -180,7 +180,7 @@ where
         let full_pass_reason = if retains_cursor {
             None
         } else if instrumented {
-            Some("capture or intervention requires one complete prefill invocation".into())
+            Some("instrumented prefill conservatively budgets the complete prompt".into())
         } else if let Err(reason) =
             TextOperationDriver::<B>::text_prefill_chunking_support(runtime.session())
         {

@@ -398,9 +398,9 @@ impl<'a, B: TextGenerationBackend, S: TextExecutionSession<B>> TextGenerationDri
         plan: crate::capture::AdmittedCapturePlan,
     ) -> Result<(), crate::run_preparation::TextCaptureSetupError> {
         let local = self.validate_installation(state).and_then(|()| {
-            self.runtime
-                .session()
-                .configure_text_capture(&mut state.inner.backend_state, plan)
+            state
+                .inner
+                .install_instrumentation(self.runtime.session(), plan, None)
         });
         self.runtime.finish_text_preparation(
             crate::run_preparation::TextPreparationStage::Instrumentation,
@@ -418,11 +418,9 @@ impl<'a, B: TextGenerationBackend, S: TextExecutionSession<B>> TextGenerationDri
         plan: crate::intervention::AdmittedInterventionPlan,
     ) -> Result<(), crate::run_preparation::TextCaptureSetupError> {
         let local = self.validate_installation(state).and_then(|()| {
-            self.runtime.session().configure_text_interventions(
-                &mut state.inner.backend_state,
-                capture,
-                plan,
-            )
+            state
+                .inner
+                .install_instrumentation(self.runtime.session(), capture, Some(plan))
         });
         self.runtime.finish_text_preparation(
             crate::run_preparation::TextPreparationStage::Instrumentation,
@@ -438,13 +436,7 @@ impl<'a, B: TextGenerationBackend, S: TextExecutionSession<B>> TextGenerationDri
     ) -> Result<(), crate::capture::CaptureError> {
         self.validate(state)
             .and_then(|()| state.require_quiescent())
-            .map_err(|error| crate::capture::CaptureError::Invalid(error.to_string()))?;
-        if !state.is_prefill_pending() {
-            return Err(crate::capture::CaptureError::Invalid(
-                "capture and interventions must be configured before generation".into(),
-            ));
-        }
-        Ok(())
+            .map_err(|error| crate::capture::CaptureError::Invalid(error.to_string()))
     }
 }
 

@@ -235,18 +235,13 @@ impl<B: LocalCausalBackend> LocalCausalSession<B> {
             let input = TextDecodeInput::TokenId(last);
             #[cfg(feature = "tensor-capture")]
             let submission = if let Some(capture) = state.capture.as_mut() {
-                session
-                    .submit_local_capture_decode(
-                        backend,
-                        input,
-                        None,
-                        state.sampling.next_prediction,
-                        capture,
-                    )
-                    .map_err(|error| match error {
-                        TextOperationError::Backend(error) => error,
-                        TextOperationError::Policy(error) => BackendFailure::from_error(error),
-                    })?
+                session.submit_local_capture_decode(
+                    backend,
+                    input,
+                    None,
+                    state.sampling.next_prediction,
+                    capture,
+                )?
             } else {
                 session.advance_decode(backend, input)?
             };

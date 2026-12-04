@@ -95,7 +95,11 @@ impl<B: LocalCausalBackend> TextOperationDriver<B> for LocalCausalSession<B> {
     }
 
     fn plain_text_prefill_tokens(prompt: &Self::Prompt) -> Option<usize> {
-        PlainTextPrefill::<B>::plain_token_count(prompt)
+        // The local driver only installs cursors for split plain-text prompts.
+        prompt.prefill_cursor().map_or_else(
+            || PlainTextPrefill::<B>::plain_token_count(prompt),
+            |cursor| cursor.token_count().checked_sub(cursor.decoder_position()),
+        )
     }
 
     fn prepare_text_prompt(backend: &B, ids: Vec<u32>) -> Result<Self::Prompt, BackendFailure> {
@@ -187,6 +191,42 @@ impl<B: LocalCausalBackend> TextOperationDriver<B> for LocalCausalSession<B> {
         self.prefill_chunking_support::<B>()
     }
 
+    #[cfg(feature = "tensor-capture")]
+    fn validate_split_prefill_capture(
+        &self,
+        tokens: usize,
+        chunk: std::num::NonZeroUsize,
+        capture: &oi_kit_inference_core::capture::AdmittedCapturePlan,
+        intervention: Option<&oi_kit_inference_core::intervention::AdmittedInterventionPlan>,
+    ) -> Result<(), oi_kit_inference_core::capture::CaptureError> {
+        use oi_kit_inference_core::capture::CaptureError;
+        if capture.is_empty() && intervention.is_none_or(|plan| plan.is_empty()) {
+            return Ok(());
+        }
+        let reason = if intervention.is_some_and(|plan| !plan.is_empty()) {
+            Some("intervention payloads require a complete invocation")
+        } else if capture.invocation_bounds().is_some() {
+            Some("independently shaped capture requires a complete invocation")
+        } else {
+            None
+        };
+        if let Some(reason) = reason {
+            return Err(CaptureError::Unsupported(format!(
+                "{reason}: {tokens} prompt tokens exceed the {chunk}-token prefill chunk; a whole-prompt pass requires a sufficient bound or PrefillChunkPolicy::Unchunked within the architecture's invocation limit"
+            )));
+        }
+        if capture.request().prompt_tokens != tokens as u64 {
+            return Err(CaptureError::Invalid(
+                "plain prompt length differs from admitted capture geometry".into(),
+            ));
+        }
+        // Retained cursors select their physical ranges during preparation.
+        if self.resources().model.as_ref().retains_prefill_cursor() {
+            return Ok(());
+        }
+        crate::capture::preflight_plain_prefill_chunks(capture, chunk, B::estimate_local_capture)
+    }
+
     fn prefill_text_prefix(
         runtime: &mut ModelRuntime<B, Self>,
         prompt: &mut Self::Prompt,
@@ -194,23 +234,20 @@ impl<B: LocalCausalBackend> TextOperationDriver<B> for LocalCausalSession<B> {
         state: &mut CausalRequest<B>,
     ) -> Result<bool, BackendFailure> {
         if runtime.session().text_prefill_chunking_support().is_err()
-            || !PlainTextPrefill::<B>::plain_token_count(prompt)
-                .is_some_and(|count| count > max_tokens.get())
+            || (prompt.prefill_cursor().is_none()
+                && !Self::plain_text_prefill_tokens(prompt)
+                    .is_some_and(|count| count > max_tokens.get()))
         {
             return Ok(false);
-        }
-        #[cfg(feature = "tensor-capture")]
-        if state.capture.is_some() {
-            return Err(BackendFailure::from_error(
-                oi_kit_inference_core::capture::CaptureError::Unsupported(
-                    "local observed prefill requires one complete invocation".into(),
-                ),
-            ));
         }
         if state.pending.is_some() {
             return Err(invalid_sample_state(
                 "cannot advance prefill with pending commitment",
             ));
+        }
+        #[cfg(feature = "tensor-capture")]
+        if let Some(capture) = state.capture.as_mut() {
+            return capture::advance_local_capture_prefix(runtime, prompt, max_tokens, capture);
         }
         let (prefix, suffix) = prompt.split_plain_prompt(runtime.backend(), max_tokens)?;
         runtime.prefill(prefix)?.wait()?;
@@ -513,7 +550,9 @@ impl<B: LocalCausalBackend>
         state.require_committed()?;
         #[cfg(feature = "tensor-capture")]
         if let Some(capture) = state.capture.as_mut() {
-            return self.submit_local_capture_prefill(backend, prompt, domain, capture);
+            return self
+                .submit_local_capture_prefill(backend, prompt, domain, capture, true)
+                .map_err(TextOperationError::Backend);
         }
         let _ = domain;
         self.advance_prefill(backend, Ok(prompt))
@@ -531,13 +570,15 @@ impl<B: LocalCausalBackend>
         let input = TextDecodeInput::Sampled(Ok(B::sampled_token_value(token)));
         #[cfg(feature = "tensor-capture")]
         if let Some(capture) = state.capture.as_mut() {
-            return self.submit_local_capture_decode(
-                backend,
-                input,
-                domain,
-                state.sampling.next_prediction,
-                capture,
-            );
+            return self
+                .submit_local_capture_decode(
+                    backend,
+                    input,
+                    domain,
+                    state.sampling.next_prediction,
+                    capture,
+                )
+                .map_err(TextOperationError::Backend);
         }
         let _ = domain;
         self.advance_decode(backend, input)

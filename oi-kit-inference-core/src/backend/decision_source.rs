@@ -623,6 +623,37 @@ where
         })
     }
 
+    #[cfg(feature = "tensor-capture")]
+    pub(super) fn install_instrumentation(
+        &mut self,
+        session: &S,
+        capture: crate::capture::AdmittedCapturePlan,
+        intervention: Option<crate::intervention::AdmittedInterventionPlan>,
+    ) -> Result<(), crate::capture::CaptureError> {
+        let Some(PendingTextInput::Prefill(prompt)) = &self.step else {
+            return Err(crate::capture::CaptureError::Invalid(
+                "capture and interventions must be configured before generation".into(),
+            ));
+        };
+        let chunk = self.prefill.unresolved_limit();
+        if let Some(tokens) = S::plain_text_prefill_tokens(prompt).filter(|&n| n > chunk.get()) {
+            if self.remaining_tokens != Some(0) && session.text_prefill_chunking_support().is_ok() {
+                session.validate_split_prefill_capture(
+                    tokens,
+                    chunk,
+                    &capture,
+                    intervention.as_ref(),
+                )?;
+            }
+        }
+        match intervention {
+            Some(plan) => {
+                session.configure_text_interventions(&mut self.backend_state, capture, plan)
+            }
+            None => session.configure_text_capture(&mut self.backend_state, capture),
+        }
+    }
+
     pub(super) fn retain_completion(
         &mut self,
         completion: B::TextCompletion,
