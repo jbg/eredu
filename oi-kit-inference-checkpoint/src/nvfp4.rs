@@ -12,6 +12,14 @@ pub struct NvFp4MatrixFormat {
     scale_partitions: usize,
 }
 
+/// Packed expert weights and their block and outer scale companions.
+pub(crate) struct AmaxScaledWeights<'a> {
+    pub packed: &'a [u8],
+    pub block_scales: &'a [u8],
+    pub amax: f32,
+    pub denominator: f32,
+}
+
 /// Failure before or during bounded NVFP4 decoding.
 #[derive(Debug, Clone, thiserror::Error, Eq, PartialEq)]
 pub enum NvFp4Error {
@@ -97,6 +105,7 @@ impl NvFp4MatrixFormat {
             GlobalScale::Direct(global_scales),
             rows,
             output_byte_limit,
+            std::convert::identity,
         )
     }
 
@@ -111,6 +120,32 @@ impl NvFp4MatrixFormat {
         rows: Range<usize>,
         output_byte_limit: usize,
     ) -> Result<Vec<f32>, NvFp4Error> {
+        self.decode_amax_rows_as(
+            AmaxScaledWeights {
+                packed,
+                block_scales,
+                amax,
+                denominator,
+            },
+            rows,
+            output_byte_limit,
+            std::convert::identity,
+        )
+    }
+
+    pub(crate) fn decode_amax_rows_as<T>(
+        self,
+        weights: AmaxScaledWeights<'_>,
+        rows: Range<usize>,
+        output_byte_limit: usize,
+        encode: impl Fn(f32) -> T,
+    ) -> Result<Vec<T>, NvFp4Error> {
+        let AmaxScaledWeights {
+            packed,
+            block_scales,
+            amax,
+            denominator,
+        } = weights;
         if self.scale_partitions != 1 {
             return Err(NvFp4Error::Geometry);
         }
@@ -133,17 +168,19 @@ impl NvFp4MatrixFormat {
             GlobalScale::AmaxFactor(factor),
             rows,
             output_byte_limit,
+            encode,
         )
     }
 
-    fn decode_scaled_rows(
+    fn decode_scaled_rows<T>(
         self,
         packed: &[u8],
         block_scales: &[u8],
         global_scale: GlobalScale<'_>,
         rows: Range<usize>,
         output_byte_limit: usize,
-    ) -> Result<Vec<f32>, NvFp4Error> {
+        encode: impl Fn(f32) -> T,
+    ) -> Result<Vec<T>, NvFp4Error> {
         if packed.len() != self.rows * (self.columns / 2)
             || block_scales.len() != self.rows * (self.columns / 16)
             || matches!(global_scale, GlobalScale::Direct(scales) if scales.len() != self.scale_partitions)
@@ -192,7 +229,7 @@ impl NvFp4MatrixFormat {
                         if !value.is_finite() {
                             return Err(NvFp4Error::Scale { row, block });
                         }
-                        result.push(value);
+                        result.push(encode(value));
                     }
                 }
             }

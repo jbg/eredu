@@ -320,7 +320,7 @@ impl ExpertProjection {
         let weight = read(&self.weight, axis())?;
 
         let (rows, columns) = (self.rows, self.columns);
-        let values = match &self.encoding {
+        let bytes = match &self.encoding {
             ExpertProjectionEncoding::NvFp4Amax {
                 scale,
                 amax,
@@ -336,17 +336,25 @@ impl ExpertProjection {
                             .map_err(|_| invalid("invalid F32 companion"))?,
                     ))
                 };
-                NvFp4MatrixFormat::new(rows, columns, 1)
-                    .map_err(|e| invalid(&e.to_string()))?
-                    .decode_amax_rows(
-                        encoded(&weight)?,
-                        encoded(&scale)?,
-                        scalar(&amax)?,
-                        scalar(&denominator)?,
-                        0..rows,
-                        required,
-                    )
-                    .map_err(|e| invalid(&e.to_string()))?
+                let format = NvFp4MatrixFormat::new(rows, columns, 1)
+                    .map_err(|e| invalid(&e.to_string()))?;
+                let weights = crate::nvfp4::AmaxScaledWeights {
+                    packed: encoded(&weight)?,
+                    block_scales: encoded(&scale)?,
+                    amax: scalar(&amax)?,
+                    denominator: scalar(&denominator)?,
+                };
+                match dtype {
+                    ExpertProjectionDtype::F32 => format
+                        .decode_amax_rows_as(weights, 0..rows, required, f32::to_le_bytes)
+                        .map(Vec::into_flattened),
+                    ExpertProjectionDtype::Bf16 => format
+                        .decode_amax_rows_as(weights, 0..rows, required, |v| {
+                            half::bf16::from_f32(v).to_le_bytes()
+                        })
+                        .map(Vec::into_flattened),
+                }
+                .map_err(|e| invalid(&e.to_string()))?
             }
             ExpertProjectionEncoding::MxFp8 { scale } => {
                 let scale = read(scale, axis())?;
@@ -354,7 +362,7 @@ impl ExpertProjection {
                 let scales = encoded(&scale)?;
                 let format =
                     MxFp8MatrixFormat::new(rows, columns).map_err(|e| invalid(&e.to_string()))?;
-                let bytes = match dtype {
+                match dtype {
                     ExpertProjectionDtype::F32 => format
                         .decode_rows_as(weights, scales, 0..rows, required, f32::to_le_bytes)
                         .map(Vec::into_flattened),
@@ -364,8 +372,7 @@ impl ExpertProjection {
                         })
                         .map(Vec::into_flattened),
                 }
-                .map_err(|e| invalid(&e.to_string()))?;
-                return Ok((bytes, proof));
+                .map_err(|e| invalid(&e.to_string()))?
             }
             ExpertProjectionEncoding::Dense => {
                 use oi_kit_inference_gguf::{ConvertedTensor, DenseDtype};
@@ -391,7 +398,7 @@ impl ExpertProjection {
                 } else {
                     std::borrow::Cow::Borrowed(encoded(&weight)?)
                 };
-                let bytes = match stored_dtype {
+                match stored_dtype {
                     StoredDtype::F32 if data.len() == required => match dtype {
                         ExpertProjectionDtype::F32 => data.into_owned(),
                         ExpertProjectionDtype::Bf16 => {
@@ -410,8 +417,7 @@ impl ExpertProjection {
                             }
                         })),
                     _ => return Err(invalid("dense expert bytes do not match its geometry")),
-                };
-                return Ok((bytes, proof));
+                }
             }
             ExpertProjectionEncoding::Packed { .. } => {
                 return Err(invalid(
@@ -419,7 +425,7 @@ impl ExpertProjection {
                 ));
             }
         };
-        Ok((dtype.encode(values.into_iter()), proof))
+        Ok((bytes, proof))
     }
 }
 
