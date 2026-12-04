@@ -471,15 +471,17 @@ impl<M: LiveCacheAppendBackend> CacheResidencyManager<M> {
         }
 
         let crossing = self
-            .layer_block_ids(
+            .lock()?
+            .blocks
+            .stream_overlapping(
+                self.session_id(),
                 stream.global_layer,
                 stream.representation,
-                0,
-                previous.offset,
-                stream.protected_prefix,
-            )?
-            .into_iter()
-            .find(|block| block.start < end && block.end > end);
+                end,
+                end,
+            )
+            .next()
+            .map(|(id, _)| id.clone());
         let replacement = if let Some(id) = crossing {
             let lease = self.lease_block(&id, queue)?;
             let length = i32::try_from(end - id.start).map_err(|_| {

@@ -517,8 +517,7 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
         }
         let affected = state
             .blocks
-            .stream_before(self.session_id, global_layer, representation, i64::MAX)
-            .filter(|(id, _)| id.end > end)
+            .stream_overlapping(self.session_id, global_layer, representation, end, i64::MAX)
             .map(|(id, _)| id.clone())
             .collect::<Vec<_>>();
         let crossing = affected.iter().find(|id| id.start < end);

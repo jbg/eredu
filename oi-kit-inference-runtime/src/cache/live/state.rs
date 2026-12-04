@@ -140,6 +140,7 @@ impl<M: LiveCacheBackend> PageCatalog<M> {
     }
 
     /// Ordered pages ending after `start` and starting before `end`.
+    /// Equal endpoints select just the pages crossing that boundary.
     pub(super) fn stream_overlapping(
         &self,
         session_id: u64,
