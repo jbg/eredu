@@ -7,7 +7,10 @@ use oi_kit_inference_nn::{Tensor, TensorElementType};
 use crate::{BackendFailure, TokenFilter};
 
 use super::{
-    host::{exclude_below, filter_min_p, filter_top_p, HostSampling, HostScoreRow, HostScores},
+    host::{
+        exclude_below, filter_min_p, filter_top_p, penalize_rows, penalty_window, HostSampling,
+        HostScoreRow, HostScores,
+    },
     host_random::HostRandomState,
     validate_dense_draw_shape, validate_gumbel_epsilon, DenseSamplingBackend, GumbelTruncation,
     PenaltyConfig, SamplingBackend, TokenDomain,
@@ -159,9 +162,14 @@ impl<T: Tensor> SamplingBackend for HostTensorSampling<T> {
         penalties: PenaltyConfig,
         ctx: &T::Context,
     ) -> Result<T, BackendFailure> {
-        Self::transform(logits, ctx, |row| {
-            HostSampling::apply_penalties(&row, history, penalties, &())
-        })
+        let (mut scores, width) = Self::rows(logits, ctx)?;
+        penalize_rows(
+            &mut scores,
+            width,
+            penalty_window(history, penalties),
+            penalties,
+        )?;
+        T::from_f32_slice(&scores, logits.shape(), ctx).map_err(BackendFailure::from_error)
     }
     fn apply_top_k(logits: T, k: i32, ctx: &T::Context) -> Result<T, BackendFailure> {
         let mut scratch = Vec::new();

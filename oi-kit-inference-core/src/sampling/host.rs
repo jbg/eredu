@@ -308,6 +308,68 @@ fn scale_scores(scores: &mut [f32], temperature: f32) -> Result<(), BackendFailu
     Ok(())
 }
 
+pub(super) fn penalty_window(history: &[u32], penalties: PenaltyConfig) -> &[u32] {
+    if penalties.is_identity() {
+        return &[];
+    }
+    let start = usize::try_from(penalties.repeat_last_n)
+        .map_or(0, |count| history.len().saturating_sub(count));
+    &history[start..]
+}
+
+// Each row receives the same history. Count the occurrences once for the batch.
+pub(super) fn penalize_rows(
+    scores: &mut [f32],
+    width: usize,
+    history: &[u32],
+    penalties: PenaltyConfig,
+) -> Result<(), BackendFailure> {
+    if history.is_empty() {
+        return Ok(());
+    }
+    let apply = |score: &mut f32, count: usize| -> Result<(), BackendFailure> {
+        if *score == f32::NEG_INFINITY {
+            return Ok(());
+        }
+        *score = if *score > 0.0 {
+            *score / penalties.repeat_penalty
+        } else {
+            *score * penalties.repeat_penalty
+        };
+        *score -= penalties.frequency_penalty * count as f32 + penalties.presence_penalty;
+        if !score.is_finite() {
+            return Err(invalid("penalties produced a non-finite score"));
+        }
+        Ok(())
+    };
+    if history.len() <= width / SPARSE_HISTORY_RATIO as usize {
+        let mut ids = history.to_vec();
+        ids.sort_unstable();
+        for row in scores.chunks_exact_mut(width) {
+            for run in ids.chunk_by(|a, b| a == b) {
+                if let Some(score) = row.get_mut(run[0] as usize) {
+                    apply(score, run.len())?;
+                }
+            }
+        }
+    } else {
+        let mut counts = vec![0usize; width];
+        for &token in history {
+            if let Some(count) = counts.get_mut(token as usize) {
+                *count += 1;
+            }
+        }
+        for row in scores.chunks_exact_mut(width) {
+            for (score, &count) in row.iter_mut().zip(&counts) {
+                if count != 0 {
+                    apply(score, count)?;
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 impl SamplingBackend for HostSampling {
     type Logits = HostScores;
     type Token = u32;
@@ -414,49 +476,16 @@ impl SamplingBackend for HostSampling {
         penalties: PenaltyConfig,
         _: &(),
     ) -> Result<HostScores, BackendFailure> {
-        if penalties.is_identity() || history.is_empty() || penalties.repeat_last_n == 0 {
-            return Ok(logits.clone());
-        }
-        let start = usize::try_from(penalties.repeat_last_n)
-            .map_or(0, |count| history.len().saturating_sub(count));
-        let history = &history[start..];
+        let history = penalty_window(history, penalties);
         let mut output = logits.clone();
-        let scores = Arc::make_mut(&mut output.0);
-        let apply = |score: &mut f32, count: usize| -> Result<(), BackendFailure> {
-            if *score == f32::NEG_INFINITY {
-                return Ok(());
-            }
-            *score = if *score > 0.0 {
-                *score / penalties.repeat_penalty
-            } else {
-                *score * penalties.repeat_penalty
-            };
-            *score -= penalties.frequency_penalty * count as f32 + penalties.presence_penalty;
-            if !score.is_finite() {
-                return Err(invalid("penalties produced a non-finite score"));
-            }
-            Ok(())
-        };
-        if history.len() <= scores.len() / SPARSE_HISTORY_RATIO as usize {
-            let mut ids = history.to_vec();
-            ids.sort_unstable();
-            for run in ids.chunk_by(|a, b| a == b) {
-                if let Some(score) = scores.get_mut(run[0] as usize) {
-                    apply(score, run.len())?;
-                }
-            }
-        } else {
-            let mut counts = vec![0usize; scores.len()];
-            for &token in history {
-                if let Some(count) = counts.get_mut(token as usize) {
-                    *count += 1;
-                }
-            }
-            for (score, count) in scores.iter_mut().zip(counts) {
-                if count != 0 {
-                    apply(score, count)?;
-                }
-            }
+        if !history.is_empty() {
+            let width = output.0.len();
+            penalize_rows(
+                Arc::make_mut(&mut output.0).as_mut_slice(),
+                width,
+                history,
+                penalties,
+            )?;
         }
         Ok(output)
     }
