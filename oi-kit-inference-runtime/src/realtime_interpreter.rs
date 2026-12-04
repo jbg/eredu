@@ -3,7 +3,6 @@
 use oi_kit_inference_core::realtime_mechanisms::RealtimeFrameTensorMechanisms;
 #[cfg(test)]
 use oi_kit_inference_core::realtime_mechanisms::RealtimeHostTokenMaterializer;
-use std::collections::BTreeMap;
 
 use oi_kit_inference_core::{
     RealtimeChannelId, RealtimeForcedSource, RealtimeFrameForcing, RealtimeFrameScheduleState,
@@ -149,19 +148,18 @@ where
         });
     }
 
-    let mut history_branch = history.clone();
-    let resolved_targets = transition
-        .targets()
-        .iter()
-        .zip(&decisions)
-        .filter_map(|(target, payload)| {
-            target
-                .coordinate()
-                .map(|coordinate| (coordinate, payload.clone()))
-        })
-        .collect::<Vec<_>>();
-    history_branch
-        .overwrite_many(&channels, resolved_targets)
+    let resolved_targets =
+        transition
+            .targets()
+            .iter()
+            .zip(&decisions)
+            .filter_map(|(target, payload)| {
+                target
+                    .coordinate()
+                    .map(|coordinate| (coordinate, payload.clone()))
+            });
+    let updates = history
+        .stage_overwrites(&channels, resolved_targets)
         .map_err(RealtimeFrameInterpretationError::History)?;
 
     let values = transition
@@ -182,8 +180,8 @@ where
         .unwrap_or_default()
         .iter()
         .map(|&coordinate| {
-            history_branch
-                .required(&channels, coordinate)
+            updates
+                .required(coordinate)
                 .cloned()
                 .map(|payload| {
                     RealtimeFrameChannel::new(coordinate.slot(), Some(coordinate), payload)
@@ -200,10 +198,9 @@ where
         diagnostics,
     )
     .map_err(RealtimeFrameInterpretationError::Completed)?;
-    history_branch
-        .prune_for_next_frontier(&channels, transition.next_frontier())
+    updates
+        .publish_pruned(transition.next_frontier())
         .map_err(RealtimeFrameInterpretationError::History)?;
-    *history = history_branch;
     Ok(completed)
 }
 
@@ -257,7 +254,6 @@ where
         .validate_schedule(channels)
         .map_err(RealtimeFrameInterpretationError::History)?;
     let mut schedule_branch = schedule_state.clone();
-    let mut history_branch = history.clone();
     let transition = schedule_branch
         .advance(
             schedule,
@@ -270,29 +266,29 @@ where
         )
         .map_err(RealtimeFrameInterpretationError::Schedule)?;
 
-    let mut insertions = BTreeMap::new();
+    let mut insertions = Vec::new();
     for coordinate in transition.input_placements().iter().copied() {
         let payload = input.input(coordinate.slot()).cloned().ok_or(
             RealtimeFrameInterpretationError::MissingInputPayload {
                 slot: coordinate.slot(),
             },
         )?;
-        insertions.insert(coordinate, payload);
+        insertions.push((coordinate, payload));
     }
     for coordinate in transition.forced_placements().iter().copied() {
-        insertions.insert(
+        insertions.push((
             coordinate,
             forced_payload::<_, M::Error>(input, coordinate.slot())?,
-        );
+        ));
     }
     for coordinate in transition.warmup_padding().iter().copied() {
         let payload = mechanisms
             .filled_column(padding_token(schedule, coordinate.slot())?, input.batch())
             .map_err(RealtimeFrameInterpretationError::Mechanism)?;
-        insertions.insert(coordinate, payload);
+        insertions.push((coordinate, payload));
     }
-    history_branch
-        .overwrite_many(channels, insertions)
+    let updates = history
+        .stage_overwrites(channels, insertions)
         .map_err(RealtimeFrameInterpretationError::History)?;
 
     let temporal = transition
@@ -302,8 +298,8 @@ where
             RealtimeTemporalSource::Padding(slot) => mechanisms
                 .filled_column(padding_token(schedule, *slot)?, input.batch())
                 .map_err(RealtimeFrameInterpretationError::Mechanism),
-            RealtimeTemporalSource::Occupied { coordinate, .. } => history_branch
-                .required(channels, *coordinate)
+            RealtimeTemporalSource::Occupied { coordinate, .. } => updates
+                .required(*coordinate)
                 .cloned()
                 .map_err(RealtimeFrameInterpretationError::History),
             _ => Err(RealtimeFrameInterpretationError::UnsupportedTemporalSource),
@@ -321,8 +317,8 @@ where
                 .coordinate()
                 .ok_or(RealtimeFrameInterpretationError::MissingTargetCoordinate)
                 .and_then(|coordinate| {
-                    history_branch
-                        .required(channels, coordinate)
+                    updates
+                        .required(coordinate)
                         .cloned()
                         .map_err(RealtimeFrameInterpretationError::History)
                 })
@@ -331,8 +327,8 @@ where
                 .coordinate()
                 .ok_or(RealtimeFrameInterpretationError::MissingTargetCoordinate)
                 .and_then(|coordinate| {
-                    history_branch
-                        .required(channels, coordinate)
+                    updates
+                        .required(coordinate)
                         .cloned()
                         .map_err(RealtimeFrameInterpretationError::History)
                 })
@@ -342,7 +338,7 @@ where
         .collect::<Result<Vec<_>, _>>()?;
 
     *schedule_state = schedule_branch;
-    *history = history_branch;
+    updates.publish();
     Ok(PreparedRealtimeFrame {
         schedule: schedule.clone(),
         channels: channels.clone(),
