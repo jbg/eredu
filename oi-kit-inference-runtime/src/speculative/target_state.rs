@@ -111,6 +111,15 @@ impl<B, C: CacheTensorStorage, E> PortablePredictionTargetState<B, C, E> {
             .ok_or_else(|| invalid_state("prediction target state is active"))
     }
 
+    pub(super) fn retained_tensors(&self) -> Result<Vec<&C::Value>, BackendFailure> {
+        Ok(self
+            .state()?
+            .roots()
+            .into_iter()
+            .map(C::borrow_value)
+            .collect())
+    }
+
     /// Checkpoints the target after settling its roots and the checkpoint's roots.
     pub fn checkpoint_view(&self) -> Result<Self, BackendFailure> {
         let current = self.state()?;
