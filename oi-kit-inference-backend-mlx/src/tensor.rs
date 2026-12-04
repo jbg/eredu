@@ -1430,6 +1430,16 @@ impl Tensor for MlxTensor {
         weight: &Self,
         context: &Self::Context,
     ) -> Result<Self, Error> {
+        #[cfg(all(feature = "metal", not(feature = "cuda")))]
+        if let Some(output) = crate::backend::nn::arithmetic::binary16_projection(
+            input.as_array(),
+            weight.as_array(),
+            context,
+        )
+        .map_err(Error::classified)?
+        {
+            return Ok(Self::from_array(output));
+        }
         oi_kit_inference_nn::arithmetic::linear_binary16_lanes(
             input,
             weight,

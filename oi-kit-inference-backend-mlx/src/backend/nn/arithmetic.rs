@@ -259,6 +259,62 @@ pub(crate) fn softmax_last(
     }
 }
 
+/// Evaluate all eight fused binary16 accumulation lanes in a single Metal dispatch.
+#[cfg(all(feature = "metal", not(feature = "cuda")))]
+pub(crate) fn binary16_projection(
+    input: &Array,
+    weight: &Array,
+    stream: &Stream,
+) -> Result<Option<Array>, Exception> {
+    use safemlx::{
+        fast::{CustomKernelConfig, MetalKernel},
+        DeviceType, Dtype,
+    };
+    thread_local! {
+        static KERNEL: std::cell::RefCell<Option<MetalKernel>> = const { std::cell::RefCell::new(None) };
+    }
+    let (&[rows, width], &[outputs, columns]) = (input.shape(), weight.shape()) else {
+        return Ok(None);
+    };
+    let supported =
+        |a: &Array| matches!(a.dtype(), Dtype::Float16 | Dtype::Bfloat16 | Dtype::Float32);
+    let Some(threads) = outputs.checked_mul(8) else {
+        return Ok(None);
+    };
+    if rows == 0
+        || outputs == 0
+        || width == 0
+        || width != columns
+        || !supported(input)
+        || !supported(weight)
+        || stream.get_device()?.get_type()? != DeviceType::Gpu
+    {
+        return Ok(None);
+    }
+    let config = CustomKernelConfig::new()
+        .with_grid([threads, rows, 1])
+        .with_thread_group([32, 1, 1])
+        .with_output_arg([rows, outputs], Dtype::Float32);
+    KERNEL.with(|cell| {
+        if cell.borrow().is_none() {
+            *cell.borrow_mut() = Some(MetalKernel::new(
+                "binary16_fused_projection",
+                ["input", "weight"],
+                ["out"],
+                include_str!("binary16_projection.metal"),
+                "",
+                false,
+                false,
+            )?);
+        }
+        cell.borrow()
+            .as_ref()
+            .expect("initialized projection kernel")
+            .apply_one_device([input, weight], &config, stream)
+            .map(Some)
+    })
+}
+
 /// One correctly rounded binary16 fused update using exact FP32 products and
 /// an error-free sum. An odd FP32 low bit retains the side of a half midpoint.
 pub(crate) fn fused_binary16_lane(
