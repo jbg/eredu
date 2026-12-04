@@ -1,3 +1,4 @@
+mod ranked;
 mod rotary;
 
 use crate::nn;
@@ -660,51 +661,27 @@ impl Tensor for MlxTensor {
     }
 
     fn ranked_topk(&self, count: i32, context: &Stream) -> Result<(Self, Self), Error> {
-        use safemlx::ops::{arange, concatenate_axis, r#where};
+        use safemlx::ops::indexing::{take_along_axis, Ellipsis};
+        let scores = self.as_array();
         let width = self.shape().last().copied().unwrap_or(0);
-        if count <= 0 || count > width || !self.0.dtype().is_float() {
+        if count <= 0 || count > width || !scores.dtype().is_float() {
             return Err(Error::backend("invalid ranked final-axis selection"));
         }
-        let mut work = self.0.clone();
+        if scores.size() == 0 {
+            let empty = backend(scores.try_index_device((Ellipsis, ..count), context))?;
+            let indices = tensor(empty.as_dtype(Dtype::Int32, context))?;
+            return Ok((empty.into(), indices));
+        }
         let finite =
-            backend(backend(work.abs(context))?.lt(Array::from_f32(f32::INFINITY), context))?;
+            backend(backend(scores.abs(context))?.lt(Array::from_f32(f32::INFINITY), context))?;
         backend(crate::backend::nn::tensor::register_device_validation(
             backend(backend(finite.logical_not(context))?.any(false, context))?,
             "nonfinite ranked selection score",
         ))?;
-        work = backend(work.reshape(&[-1, width], context))?;
-        let positions = backend(arange::<_, i32>(None, width, None, context))?;
-        let mut selected_values = Vec::with_capacity(count as usize);
-        let mut selected_indices = Vec::with_capacity(count as usize);
-        for _ in 0..count {
-            let maximum = backend(work.max_axis(-1, true, context))?;
-            let tied = backend(work.eq(&maximum, context))?;
-            let first = backend(
-                backend(r#where(
-                    &tied,
-                    &positions,
-                    Array::from_int(i32::MAX),
-                    context,
-                ))?
-                .min_axis(-1, true, context),
-            )?;
-            let selected = backend(positions.eq(&first, context))?;
-            work = backend(r#where(
-                &selected,
-                Array::from_f32(f32::NEG_INFINITY),
-                &work,
-                context,
-            ))?;
-            selected_values.push(maximum);
-            selected_indices.push(first);
-        }
-        let mut shape = self.shape().to_vec();
-        *shape.last_mut().unwrap() = count;
-        let values = backend(concatenate_axis(&selected_values, -1, context))?;
-        let indices = backend(concatenate_axis(&selected_indices, -1, context))?;
+        let indices = backend(ranked::ranked_indices(scores, count, context))?;
         Ok((
-            tensor(backend(values.as_dtype(self.0.dtype(), context))?.reshape(&shape, context))?,
-            tensor(indices.reshape(&shape, context))?,
+            tensor(take_along_axis(scores, &indices, -1, context))?,
+            indices.into(),
         ))
     }
 
