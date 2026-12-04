@@ -5,7 +5,7 @@ use std::ops::Range;
 const BLOCK_COLUMNS: usize = 32;
 
 // Nonfinite encodings propagate through scaling to the same per-column check as overflow.
-const E4M3FN: [f32; 256] = {
+static E4M3FN: [f32; 256] = {
     let mut values = [f32::NAN; 256];
     let mut i = 0;
     while i < values.len() {
