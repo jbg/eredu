@@ -9,7 +9,7 @@ checkpoint recipes, equations, state geometry and parallel plans belong to
 
 | Surface | Implementation and evidence |
 | --- | --- |
-| Artifacts | Official BF16/FP8 SafeTensors recipes retain exact aliases, integer controls, scale companions and exclusions. Published GGUF recipes cover target weights, quantized table rows and vision projectors. |
+| Artifacts | Official BF16/FP8 SafeTensors recipes retain exact aliases, integer controls, scale companions and exclusions. Published GGUF recipes cover target weights, quantized table rows and vision projectors. Target recipes accept split projections and the merged `hc_*_down_inject`, `attn_qkv_gate` and `ssm_beta_alpha` tensors, selecting each member's output rows from the encoded tensor. |
 | Text and media | Ordinary prepared text, image and video loading supports resident, host-layerwise and disk-streamed weights. Original token IDs survive media embedding replacement and pipeline transport. |
 | Sparse attention and lexical injection | QSA retains full K/V history and pooled index summaries, selects visible blocks in bounded tiles and includes the causal tail. N-gram hashing uses exact integers; lexical convolution retains its dilated history. |
 | Table residency | Compact recipes expose 128 shards as one logical row source. Lookup deduplicates/coalesces rows, decodes required blocks and retains source/residency leases through completion. |
