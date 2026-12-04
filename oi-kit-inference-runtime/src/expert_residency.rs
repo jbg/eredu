@@ -575,26 +575,35 @@ impl ExpertRoutePackingPlan {
                 )
             })?;
         }
-        let mut by_owner = vec![Vec::new(); realization.expert_parallel_size()];
-        for (position, global) in global_experts.iter().copied().enumerate() {
-            let owner = realization.owners().get(global).copied().ok_or_else(|| {
+        let mut send_counts = vec![0; realization.expert_parallel_size()];
+        for (position, &global) in global_experts.iter().enumerate() {
+            let &owner = realization.owners().get(global).ok_or_else(|| {
                 RoutedMechanismExecutionError::InvalidPlan(format!(
                     "route position {position} selects invalid global expert {global}"
                 ))
             })?;
-            by_owner[owner].push((position, global, owner_local[global]));
+            send_counts[owner] += 1;
         }
-        let send_counts = by_owner.iter().map(Vec::len).collect::<Vec<_>>();
-        let mut packed_route_positions = Vec::with_capacity(global_experts.len());
-        let mut packed_token_indices = Vec::with_capacity(global_experts.len());
-        let mut packed_global_experts = Vec::with_capacity(global_experts.len());
-        let mut packed_owner_local_experts = Vec::with_capacity(global_experts.len());
-        for routes in by_owner {
-            for (position, global, local) in routes {
-                packed_route_positions.push(position);
-                packed_token_indices.push(position / routes_per_token);
-                packed_global_experts.push(global);
-                packed_owner_local_experts.push(local);
+        let mut next = Vec::with_capacity(send_counts.len());
+        let mut offset = 0;
+        for &count in &send_counts {
+            next.push(offset);
+            offset += count;
+        }
+        // Each owner's cursor advances in source order within its exact peer block.
+        let mut packed_route_positions = vec![0; global_experts.len()];
+        let mut packed_token_indices = vec![0; global_experts.len()];
+        let mut packed_global_experts = vec![0; global_experts.len()];
+        let mut packed_owner_local_experts = vec![0; global_experts.len()];
+        for (token, selections) in global_experts.chunks_exact(routes_per_token).enumerate() {
+            for (slot, &global) in selections.iter().enumerate() {
+                let cursor = &mut next[realization.owners()[global]];
+                let packed = *cursor;
+                *cursor += 1;
+                packed_route_positions[packed] = token * routes_per_token + slot;
+                packed_token_indices[packed] = token;
+                packed_global_experts[packed] = global;
+                packed_owner_local_experts[packed] = owner_local[global];
             }
         }
         Ok(Self {
