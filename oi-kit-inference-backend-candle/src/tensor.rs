@@ -1,4 +1,4 @@
-use crate::CandleContext;
+use crate::{cache::backing::CandleValue, CandleContext};
 use candle_core::{DType, Tensor as NativeTensor};
 use oi_kit_inference_nn::{
     AttentionMask, Error, Index, LayerNormalizationArithmetic, PadMode, RotaryArithmetic, Tensor,
@@ -6,12 +6,23 @@ use oi_kit_inference_nn::{
 };
 
 /// A Candle tensor with a checked shape in oi-kit-inference's dimension representation.
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub struct CandleTensor {
-    pub(crate) value: NativeTensor,
+    pub(crate) value: CandleValue,
     shape: Vec<i32>,
     pub(crate) boolean: bool,
     pub(crate) packed: Option<crate::quantized::PackedParameter>,
+}
+
+impl Clone for CandleTensor {
+    fn clone(&self) -> Self {
+        Self {
+            value: self.value.as_ref().clone().into(),
+            shape: self.shape.clone(),
+            boolean: self.boolean,
+            packed: self.packed.clone(),
+        }
+    }
 }
 
 pub(crate) fn checked_gather_indices(
@@ -180,7 +191,10 @@ impl CandleTensor {
     }
 
     pub(crate) fn wrap(result: candle_core::Result<NativeTensor>) -> Result<Self, Error> {
-        let value = result.map_err(Error::other_source)?;
+        Self::from_value(result.map_err(Error::other_source)?.into())
+    }
+
+    pub(crate) fn from_value(value: CandleValue) -> Result<Self, Error> {
         let shape = value
             .dims()
             .iter()
@@ -196,7 +210,10 @@ impl CandleTensor {
         })
     }
 
-    fn wrap_view(&self, result: candle_core::Result<NativeTensor>) -> Result<Self, Error> {
+    pub(crate) fn wrap_view(
+        &self,
+        result: candle_core::Result<NativeTensor>,
+    ) -> Result<Self, Error> {
         let mut view = Self::wrap(result)?;
         view.boolean = self.boolean;
         Ok(view)
@@ -235,7 +252,7 @@ fn apply_to_integer_views(
             narrow_i64(&apply(&tensors)?)
         })());
     }
-    let tensors: Vec<_> = values.iter().map(|tensor| &tensor.value).collect();
+    let tensors: Vec<_> = values.iter().map(|tensor| tensor.value.as_ref()).collect();
     CandleTensor::wrap(apply(&tensors))
 }
 
@@ -1321,7 +1338,7 @@ impl Tensor for CandleTensor {
             let ids = if !ids.value.device().is_cpu() && ids.value.dtype() == DType::I32 {
                 widen_i32(&ids.value)?
             } else {
-                ids.value
+                ids.value.into_native()
             };
             let ids = ids.to_dtype(DType::U32)?;
             output.scatter(&ids, &values, 2)

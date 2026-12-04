@@ -72,7 +72,7 @@ pub(crate) fn gated_delta_scan(
         {
             candle_core::bail!("invalid gated-delta activation geometry");
         }
-        let initial = input.initial_state.map(|state| &state.value);
+        let initial = input.initial_state.map(|state| state.value.as_ref());
         if initial.is_some_and(|state| {
             state.dims() != [batch, heads, keys, values]
                 || state.dtype() != DType::F32

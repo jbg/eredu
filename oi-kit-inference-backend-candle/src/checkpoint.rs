@@ -285,7 +285,7 @@ impl RecipeExecution for CandleContext {
             let [input] = operands.as_slice() else {
                 return Err(Error::backend("expected one recipe operand"));
             };
-            Ok(&input.value)
+            Ok(input.value.as_ref())
         };
         match recipe {
             DerivedWeightRecipe::Reshape { shape, .. } => {

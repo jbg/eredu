@@ -11,11 +11,12 @@ use oi_kit_inference_core::{
 };
 use oi_kit_inference_nn::{
     mechanism_memory::{MechanismInvocation, MechanismMemoryContract},
-    AttentionRequest, Error, Index, NeuralBackend, Tensor,
+    AttentionRequest, Error, NeuralBackend, Tensor,
 };
 
 use crate::{checkpoint, CandleContext, CandleNeuralBackend, CandleTensor};
 
+pub(crate) mod backing;
 pub(crate) mod paged;
 mod pooling;
 
@@ -58,20 +59,19 @@ fn tensor_size(tensor: &CandleTensor) -> u64 {
     (tensor.value.elem_count() as u64) * (tensor.value.dtype().size_in_bytes() as u64)
 }
 
-fn selection(
+fn token_range(
     tensor: &CandleTensor,
     axis: usize,
     range: Range<i32>,
-) -> Result<Vec<Index>, BackendFailure> {
-    let mut indexes = vec![Index::Full; tensor.shape().len()];
-    let dimension = indexes
-        .get_mut(axis)
+) -> Result<Range<usize>, BackendFailure> {
+    let length = tensor
+        .shape()
+        .get(axis)
         .ok_or_else(|| invalid("cache axis is out of range"))?;
-    if range.start < 0 || range.end < range.start || range.end > tensor.shape()[axis] {
+    if range.start < 0 || range.end < range.start || range.end > *length {
         return Err(invalid("cache interval is outside the selected axis"));
     }
-    *dimension = Index::Range(range.start, range.end);
-    Ok(indexes)
+    Ok(range.start as usize..range.end as usize)
 }
 
 fn encode(tensor: &CandleTensor) -> Result<Vec<u8>, BackendFailure> {
@@ -264,10 +264,11 @@ impl LiveCacheAppendBackend for CandleCacheStorage {
         tensor: &CandleTensor,
         axis: usize,
         range: Range<i32>,
-        queue: &CandleContext,
+        _: &CandleContext,
     ) -> Result<CandleTensor, BackendFailure> {
+        let range = token_range(tensor, axis, range)?;
         tensor
-            .index(&selection(tensor, axis, range)?, queue)
+            .wrap_view(tensor.value.token_view(axis, range))
             .map_err(BackendFailure::from_error)
     }
 
@@ -276,8 +277,10 @@ impl LiveCacheAppendBackend for CandleCacheStorage {
         axis: usize,
         _: &CandleContext,
     ) -> Result<CandleTensor, BackendFailure> {
-        let values: Vec<_> = slices.iter().map(|tensor| &tensor.value).collect();
-        CandleTensor::wrap(NativeTensor::cat(&values, axis)).map_err(BackendFailure::from_error)
+        let values: Vec<_> = slices.iter().map(|tensor| tensor.value.as_ref()).collect();
+        let value =
+            backing::CandleValue::concatenate(&values, axis).map_err(BackendFailure::from_error)?;
+        CandleTensor::from_value(value).map_err(BackendFailure::from_error)
     }
 
     fn compact_tokens(
@@ -334,11 +337,14 @@ impl CacheTensorStorage for CandleCacheStorage {
         capacity: i32,
         queue: &CandleContext,
     ) -> Result<CandleTensor, BackendFailure> {
-        let mut shape = like.shape().to_vec();
+        let mut shape = like.value.dims().to_vec();
         *shape
             .get_mut(axis)
-            .ok_or_else(|| invalid("cache allocation axis is out of range"))? = capacity;
-        Self::zeroed_cache_tensor(&shape, like, queue)
+            .ok_or_else(|| invalid("cache allocation axis is out of range"))? =
+            usize::try_from(capacity).map_err(BackendFailure::from_error)?;
+        let value = backing::CandleValue::allocate(&shape, axis, like.value.dtype(), &queue.device)
+            .map_err(BackendFailure::from_error)?;
+        CandleTensor::from_value(value).map_err(BackendFailure::from_error)
     }
 
     fn write_tokens(
@@ -348,13 +354,20 @@ impl CacheTensorStorage for CandleCacheStorage {
         source: &CandleTensor,
         queue: &CandleContext,
     ) -> Result<(), BackendFailure> {
-        selection(target, axis, positions.clone())?;
+        let range = token_range(target, axis, positions.clone())?;
         let mut expected = target.shape().to_vec();
         expected[axis] = positions.end - positions.start;
         if source.shape() != expected || target.value.dtype() != source.value.dtype() {
             return Err(invalid(
                 "cache update shape or type differs from the selected interval",
             ));
+        }
+        if target
+            .value
+            .try_write(axis, range.start, &source.value)
+            .map_err(BackendFailure::from_error)?
+        {
+            return Ok(());
         }
         let left = Self::slice_tokens(target, axis, 0..positions.start, queue)?;
         let right = Self::slice_tokens(target, axis, positions.end..target.shape()[axis], queue)?;
