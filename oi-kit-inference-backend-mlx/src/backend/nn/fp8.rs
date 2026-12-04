@@ -139,16 +139,39 @@ fn is_cpu_stream(stream: &Stream) -> Result<bool, Exception> {
     Ok(stream.get_device()?.get_type()? == DeviceType::Cpu)
 }
 
-fn dequantize_grouped(weight: &Array, scale: &Array, stream: &Stream) -> Result<Array, Exception> {
-    let groups = weight.dim(0);
-    let out_dim = weight.dim(1);
-    let in_dim = weight.dim(2);
-    let scale = Array::repeat_axis::<f32>(decode_scale(scale, stream)?, 128, 1, stream)?;
-    let scale = Array::repeat_axis::<f32>(scale, 128, 2, stream)?;
-    weight.from_fp8(Dtype::Float32, stream)?.multiply(
-        scale.try_index_device((..groups, ..out_dim, ..in_dim), stream)?,
-        stream,
-    )
+fn dequantize_blocks(weight: &Array, scale: &Array, stream: &Stream) -> Result<Array, Exception> {
+    let rows = weight.dim(-2);
+    let cols = weight.dim(-1);
+    let scale = decode_scale(scale, stream)?;
+    let weights = weight.from_fp8(Dtype::Float32, stream)?;
+    let block_rows = rows.min(SCALE_BLOCK);
+    let block_cols = cols.min(SCALE_BLOCK);
+    let row_blocks = scale.dim(-2);
+    let col_blocks = scale.dim(-1);
+    if block_rows > 0
+        && block_cols > 0
+        && row_blocks.checked_mul(block_rows) == Some(rows)
+        && col_blocks.checked_mul(block_cols) == Some(cols)
+    {
+        // Expose the two within-block axes so their singleton scales broadcast.
+        let groups = if weight.ndim() == 3 { weight.dim(0) } else { 1 };
+        let weights = weights.reshape(
+            &[groups, row_blocks, block_rows, col_blocks, block_cols],
+            stream,
+        )?;
+        let scale = scale.reshape(&[groups, row_blocks, 1, col_blocks, 1], stream)?;
+        return weights
+            .multiply(scale, stream)?
+            .reshape(weight.shape(), stream);
+    }
+    let scale = Array::repeat_axis::<f32>(scale, SCALE_BLOCK, -2, stream)?;
+    let scale = Array::repeat_axis::<f32>(scale, SCALE_BLOCK, -1, stream)?;
+    let scale = if weight.ndim() == 3 {
+        scale.try_index_device((.., ..rows, ..cols), stream)?
+    } else {
+        scale.try_index_device((..rows, ..cols), stream)?
+    };
+    weights.multiply(scale, stream)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -415,7 +438,7 @@ pub fn dequantize_with_row_layout(
             ],
             stream,
         )?;
-        return dequantize_grouped(&weight_parts, &scale_parts, stream)?
+        return dequantize_blocks(&weight_parts, &scale_parts, stream)?
             .reshape(weight.shape(), stream);
     }
     if weight.ndim() == 3 && scale.ndim() == 3 {
@@ -430,22 +453,14 @@ pub fn dequantize_with_row_layout(
                 "invalid grouped block-FP8 scale geometry",
             ));
         }
-        return dequantize_grouped(weight, scale, stream);
+        return dequantize_blocks(weight, scale, stream);
     }
     if weight.ndim() != 2 || scale.ndim() != 2 {
         return Err(Exception::custom(
             "block-FP8 dequantization expects matching rank-2 or rank-3 weight and scale arrays",
         ));
     }
-    let scale = decode_scale(scale, stream)?;
-    let out_dim = weight.dim(0);
-    let in_dim = weight.dim(1);
-    let scale = Array::repeat_axis::<f32>(scale, 128, 0, stream)?;
-    let scale = Array::repeat_axis::<f32>(scale, 128, 1, stream)?;
-    weight.from_fp8(Dtype::Float32, stream)?.multiply(
-        scale.try_index_device((..out_dim, ..in_dim), stream)?,
-        stream,
-    )
+    dequantize_blocks(weight, scale, stream)
 }
 
 /// Applies a rank-2 block-scaled E4M3 weight matrix.
