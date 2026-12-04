@@ -520,6 +520,12 @@ where
         P::INSTALLED
     }
 
+    fn require_prompt_cache_persistence(
+        &self,
+    ) -> Result<(), oi_kit_inference_core::cache::PromptCacheError> {
+        self.session.require_prompt_cache_persistence()
+    }
+
     fn prompt_cache_model_identity(
         &self,
     ) -> Option<&oi_kit_inference_core::cache::PromptCacheModelIdentity> {
@@ -910,6 +916,12 @@ where
 
     fn partition_public_output(&self) -> bool {
         self.publishes_scores
+    }
+
+    fn require_prompt_cache_persistence(
+        &self,
+    ) -> Result<(), oi_kit_inference_core::cache::PromptCacheError> {
+        self.session.require_prompt_cache_persistence()
     }
 
     fn prompt_cache_model_identity(

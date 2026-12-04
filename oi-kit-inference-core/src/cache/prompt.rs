@@ -1500,6 +1500,9 @@ fn hex(digest: impl AsRef<[u8]>) -> String {
 /// Invalid reusable prompt-cache identity, schema, or catalog.
 #[derive(Debug, Clone, Eq, PartialEq, thiserror::Error)]
 pub enum PromptCacheError {
+    /// The installed session did not select persisted prefix import/export.
+    #[error("this session did not select prompt-cache persistence. Reload using with_prompt_cache_persistence(true)")]
+    PersistenceNotSelected,
     /// The selected execution partition owns no mutable prompt-cache shard.
     #[error("selected partition owns no prompt-cache shard")]
     StatelessPartition,

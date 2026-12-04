@@ -358,6 +358,14 @@ pub trait TextExecutable<M: oi_kit_inference_core::backend::TextExecutableTypes>
         >,
     ) -> Result<Self::Scores, Self::Error>;
 
+    /// Checks any load-time restriction on persistence. Cache identity and rank
+    /// ownership are checked separately by the caller.
+    fn require_prompt_cache_persistence(
+        &self,
+    ) -> Result<(), oi_kit_inference_core::cache::PromptCacheError> {
+        Ok(())
+    }
+
     /// Retained cache identity for the state owned by this executable.
     fn prompt_cache_model_identity(
         &self,

@@ -285,9 +285,10 @@ attaches compatible directory-backed paged shards for on-demand promotion.
 `LoadedModel::set_prompt_cache_store` attaches a memory or directory store to a
 session with admitted prompt-cache persistence. Request that support with
 `with_prompt_cache_persistence(true)` on the execution plan or normalized load
-request. Supply the exact checkpoint fingerprint when attaching the store and
-the full prompt on every request. The facade shares eligible
-prefix lookup, restore, and publication across Candle and MLX. See
+request. Paged text state also selects persistence. Attachment fails immediately
+if the session did not select persistence. Supply the exact checkpoint fingerprint
+when attaching the store and the full prompt on every request. The facade shares
+eligible prefix lookup, restore, and publication across Candle and MLX. See
 [automatic prompt-cache reuse](execution-control.md#automatic-prompt-cache-reuse).
 Portable identity and manifest types live in `oi_kit_inference_core::cache`.
 

@@ -7,6 +7,14 @@ use oi_kit_inference_core::{
     BackendFailure,
 };
 
+fn persistence_unavailable(error: PromptCacheError) -> BackendFailure {
+    BackendFailure::new(
+        oi_kit_inference_core::BackendFailureKind::Unsupported,
+        error,
+    )
+    .with_model_state_preserved(true)
+}
+
 pub(super) fn empty_store() -> PromptCacheError {
     PromptCacheError::Incompatible("prompt cache store is empty".into())
 }
@@ -215,6 +223,11 @@ where
         requirement: PromptCacheInput,
         context: &B::Executor,
     ) -> Result<PromptCacheManifest, BackendFailure> {
+        // Partitioned ranks check selection together in distributed save preflight.
+        if !D::PARTITIONED_SESSION {
+            self.require_prompt_cache_persistence()
+                .map_err(persistence_unavailable)?;
+        }
         let (options, input) = prepare_save_input(
             requirement,
             D::PARTITIONED_SESSION,

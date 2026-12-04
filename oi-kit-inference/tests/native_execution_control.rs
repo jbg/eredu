@@ -495,19 +495,20 @@ mod candidate_domain;
 )]
 fn prompt_cache_stores_share_generation_identity_cancellation_and_budget_contracts() {
     let root = fixture(false);
-    let execution = ExecutionPlan::fully_resident(
+    let resident = ExecutionPlan::fully_resident(
         oi_kit_inference_core::DevicePlan::new("mlx", "cpu:0").unwrap(),
-    )
-    .with_paged_state(oi_kit_inference_core::PagedStatePlan::new(3, 4 << 20, 4 << 20).unwrap())
-    .with_prompt_cache_persistence(true);
-    let load = || {
-        LoadedModel::load_execution_plan(&MlxBackendFactory::default(), &root.0, &execution, None)
+    );
+    let paged = resident
+        .clone()
+        .with_paged_state(oi_kit_inference_core::PagedStatePlan::new(3, 4 << 20, 4 << 20).unwrap());
+    let load = |plan| {
+        LoadedModel::load_execution_plan(&MlxBackendFactory::default(), &root.0, plan, None)
             .unwrap()
             .into_parts()
             .0
     };
-    let mut cold = load();
-    let mut model = load();
+    let mut cold = load(&paged);
+    let mut model = load(&paged);
     let chat=model.prepare_chat(ChatTemplateRequest {
         messages:vec![serde_json::json!({"role":"user","content":"left right left right left right left right"})],
         add_generation_prompt:true,..Default::default()
@@ -537,6 +538,23 @@ fn prompt_cache_stores_share_generation_identity_cancellation_and_budget_contrac
             })
             .unwrap()
     };
+    let mut ordinary = load(&resident);
+    let error = ordinary
+        .set_prompt_cache_store(
+            "fixture-checkpoint",
+            Box::new(MemoryPromptCacheStore::new(4 << 20)),
+        )
+        .unwrap_err();
+    assert!(matches!(
+        error,
+        PreparedChatError::PromptCache(PromptCacheStoreError::Cache(
+            oi_kit_inference_core::cache::PromptCacheError::PersistenceNotSelected
+        ))
+    ));
+    assert!(ordinary.prompt_cache_store().is_none());
+    let uncached = generate(&mut ordinary, tokens.clone(), Default::default());
+    assert!(uncached.stats().prompt_cache.is_none());
+
     let stores: Vec<std::sync::Arc<dyn PromptCacheStore>> = vec![
         std::sync::Arc::new(MemoryPromptCacheStore::new(4 << 20)),
         std::sync::Arc::new(DirectoryPromptCacheStore::new(

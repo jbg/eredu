@@ -2522,6 +2522,14 @@ pub trait TextOperationDriver<B: TextGenerationBackend>: BackendSession<B> + Siz
 
 /// Automatic prefix reuse through the installed session's cache operations.
 pub trait AutomaticPromptCacheSession<B: TextGenerationBackend>: BackendSession<B> + Sized {
+    /// Validates any load-time selection required for store attachment. Sessions
+    /// with unconditional persistence need only provide their cache operations.
+    fn require_prompt_cache_persistence(
+        _runtime: &ModelRuntime<B, Self>,
+    ) -> Result<(), crate::cache::PromptCacheError> {
+        Ok(())
+    }
+
     /// Model-derived prompt-cache identity for the selected execution state.
     fn prompt_cache_model_identity(
         _runtime: &ModelRuntime<B, Self>,
