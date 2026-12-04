@@ -30,9 +30,9 @@ impl CompensatedSum {
     }
 }
 
-/// Finishes a reserved, already selected F32 activation.
+/// Finishes a reserved, already selected F32 activation. Reductions consume values as they arrive.
 pub fn transform_f32(
-    values: Vec<f32>,
+    values: impl IntoIterator<Item = f32>,
     shape: &[u64],
     transform: &CaptureTransform,
 ) -> Result<CapturePayload, CaptureError> {
@@ -40,6 +40,7 @@ pub fn transform_f32(
         CaptureTransform::Slice
         | CaptureTransform::FullTensor
         | CaptureTransform::Preview { .. } => {
+            let values: Vec<_> = values.into_iter().collect();
             let shape = if matches!(transform, CaptureTransform::Preview { .. }) {
                 vec![values.len()]
             } else {
@@ -55,7 +56,7 @@ pub fn transform_f32(
         }
         CaptureTransform::Summary => {
             let mut summary = CaptureSummary {
-                elements: values.len() as u64,
+                elements: 0,
                 finite: 0,
                 non_finite: 0,
                 nan: 0,
@@ -83,6 +84,7 @@ pub fn transform_f32(
                     summary.negative_infinity += u64::from(value == f32::NEG_INFINITY);
                 }
             }
+            summary.elements = summary.finite + summary.non_finite;
             if summary.finite != 0 {
                 summary.mean = Some(sum.finish() / summary.finite as f64);
                 summary.rms = Some((squares.finish() / summary.finite as f64).sqrt());

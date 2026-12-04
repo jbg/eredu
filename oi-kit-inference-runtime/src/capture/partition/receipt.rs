@@ -424,9 +424,7 @@ impl PartitionCaptureReceiptPlan {
                 self.fragments,
             )?)?
             .checked_add(
-                if self.combination == PartitionCaptureCombination::SumF64ToF32 {
-                    super::sum::payload_usage(&selection.transform, elements(&slice.shape)?)?
-                } else if matches!(selection.transform, CaptureTransform::RoutedUnits) {
+                if matches!(selection.transform, CaptureTransform::RoutedUnits) {
                     super::routed::payload_usage(self, &slice)?
                 } else {
                     super::assembly::assembly_payload_usage(
