@@ -387,7 +387,14 @@ pub trait NativePreparation {
     /// Portable media and prepared-tensor primitives.
     fn processor_capabilities(&self) -> crate::media::MediaPrimitiveCapabilities;
 
-    /// Portable speculative execution mechanisms.
+    /// Reports the speculative execution mechanisms available in this preparation.
+    ///
+    /// For embedded drafting, execution-plan selection reads this report from the
+    /// target preparation supplied by [`PlanMechanismFacts::preparation_mechanisms`].
+    /// For an external draft, whether an independent decoder or a conditioned
+    /// assistant, it reads the report from the preparation supplied by
+    /// [`PlanMechanismFacts::draft_preparation_mechanisms`], even when the draft
+    /// shares the target device.
     fn speculative_capabilities(&self) -> crate::speculative::SpeculativeMechanismCapabilities;
 
     /// Portable communication operations, bounds, framing, and completion support.
@@ -449,7 +456,10 @@ pub trait PlanMechanismFacts: crate::automatic::ColdPlanPlacement {
     /// Reports mechanism support for the planned device, or placement-independent facts
     /// when automatic planning has not chosen a device yet.
     fn preparation_mechanisms(&self, device: Option<&crate::DevicePlan>) -> Self::Preparation;
-    /// Validates the requested draft device and reports its exact mechanism support.
+    /// Validates the requested external draft device and supplies the preparation
+    /// whose [`NativePreparation::speculative_capabilities`] report is used for
+    /// external draft selection. The default validates placement and calls
+    /// [`Self::preparation_mechanisms`] for that device.
     fn draft_preparation_mechanisms(
         &self,
         device: &crate::DevicePlan,
