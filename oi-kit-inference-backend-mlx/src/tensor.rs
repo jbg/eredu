@@ -1055,7 +1055,7 @@ impl Tensor for MlxTensor {
                     key_count as usize,
                 ))?;
                 Self::from_f32_slice(
-                    &scores,
+                    scores.as_ref(),
                     &[batch, positions, query_count, key_count],
                     context,
                 )?
