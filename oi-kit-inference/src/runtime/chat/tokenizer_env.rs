@@ -10,7 +10,7 @@ use tokenizers::{
 };
 
 struct HuggingFaceTokenEnv {
-    tokenizer: Tokenizer,
+    tokenizer: Arc<Tokenizer>,
     trie: TokTrie,
 }
 
@@ -46,7 +46,7 @@ pub(super) fn from_tokenizer(
     tokenizer: &ChatTokenizer,
     eos_token_ids: &[u32],
 ) -> Result<TokEnv, String> {
-    let mut tokenizer = (**tokenizer).clone();
+    let mut tokenizer = tokenizer.shared_tokenizer();
     remove_input_prefixes(&mut tokenizer)?;
 
     let decoder = DecoderKind::inspect(&tokenizer)?;
@@ -74,7 +74,18 @@ pub(super) fn from_tokenizer(
     Ok(Arc::new(HuggingFaceTokenEnv { tokenizer, trie }))
 }
 
-fn remove_input_prefixes(tokenizer: &mut Tokenizer) -> Result<(), String> {
+fn remove_input_prefixes(tokenizer: &mut Arc<Tokenizer>) -> Result<(), String> {
+    fn needs_prepend_removal(normalizer: &NormalizerWrapper) -> bool {
+        match normalizer {
+            NormalizerWrapper::Prepend(_) => true,
+            NormalizerWrapper::Sequence(sequence) => {
+                let members = sequence.as_ref();
+                members.is_empty() || members.iter().any(needs_prepend_removal)
+            }
+            _ => false,
+        }
+    }
+
     fn without_prepend(normalizer: NormalizerWrapper) -> Option<NormalizerWrapper> {
         match normalizer {
             NormalizerWrapper::Prepend(_) => None,
@@ -89,6 +100,18 @@ fn remove_input_prefixes(tokenizer: &mut Tokenizer) -> Result<(), String> {
                     .then(|| NormalizerWrapper::Sequence(normalizers::Sequence::new(members)))
             }
             other => Some(other),
+        }
+    }
+
+    fn has_metaspace_prefix(pre_tokenizer: &PreTokenizerWrapper) -> bool {
+        match pre_tokenizer {
+            PreTokenizerWrapper::Metaspace(metaspace) => {
+                metaspace.get_prepend_scheme() != pre_tokenizers::metaspace::PrependScheme::Never
+            }
+            PreTokenizerWrapper::Sequence(sequence) => {
+                sequence.as_ref().iter().any(has_metaspace_prefix)
+            }
+            _ => false,
         }
     }
 
@@ -112,13 +135,21 @@ fn remove_input_prefixes(tokenizer: &mut Tokenizer) -> Result<(), String> {
         }
     }
 
-    if let Some(normalizer) = tokenizer.get_normalizer().cloned() {
-        tokenizer
+    if let Some(normalizer) = tokenizer
+        .get_normalizer()
+        .filter(|n| needs_prepend_removal(n))
+        .cloned()
+    {
+        Arc::make_mut(tokenizer)
             .with_normalizer(without_prepend(normalizer))
             .map_err(|error| format!("failed to remove tokenizer input prefix: {error}"))?;
     }
-    if let Some(pre_tokenizer) = tokenizer.get_pre_tokenizer().cloned() {
-        tokenizer.with_pre_tokenizer(Some(without_metaspace_prefix(pre_tokenizer)));
+    if let Some(pre_tokenizer) = tokenizer
+        .get_pre_tokenizer()
+        .filter(|p| has_metaspace_prefix(p))
+        .cloned()
+    {
+        Arc::make_mut(tokenizer).with_pre_tokenizer(Some(without_metaspace_prefix(pre_tokenizer)));
     }
     Ok(())
 }
