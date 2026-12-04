@@ -150,15 +150,46 @@ impl<'a> HostScoreRow<'a> {
         k: usize,
         ordered: &mut Vec<f32>,
     ) -> Result<f32, BackendFailure> {
-        let (_, maximum) = self.best()?;
         if k == 1 {
-            return Ok(maximum);
+            return Ok(self.best()?.1);
         }
+        // -infinity excludes a token. NaN and positive infinity are invalid.
+        if !self.0.iter().all(|&score| score <= f32::MAX) {
+            return Err(invalid("non-finite score in the admitted vocabulary"));
+        }
+        let capacity = top_k_scratch_scores(self.0.len() as u64, k as u64) as usize;
         ordered.clear();
-        ordered.extend_from_slice(self.0);
-        let (_, threshold, _) = ordered
-            .select_nth_unstable_by(k - 1, |a, b| b.partial_cmp(a).expect("validated scores"));
-        Ok(*threshold)
+        ordered.reserve_exact(capacity);
+        // Seed both ends so an increasing or decreasing row needs no further partitions.
+        let (first, rest) = self.0.split_at(k);
+        let (middle, last) = rest.split_at(self.0.len() - capacity);
+        ordered.extend_from_slice(first);
+        ordered.extend_from_slice(last);
+        let partition = |scores: &mut Vec<f32>| {
+            let (_, threshold, _) = scores
+                .select_nth_unstable_by(k - 1, |a, b| b.partial_cmp(a).expect("validated scores"));
+            let threshold = *threshold;
+            scores.truncate(k);
+            threshold
+        };
+        // Keep the best k candidates. Only a strictly better score can raise
+        // the threshold, so ties need no space in the next partition.
+        let mut threshold = partition(ordered);
+        for &score in middle {
+            if score > threshold {
+                ordered.push(score);
+                if ordered.len() == capacity {
+                    threshold = partition(ordered);
+                }
+            }
+        }
+        if ordered.len() > k {
+            threshold = partition(ordered);
+        }
+        if threshold == f32::NEG_INFINITY && ordered.iter().all(|&s| s == f32::NEG_INFINITY) {
+            return Err(invalid("no finite score in the admitted vocabulary"));
+        }
+        Ok(threshold)
     }
 
     /// Returns the maximum and max-shifted probability mass.
@@ -197,6 +228,15 @@ impl<'a> HostScoreRow<'a> {
             }
         }
         last.ok_or_else(|| invalid("no positive mass in the admitted vocabulary"))
+    }
+}
+
+// For a wide top-k, partitioning the whole row once avoids repeatedly selecting large prefixes.
+fn top_k_scratch_scores(vocabulary: u64, k: u64) -> u64 {
+    if k > vocabulary / 4 {
+        vocabulary
+    } else {
+        2 * k
     }
 }
 
@@ -464,7 +504,12 @@ impl SamplingBackend for HostSampling {
             }
         }
         if top_k > 1 && top_k < vocabulary {
-            scratch("top_k_threshold", vocabulary, size_of::<f32>(), false)?;
+            scratch(
+                "top_k_threshold",
+                top_k_scratch_scores(vocabulary, top_k),
+                size_of::<f32>(),
+                false,
+            )?;
         }
         if top_p {
             scratch("top_p_order", vocabulary, size_of::<u32>(), true)?;
