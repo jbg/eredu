@@ -1115,12 +1115,13 @@ where
         Ok((matched, cancelled))
     }
 
-    /// Finalizes parsing exactly once and immediately delivers buffered events.
+    /// Delivers the tokenizer's final suffix and terminal events. A stop in that
+    /// suffix takes precedence over the condition that ended token generation.
     pub(crate) fn finish(
         &mut self,
         reason: FinishReason,
         emit: &mut impl FnMut(SemanticEvent),
-    ) -> Result<(), CommittedTokenPipelineError<D::Error>> {
+    ) -> Result<bool, CommittedTokenPipelineError<D::Error>> {
         let trailing = self
             .decoder
             .finish()
@@ -1129,13 +1130,13 @@ where
             .utf8
             .push(&trailing)
             .map_err(|error| CommittedTokenPipelineError::Semantic(error.to_string()))?;
-        self.parser.push(&text)?;
+        let matched = self.parser.push(&text)?;
         std::mem::take(&mut self.utf8)
             .finish()
             .map_err(|error| CommittedTokenPipelineError::Semantic(error.to_string()))?;
         self.parser.finish(reason)?;
         self.drain_into(emit);
-        Ok(())
+        Ok(matched)
     }
 
     /// Publishes only the cancelled terminal event. Decoder, stop-matcher, and
@@ -1366,8 +1367,7 @@ impl CommittedGenerationCursor {
                 .grammar_is_complete()
                 .map_err(CommittedGenerationError::Source)?
         };
-        let reason = self
-            .sequence
+        self.sequence
             .commit(
                 token_id,
                 TokenTerminalSignals {
@@ -1375,14 +1375,11 @@ impl CommittedGenerationCursor {
                     grammar_complete,
                 },
             )
-            .map_err(CommittedGenerationError::Lifecycle)?
-            .finish_reason;
-        if let Some(reason) = reason {
-            pipeline
-                .finish(reason, emit)
-                .map_err(CommittedGenerationError::Pipeline)?;
-            self.finish_reason = Some(reason);
-        }
+            .map_err(CommittedGenerationError::Lifecycle)?;
+        self.finish_reason = self
+            .sequence
+            .finalize_output(|reason| pipeline.finish(reason, emit))
+            .map_err(CommittedGenerationError::Pipeline)?;
         Ok(())
     }
 }

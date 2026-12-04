@@ -2085,6 +2085,11 @@ pub trait SpeculativeConstraint: Sized {
     fn push_token(&mut self, token: u32) -> Result<bool, SpeculativeOutputError>;
     /// Stages terminal output.
     fn finish(&mut self, reason: FinishReason) -> Result<(), SpeculativeOutputError>;
+    /// Stages terminal output and reports a stop matched by the final decoded text.
+    fn finish_with_stop(&mut self, reason: FinishReason) -> Result<bool, SpeculativeOutputError> {
+        self.finish(reason)?;
+        Ok(false)
+    }
 }
 
 /// Backend adapter that publishes committed output and terminal cancellation.
@@ -2131,6 +2136,11 @@ pub trait SpeculativeSemanticState {
     fn push_token(&mut self, token: u32) -> Result<bool, SpeculativeOutputError>;
     /// Stages normal terminal output.
     fn finish(&mut self, reason: FinishReason) -> Result<(), SpeculativeOutputError>;
+    /// Stages terminal output and reports a stop matched by the final decoded text.
+    fn finish_with_stop(&mut self, reason: FinishReason) -> Result<bool, SpeculativeOutputError> {
+        self.finish(reason)?;
+        Ok(false)
+    }
     /// Stages cancellation output.
     fn cancel(&mut self) -> Result<(), SpeculativeOutputError>;
     /// Drains events authorized by the next exact commit boundary.
@@ -2188,10 +2198,14 @@ impl SpeculativeConstraint for SpeculativeSemanticConstraint {
     }
 
     fn finish(&mut self, reason: FinishReason) -> Result<(), SpeculativeOutputError> {
-        if let Some(state) = &mut self.state {
-            state.finish(reason)?;
+        self.finish_with_stop(reason).map(|_| ())
+    }
+
+    fn finish_with_stop(&mut self, reason: FinishReason) -> Result<bool, SpeculativeOutputError> {
+        match &mut self.state {
+            Some(state) => state.finish_with_stop(reason),
+            None => Ok(false),
         }
-        Ok(())
     }
 }
 
@@ -3349,7 +3363,7 @@ where
     } else {
         sampler.grammar_is_complete()?
     };
-    let reason = sequence
+    sequence
         .commit(
             token,
             TokenTerminalSignals {
@@ -3357,14 +3371,10 @@ where
                 grammar_complete,
             },
         )
-        .map_err(SpeculativeDriverError::Generation)?
-        .finish_reason;
-    if let Some(reason) = reason {
-        constraint
-            .finish(reason)
-            .map_err(SpeculativeDriverError::Output)?;
-    }
-    Ok(reason)
+        .map_err(SpeculativeDriverError::Generation)?;
+    sequence
+        .finalize_output(|reason| constraint.finish_with_stop(reason))
+        .map_err(SpeculativeDriverError::Output)
 }
 
 /// Mutable canvas commitment cursor; selected rows remain tentative until

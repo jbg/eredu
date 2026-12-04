@@ -14,6 +14,8 @@ fn request() -> ChatTemplateRequest {
     }
 }
 
+const CONTROLLED_ORDINARY: usize = 4;
+
 type Terminal = (Vec<u32>, FinishReason, Option<Duration>);
 
 fn terminal<S>(output: GenerationOutput<S>) -> Terminal {
@@ -26,6 +28,7 @@ fn terminal<S>(output: GenerationOutput<S>) -> Terminal {
 // then accepts 11 and commits bonus 17.
 fn generate<F: FnMut(SemanticEvent)>(
     method: usize,
+    max_new_tokens: usize,
     model: &mut LoadedModel<MockBackend, MockSession>,
     input: PreparedChatInput<'_, Vec<u32>>,
     stops: &[String],
@@ -34,21 +37,29 @@ fn generate<F: FnMut(SemanticEvent)>(
 ) -> Result<Terminal, Box<dyn std::error::Error>> {
     let settings = PreparedChatGenerationSettings {
         overrides: GenerationConfigOverrides {
-            max_new_tokens: Some(3),
+            max_new_tokens: Some(max_new_tokens),
             ..Default::default()
         },
         ..Default::default()
     };
     Ok(match method {
-        0 => terminal(model.session().generate(GenerationRequest {
-            output_mode: oi_kit_inference::api::OutputMode::Text,
-            control_handle: None,
-            input,
-            settings,
-            caller_stop_sequences: stops,
-            cancellation,
-            on_event,
-        })?),
+        0 | CONTROLLED_ORDINARY => {
+            let request = GenerationRequest {
+                output_mode: oi_kit_inference::api::OutputMode::Text,
+                control_handle: None,
+                input,
+                settings,
+                caller_stop_sequences: stops,
+                cancellation,
+                on_event,
+            };
+            let mut session = model.session();
+            terminal(if method == CONTROLLED_ORDINARY {
+                session.with_controlled(request, Default::default(), |run| run.run())?
+            } else {
+                session.generate(request)?
+            })
+        }
         1 => terminal(
             model
                 .drafting_session(SpeculativeDraft::Embedded, None)
@@ -150,7 +161,7 @@ pub(super) fn output_model_for_request(
     let mut probe = unicode_model_with_template(None, 64, template);
     let chat = probe.prepare_chat(request).unwrap();
     let first = probe.encode(chat.rendered_prompt(), false).unwrap().len() as u32;
-    let ids = if method == 0 {
+    let ids = if matches!(method, 0 | CONTROLLED_ORDINARY) {
         vec![first, first + 1, first + 2]
     } else {
         vec![7, 11, 17]
@@ -226,6 +237,7 @@ fn unrecognized_text_preserves_prompt_unicode_literal_protocol_and_cross_token_s
                     let mut first_delivery = None;
                     let (ids, reason, ttft) = generate(
                         method,
+                        3,
                         &mut model,
                         input,
                         &stops,
@@ -270,6 +282,45 @@ fn unrecognized_text_preserves_prompt_unicode_literal_protocol_and_cross_token_s
 }
 
 #[test]
+fn final_tokenizer_suffix_preserves_ids_and_terminal_reason() {
+    // ByteLevel decodes "xÃ" to x followed by an incomplete UTF-8 lead byte.
+    // The streamer withholds both characters of its final rendering, "x�".
+    for method in [0, CONTROLLED_ORDINARY, 1, 3] {
+        for stops in [vec![], vec!["�".to_owned()]] {
+            let (mut model, expected_ids) = output_model(method, ["a", "xÃ"], TEMPLATE);
+            let chat = model.prepare_chat(request()).unwrap();
+            let mut events = vec![];
+            let (ids, reason, _) = generate(
+                method,
+                2,
+                &mut model,
+                PreparedChatInput::rendered_prompt(&chat),
+                &stops,
+                Default::default(),
+                |event| events.push(event),
+            )
+            .unwrap();
+            assert_eq!(ids, expected_ids[..2]);
+            let (text, expected_reason) = if stops.is_empty() {
+                ("ax�", FinishReason::MaxTokens)
+            } else {
+                ("ax", FinishReason::StopSequence)
+            };
+            assert_eq!(reason, expected_reason);
+            assert_eq!(events.pop(), Some(SemanticEvent::Finished { reason }));
+            let visible: String = events
+                .into_iter()
+                .map(|event| match event {
+                    SemanticEvent::TextDelta(delta) => delta,
+                    other => panic!("unexpected semantic event: {other:?}"),
+                })
+                .collect();
+            assert_eq!(visible, text);
+        }
+    }
+}
+
+#[test]
 fn text_ttft_counts_invisible_eos_and_stop_tokens_and_excludes_pre_cancellation() {
     for method in 0..4 {
         for eos in [false, true] {
@@ -288,6 +339,7 @@ fn text_ttft_counts_invisible_eos_and_stop_tokens_and_excludes_pre_cancellation(
                 let mut events = vec![];
                 let (ids, reason, ttft) = generate(
                     method,
+                    3,
                     &mut model,
                     PreparedChatInput::prepared_input(&chat, vec![0; 7]),
                     &stops,
@@ -315,6 +367,7 @@ fn text_ttft_counts_invisible_eos_and_stop_tokens_and_excludes_pre_cancellation(
         let cancellation = GenerationCancellationToken::new();
         let (ids, reason, ttft) = generate(
             method,
+            3,
             &mut model,
             PreparedChatInput::prepared_input(&chat, vec![0; 7]),
             &[],
@@ -341,6 +394,7 @@ fn text_generation_rejects_native_tools_and_requires_unparsed_thinking_opt_in() 
                 }).unwrap();
                 let error = generate(
                     method,
+                    3,
                     &mut model,
                     PreparedChatInput::rendered_prompt(&chat),
                     &[],
@@ -357,6 +411,7 @@ fn text_generation_rejects_native_tools_and_requires_unparsed_thinking_opt_in() 
             match required {
                 Ok(required) => assert!(generate(
                     method,
+                    3,
                     &mut model,
                     PreparedChatInput::rendered_prompt(&required),
                     &[],
@@ -383,6 +438,7 @@ fn text_generation_rejects_native_tools_and_requires_unparsed_thinking_opt_in() 
             .unwrap();
         assert!(generate(
             method,
+            3,
             &mut model,
             PreparedChatInput::rendered_prompt(&chat),
             &[],
