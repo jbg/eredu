@@ -104,24 +104,6 @@ pub(super) fn validate_projection(
     Ok(())
 }
 
-pub(super) fn payload_usage(
-    transform: &CaptureTransform,
-    count: u64,
-) -> Result<CaptureUsage, CaptureError> {
-    let values = match transform {
-        CaptureTransform::Preview { max_elements } => count.min(*max_elements),
-        _ => count,
-    };
-    // One bounded F32 assembly buffer; the ordinary payload bound additionally
-    // covers result ownership, histogram edges, metadata and serialized values.
-    super::assembly::assembly_payload_usage(transform, count, count == 0)?.checked_add(
-        CaptureUsage {
-            host_bytes: mul(values, 4)?,
-            ..Default::default()
-        },
-    )
-}
-
 pub(super) fn assemble(
     receipt: &PartitionCaptureReceiptPlan,
     fragments: Vec<CapturedPartitionFragment>,
@@ -191,12 +173,15 @@ pub(super) fn assemble(
         slice.shape.len(),
         fragments.len(),
     )?
-    .checked_add(payload_usage(&selection.transform, count)?)?;
+    .checked_add(super::assembly::assembly_payload_usage(
+        &selection.transform,
+        count,
+        count == 0,
+    )?)?;
     ledger.reserve_quota(usage)?;
     charged = charged.checked_add(usage)?;
     let emitted = usize::try_from(emitted).map_err(|_| CaptureError::Overflow)?;
-    let mut values = Vec::with_capacity(emitted);
-    for index in 0..emitted {
+    let values = (0..emitted).map(|index| {
         let mut sum = CompensatedSum::default();
         for fragment in &fragments {
             let Some(CapturePayload::Tensor(tensor)) = &fragment.record.payload else {
@@ -207,8 +192,8 @@ pub(super) fn assemble(
             };
             sum.add(f64::from(terms[index]));
         }
-        values.push(sum.finish() as f32);
-    }
+        sum.finish() as f32
+    });
     let payload = transform_f32(values, &slice.shape, &selection.transform)?;
     let contributions = fragments
         .into_iter()
