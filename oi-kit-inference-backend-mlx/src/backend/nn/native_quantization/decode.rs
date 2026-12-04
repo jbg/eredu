@@ -155,24 +155,32 @@ pub(super) fn native_grouped_linear_cpu(
         return Array::from_slice(&output, &[input.dim(0), weight.rows]).copy(stream);
     }
     let packed = weight.packed_rows(raw)?;
-    let mut weights = vec![0.0; weight.columns as usize];
-    let routes = input.dim(0);
-    let mut output = vec![0.0f32; routes as usize * weight.rows as usize];
-    for route in 0..routes as usize {
-        let group = ids[route];
+    let columns = weight.columns as usize;
+    let rows = weight.rows as usize;
+    let mut weights = vec![0.0; columns];
+    let mut output = vec![0.0f32; ids.len() * rows];
+    let mut start = 0;
+    for run in ids.chunk_by(|a, b| a == b) {
+        let group = run[0];
         if group < 0 || group >= weight.matrix_count {
             return Err(Exception::custom(format!(
                 "native group {group} is outside 0..{}",
                 weight.matrix_count
             )));
         }
-        let input_row =
-            &input_values[route * weight.columns as usize..(route + 1) * weight.columns as usize];
+        let end = start + run.len();
+        let inputs = &input_values[start * columns..end * columns];
+        let outputs = &mut output[start * rows..end * rows];
         for output_row in 0..weight.rows {
             weight.decode_row(&packed, group, output_row, &mut weights)?;
-            output[route * weight.rows as usize + output_row as usize] =
-                dot_f32(input_row, &weights);
+            for (input, output) in inputs
+                .chunks_exact(columns)
+                .zip(outputs.chunks_exact_mut(rows))
+            {
+                output[output_row as usize] = dot_f32(input, &weights);
+            }
         }
+        start = end;
     }
-    Array::from_slice(&output, &[routes, weight.rows]).copy(stream)
+    Array::from_slice(&output, &[input.dim(0), weight.rows]).copy(stream)
 }
