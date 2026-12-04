@@ -873,9 +873,23 @@ fn combine_routed_rows(
             stream,
         )?;
         let weights = take_along_axis(weights, &order, 1, stream)?;
-        return sum_routed_columns(current, &weights, &rows, current.dtype(), stream).map(Some);
+        return sum_routed_columns(
+            current,
+            &weights,
+            RoutedSumIndices::Rows(&rows),
+            current.dtype(),
+            stream,
+        )
+        .map(Some);
     }
-    sum_routed_columns(current, weights, &inverse, dtype, stream).map(Some)
+    sum_routed_columns(
+        current,
+        weights,
+        RoutedSumIndices::Rows(&inverse),
+        dtype,
+        stream,
+    )
+    .map(Some)
 }
 
 #[cfg(all(feature = "metal", not(feature = "cuda")))]
@@ -894,16 +908,28 @@ pub(in crate::backend::nn) fn inverse_routed_slots(
 }
 
 #[cfg(all(feature = "metal", not(feature = "cuda")))]
+pub(in crate::backend::nn) enum RoutedSumIndices<'a> {
+    /// Absolute projection rows, with weights supplied in accumulation order.
+    Rows(&'a Array),
+    /// Token-local slots indexing both the projections and the original weights.
+    Slots(&'a Array),
+}
+
+#[cfg(all(feature = "metal", not(feature = "cuda")))]
 pub(in crate::backend::nn) fn sum_routed_columns(
     current: &Array,
     weights: &Array,
-    inverse: &Array,
+    indices: RoutedSumIndices<'_>,
     dtype: Dtype,
     stream: &Stream,
 ) -> Result<Array, Exception> {
     use safemlx::fast::{CustomKernelConfig, MetalKernel};
     use std::cell::RefCell;
-    let width = current.dim(1);
+    let (indices, token_local) = match indices {
+        RoutedSumIndices::Rows(rows) => (rows, false),
+        RoutedSumIndices::Slots(slots) => (slots, true),
+    };
+    let width = current.dim(-1);
     let tokens = weights.dim(0);
     let slots = weights.dim(1);
     thread_local! {
@@ -911,6 +937,7 @@ pub(in crate::backend::nn) fn sum_routed_columns(
     }
     let config = CustomKernelConfig::new()
         .with_template_arg_dtype("Output", dtype)
+        .with_template_arg_bool("TOKEN_LOCAL", token_local)
         .with_template_arg_int("SLOTS", slots)
         .with_template_arg_int("WIDTH", width)
         .with_grid([width, tokens, 1])
@@ -920,7 +947,7 @@ pub(in crate::backend::nn) fn sum_routed_columns(
         if kernel.is_none() {
             *kernel = Some(MetalKernel::new(
                 "combine_routed_rows",
-                ["values", "weights", "inverse"],
+                ["values", "weights", "indices"],
                 ["out"],
                 include_str!("routed_sum.metal"),
                 "",
@@ -931,7 +958,7 @@ pub(in crate::backend::nn) fn sum_routed_columns(
         kernel
             .as_ref()
             .expect("initialized routed sum")
-            .apply_one_device([current, weights, inverse], &config, stream)
+            .apply_one_device([current, weights, indices], &config, stream)
     })
 }
 
@@ -983,24 +1010,60 @@ pub(crate) fn weighted_group_sum(
     // stable order. A segment sum can use unordered GPU atomics here; the
     // resulting roundoff was sufficient to change near-tied downstream selection
     // decisions between identical passes.
-    let width = weighted.dim(-1);
     let top_k = top_k_weights.dim(-1);
     let ordered = restore_grouped_slots(weighted, plan, num_tokens, top_k, stream)?;
     if reduction == oi_kit_inference_nn::GroupReduction::Sum {
         return sum_axis(ordered, 1, false, stream);
     }
     let order = group_ordered_slots(plan, num_tokens, top_k, stream)?;
+    sum_in_slot_order(&ordered, &order, stream)
+}
+
+/// Combines per-slot outputs already in token order, after any per-expert transforms.
+pub(super) fn sum_slots_by_group(
+    outputs: &Array,
+    ids: &Array,
+    weights: &Array,
+    stream: &Stream,
+) -> Result<Array, Exception> {
+    let order = safemlx::ops::argsort_axis(&ids.as_dtype(Dtype::Int32, stream)?, 1, stream)?;
+    #[cfg(all(feature = "metal", not(feature = "cuda")))]
+    {
+        let width = outputs.dim(2);
+        if outputs.dim(0) > 0
+            && routed_sum_dtype(outputs.dim(1), width, outputs.dtype(), weights.dtype()).is_some()
+            && stream.get_device()?.get_type()? == safemlx::DeviceType::Gpu
+        {
+            return sum_routed_columns(
+                outputs,
+                weights,
+                RoutedSumIndices::Slots(&order),
+                outputs.dtype(),
+                stream,
+            );
+        }
+    }
+    let weighted = outputs
+        .multiply(weights.expand_dims(-1, stream)?, stream)?
+        .as_dtype(outputs.dtype(), stream)?;
+    sum_in_slot_order(&weighted, &order, stream)
+}
+
+fn sum_in_slot_order(weighted: &Array, order: &Array, stream: &Stream) -> Result<Array, Exception> {
+    let num_tokens = weighted.dim(0);
+    let top_k = weighted.dim(1);
+    let width = weighted.dim(2);
     let indices = safemlx::ops::broadcast_to(
         &order.expand_dims(-1, stream)?,
         &[num_tokens, top_k, width],
         stream,
     )?;
-    let ordered = safemlx::ops::indexing::take_along_axis(&ordered, &indices, 1, stream)?;
-    let mut sum = zeros_dtype(&[num_tokens, width], ordered.dtype(), stream)?;
+    let ordered = safemlx::ops::indexing::take_along_axis(weighted, &indices, 1, stream)?;
+    let mut sum = zeros_dtype(&[num_tokens, width], weighted.dtype(), stream)?;
     for slot in 0..top_k {
         sum = sum
             .add(ordered.try_index_device((.., slot, ..), stream)?, stream)?
-            .as_dtype(ordered.dtype(), stream)?;
+            .as_dtype(weighted.dtype(), stream)?;
     }
     Ok(sum)
 }
