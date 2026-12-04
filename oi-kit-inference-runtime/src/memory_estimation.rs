@@ -347,6 +347,7 @@ pub struct DomainMemoryPlan {
     pub already_resident_bytes: u64,
     /// Observed backend-owned pinned host bytes included in the resident baseline.
     /// Phase reports add these bytes to backend overhead in the host or unified pool.
+    #[serde(default)]
     pub pinned_host_bytes: u64,
     /// Additional retained inputs and instrumentation in this physical pool,
     /// excluding embeddings modeled by state. Capture forecasts include bounded
