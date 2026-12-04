@@ -122,19 +122,20 @@ pub(super) fn read_selected(
                 stream,
                 |_| {},
             )?;
-            selection
-                .token_ids
-                .into_iter()
-                .map(|token_id| {
-                    let score =
-                        scalar_f32(row.try_index_device(token_id as i32, stream)?, |_| {})? as f32;
-                    Ok(oi_kit_inference_core::refinement::RefinementSelectedScore {
+            let mut selected = Vec::with_capacity(selection.token_ids.len());
+            for ids in selection.token_ids.chunks(CHUNK as usize) {
+                let indices = Array::from_slice(ids, &[ids.len() as i32]);
+                let gathered = row.take_axis(&indices, 0, stream)?;
+                let values = gathered.evaluated()?;
+                for (&token_id, &score) in ids.iter().zip(values.as_slice::<f32>()) {
+                    selected.push(oi_kit_inference_core::refinement::RefinementSelectedScore {
                         token_id,
                         score,
                         log_probability: (f64::from(score) - maximum) - log_mass,
-                    })
-                })
-                .collect()
+                    });
+                }
+            }
+            Ok(selected)
         })
         .collect()
 }
