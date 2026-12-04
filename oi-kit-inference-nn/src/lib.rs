@@ -6983,6 +6983,21 @@ pub trait Tensor: Clone + Debug + Sized + 'static {
     /// Indices outside the supported axis domain must fail; deferred validation must prevent the
     /// native gather from reading outside its source while work is pending.
     fn take_axis(&self, indexes: &Self, axis: i32, context: &Self::Context) -> Result<Self, Error>;
+    /// Extracts complete windows from each row of a nonempty `[batch,samples]`
+    /// matrix. Frame `f` starts at `f * step`. The output is
+    /// `[batch,frames,width]` and retains the input element type.
+    fn frame_1d(&self, width: i32, step: i32, context: &Self::Context) -> Result<Self, Error> {
+        let [_, frames, _] = operation_geometry::frame_shape_1d(self.shape(), width, step)?;
+        let mut starts = Vec::new();
+        starts.try_reserve_exact(frames as usize)?;
+        starts.extend((0..frames).map(|frame| frame * step));
+        let mut taps = Vec::new();
+        taps.try_reserve_exact(width as usize)?;
+        taps.extend(0..width);
+        let indices = Self::from_i32_slice(&starts, &[frames, 1], context)?
+            .add(&Self::from_i32_slice(&taps, &[1, width], context)?, context)?;
+        self.take_axis(&indices, 1, context)
+    }
     /// Selects `count` entries along the final axis, ordered by descending score
     /// and then ascending original index. Inputs must be finite floating values;
     /// returns selected values and I32 indices with the same leading dimensions.
