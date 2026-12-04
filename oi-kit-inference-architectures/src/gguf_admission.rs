@@ -23,7 +23,15 @@ pub(crate) fn resolve(
         _ => None,
     };
     let checkpoint = prepared.as_deref().unwrap_or(checkpoint);
-    let tensor_mapping = canonical_tensor_mapping(checkpoint, &model)?;
+    let mut tensor_mapping = canonical_tensor_mapping(checkpoint, &model)?;
+    if matches!(model, GgufModelConfig::QwenHybrid(_)) {
+        tensor_mapping.retain(|entry| {
+            !plan
+                .catalog_policy
+                .explicitly_allowed_keys
+                .contains(&entry.physical_name)
+        });
+    }
     let validation = validation.unwrap_or_else(|| validate_gguf_plan(checkpoint, &plan));
     Ok((
         GgufArchitecturePlan::new(
@@ -443,9 +451,23 @@ fn resolve_family(
             Ok((GgufModelConfig::Qwen(args), plan, None))
         }
         GgufArchitecture::Qwen35 | GgufArchitecture::Qwen35Moe | GgufArchitecture::Qwen3Next => {
-            let parsed = crate::qwen::hybrid::model_args_from_gguf_catalog(checkpoint, &metadata)
-                .map_err(|error| error.to_string())?;
-            let plan = crate::qwen::hybrid::gguf_plan(&parsed.text)?;
+            let (parsed, prediction_blocks) =
+                crate::qwen::hybrid::gguf_config_and_prediction_blocks(checkpoint, &metadata)
+                    .map_err(|error| error.to_string())?;
+            let mut plan = crate::qwen::hybrid::gguf_plan(&parsed.text)?;
+            // Only the declared physical prediction tail is opaque to target execution.
+            for tensor in checkpoint.tensors() {
+                let name = &tensor.descriptor().name;
+                let block = name
+                    .strip_prefix("blk.")
+                    .and_then(|s| s.split_once('.'))
+                    .and_then(|(i, _)| i.parse().ok());
+                if block.is_some_and(|i| prediction_blocks.contains(&i)) {
+                    plan.catalog_policy
+                        .explicitly_allowed_keys
+                        .insert(name.clone());
+                }
+            }
             Ok((GgufModelConfig::QwenHybrid(parsed), plan, None))
         }
     };

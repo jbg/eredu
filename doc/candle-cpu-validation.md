@@ -333,6 +333,42 @@ HYBRID_OCEAN=248045,846,198,7734,799,2716,11316,883,279,17415,13,248046,198,2480
   "$HYBRID_OCEAN" 760,17415,369 cpu
 ```
 
+## Qwen3.5-family GGUF projection layouts and prediction blocks
+
+The target-model loader accepts each recurrent projection pair in split form or
+as consecutive rows of one matrix. The fused order is QKV followed by Z for
+`attn_qkv_gate`, and beta followed by alpha for `ssm_beta_alpha`. A target
+session excludes physical blocks in the declared `nextn_predict_layers` tail.
+
+The following comparisons use the released files on Candle CPU and llama.cpp
+at [441d04598](https://github.com/ggml-org/llama.cpp/commit/441d0459869d534e94919e61c2193b4b7e8ef4a4).
+They measure the full vocabulary at the final prompt position and at three
+cached decode steps.
+
+| Released artifact | Projections | Target + prediction blocks | Greedy IDs (both engines) | Relative L2, prefill | Relative L2, three cached rows |
+| --- | --- | ---: | --- | ---: | --- |
+| [Qwen3.5-0.8B Q8_0](https://huggingface.co/ggml-org/Qwen3.5-0.8B-GGUF/blob/1c0b5292de5ccd62235595d1557c0d70d46c3d9d/Qwen3.5-0.8B-Q8_0.gguf) | Fused | 24 + 1 | 11751, 13, 198, 760 | 0.0144 | 0.0169, 0.0151, 0.0242 |
+| [Qwen3.5-2B Q4_K_M](https://huggingface.co/bartowski/Qwen_Qwen3.5-2B-GGUF/blob/7d26695454df6de5fbcce2e58681e62dae06ce43/Qwen_Qwen3.5-2B-Q4_K_M.gguf) | Split | 24 + 1 | 11751, 13, 198, 32 | 0.0669 | 0.0479, 0.0465, 0.0547 |
+| [Qwen3.8-27B Q4_K_M](https://huggingface.co/ggml-org/Qwen3.8-27B-GGUF/blob/04022f64f79dd60cc01a1916a0021683f6bf5a06/Qwen3.8-27B-Q4_K_M.gguf) | Fused | 64 + 0 | 11751, 13, 198, 760 | 0.0206 | 0.0318, 0.0161, 0.0145 |
+
+Seven of the twelve rows exceed the shared 0.02 relative L2 limit. Candle
+produces bit-identical rows on split-layout controls that expose the same
+encoded target bytes and omit any prediction descriptors. The 27B case exercises
+16 key heads and 48 value heads. On the released 0.8B file, Candle controlled,
+host-layerwise (one resident layer), and disk-streamed generation also produce
+the same rows as resident generation.
+
+To reproduce the released-file comparison, build `validation/gguf_reference.cpp`
+as above with llama.cpp at the linked revision, Metal off, native CPU and BLAS
+on. Use the Candle score-observation procedure above with raw prompt IDs
+`760,6511,314,9338,369` and four greedy decisions. Pass the first three
+decisions as cached inputs to the reference.
+
+```sh
+"$GGUF_ROOT/gguf_reference" "$artifact" "$GGUF_ROOT/qwen-reference.safetensors" \
+  760,6511,314,9338,369 11751,13,198 cpu
+```
+
 ## Qwen3-30B-A3B Q4_K_M GGUF
 
 The [published Qwen3-30B-A3B Q4_K_M GGUF](https://huggingface.co/bartowski/Qwen_Qwen3-30B-A3B-GGUF/blob/46f17e079cba70b04390bef39b57d2783e9fd015/Qwen_Qwen3-30B-A3B-Q4_K_M.gguf)

@@ -3360,6 +3360,16 @@ impl EligibleConfig<'_> {
         &self,
         recipes: &BTreeMap<String, oi_kit_inference_checkpoint::recipe::DerivedWeightRecipe>,
     ) -> BTreeSet<String> {
+        if let Self::QwenCompositeHybrid(args) = self {
+            return recipes
+                .values()
+                .flat_map(|recipe| recipe.source_keys())
+                .filter(|source| {
+                    crate::qwen::hybrid::gguf_split_member(&args.text, source).is_some()
+                })
+                .map(str::to_owned)
+                .collect();
+        }
         if !matches!(self, Self::QwenHybrid(_) | Self::Inkling(_)) {
             return BTreeSet::new();
         }
