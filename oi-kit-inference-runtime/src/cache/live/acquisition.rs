@@ -1,21 +1,26 @@
 //! Ordered block acquisition, promotion, prefetch, and leases.
 
+use std::borrow::Borrow;
+
 use super::*;
 use crate::cache::scheduling::CachePagePrefetch;
 use oi_kit_inference_core::cache::mechanisms::{CachePrefetchFailure, CachePrefetchMechanisms};
 
 /// Fixed current-plus-next cache-block promotion window.
-pub struct CacheBlockPrefetch<M: LiveCacheBackend> {
+pub struct CacheBlockPrefetch<M: LiveCacheBackend, I: Iterator = std::vec::IntoIter<CacheBlockId>> {
     pub(super) manager: CacheResidencyManager<M>,
-    window: CachePagePrefetch<CacheBlockLease<M>>,
+    window: CachePagePrefetch<CacheBlockLease<M>, I>,
     pub(super) transfer_stream: Queue<M>,
     pub(super) execution_stream: Queue<M>,
 }
 
-impl<M: LiveCacheBackend> CacheBlockPrefetch<M> {
+impl<M: LiveCacheBackend, I: Iterator> CacheBlockPrefetch<M, I>
+where
+    I::Item: Borrow<CacheBlockId>,
+{
     pub(super) fn new(
         manager: CacheResidencyManager<M>,
-        ids: Vec<CacheBlockId>,
+        ids: I,
         execution_stream: &Queue<M>,
     ) -> Result<Self, CacheResidencyError> {
         let device = M::device(execution_stream)?;
@@ -131,12 +136,16 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
 
     /// Creates a fixed two-block promotion window on a shared transfer stream for
     /// the execution stream's device.
-    pub fn prefetch_blocks(
+    pub fn prefetch_blocks<I>(
         &self,
-        ids: Vec<CacheBlockId>,
+        ids: I,
         execution_stream: &Queue<M>,
-    ) -> Result<CacheBlockPrefetch<M>, CacheResidencyError> {
-        CacheBlockPrefetch::new(self.clone(), ids, execution_stream)
+    ) -> Result<CacheBlockPrefetch<M, I::IntoIter>, CacheResidencyError>
+    where
+        I: IntoIterator,
+        I::Item: Borrow<CacheBlockId>,
+    {
+        CacheBlockPrefetch::new(self.clone(), ids.into_iter(), execution_stream)
     }
 
     pub(super) fn prepare_block_transfer(

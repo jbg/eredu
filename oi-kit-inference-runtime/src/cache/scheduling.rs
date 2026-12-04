@@ -1,5 +1,7 @@
 //! Cache pressure policy over existing page and transfer facts.
 
+use std::{borrow::Borrow, iter::Peekable};
+
 use super::{
     CacheBlockLifecycle, CachePoolReport, CacheStoragePhase, LiveCacheDiskPolicy, PagedCacheOptions,
 };
@@ -290,19 +292,22 @@ impl CacheRebalance<'_> {
 }
 
 /// Ordered current-plus-next prefetch. Pending leases retain the prefetched pages.
-pub struct CachePagePrefetch<L> {
-    ids: std::collections::VecDeque<CacheBlockId>,
+pub struct CachePagePrefetch<L, I: Iterator = std::vec::IntoIter<CacheBlockId>> {
+    ids: Peekable<I>,
     device_budget_bytes: u64,
     pending: std::collections::VecDeque<L>,
 }
 
-impl<L> CachePagePrefetch<L> {
+impl<L, I: Iterator> CachePagePrefetch<L, I>
+where
+    I::Item: Borrow<CacheBlockId>,
+{
     const WINDOW: usize = 2;
 
     /// Retains the exact page order requested by the consumer.
-    pub fn new(ids: Vec<CacheBlockId>, device_budget_bytes: u64) -> Self {
+    pub fn new(ids: impl IntoIterator<IntoIter = I>, device_budget_bytes: u64) -> Self {
         Self {
-            ids: ids.into(),
+            ids: ids.into_iter().peekable(),
             device_budget_bytes,
             pending: std::collections::VecDeque::with_capacity(Self::WINDOW),
         }
@@ -320,7 +325,8 @@ impl<L> CachePagePrefetch<L> {
         context: &M::Context,
     ) -> Result<Option<L>, M::Error> {
         while self.pending.len() < Self::WINDOW {
-            let Some(id) = self.ids.front() else { break };
+            let Some(id) = self.ids.peek() else { break };
+            let id = id.borrow();
             if !self.pending.is_empty() {
                 let pending_bytes = self
                     .pending
@@ -335,7 +341,7 @@ impl<L> CachePagePrefetch<L> {
             }
             match mechanisms.prepare_page(id, context) {
                 Ok(lease) => {
-                    self.ids.pop_front();
+                    self.ids.next();
                     self.pending.push_back(lease);
                 }
                 Err(CachePrefetchFailure::DevicePressure(_)) if !self.pending.is_empty() => break,

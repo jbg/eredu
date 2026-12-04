@@ -312,8 +312,7 @@ impl<M: LiveCacheAppendBackend> CacheResidencyManager<M> {
 
         let tail = state.tail.as_ref().map(|_| state.tail_start..state.offset);
         let read = self.plan_stream_read(stream, tail, requested.clone())?;
-        let mut pages =
-            self.prefetch_blocks(read.pages.iter().map(|(id, _)| id.clone()).collect(), queue)?;
+        let mut pages = self.prefetch_blocks(read.pages.iter().map(|(id, _)| id), queue)?;
         let mut parts = [Vec::new(), Vec::new()];
         let mut axis = None;
         let mut slice_pair = |tensors: [&M::Tensor; 2], range: Range<i32>, compact: bool| {
@@ -329,13 +328,13 @@ impl<M: LiveCacheAppendBackend> CacheResidencyManager<M> {
             }
             Ok::<_, CacheResidencyError>(())
         };
-        for (_, slice) in read.pages {
+        for (_, slice) in &read.pages {
             let lease = pages.next_block()?.ok_or_else(|| {
                 CacheResidencyError::Runtime("planned cache page is missing".into())
             })?;
             let [first, second] = lease.arrays().arrays().map(Clone::clone);
             let scope = M::begin_cache_read(queue, lease)?;
-            slice_pair([&first, &second], slice, true)?;
+            slice_pair([&first, &second], slice.clone(), true)?;
             scope.settle()?;
         }
         if let Some(slice) = read.tail {
@@ -896,11 +895,10 @@ where
             state.tail.as_ref().map(|_| state.tail_start),
             positions,
         )?;
-        let mut pages =
-            self.prefetch_blocks(read.pages.iter().map(|(id, _)| id.clone()).collect(), queue)?;
+        let mut pages = self.prefetch_blocks(read.pages.iter().map(|(id, _)| id), queue)?;
         let mut parts = [Vec::new(), Vec::new()];
         let mut selected_bytes = 0u64;
-        for (_, rows) in read.pages {
+        for (_, rows) in &read.pages {
             let lease = pages.next_block()?.ok_or_else(|| {
                 CacheResidencyError::Runtime("planned indexed cache page is missing".into())
             })?;
@@ -911,7 +909,7 @@ where
                 ));
             };
             let [keys, values] = [keys.clone(), values.clone()];
-            let copied = M::gather_token_rows([&keys, &values], batch, &rows, queue, lease)?;
+            let copied = M::gather_token_rows([&keys, &values], batch, rows, queue, lease)?;
             for (parts, tensor) in parts.iter_mut().zip(copied) {
                 selected_bytes = selected_bytes.saturating_add(M::bytes(&tensor));
                 parts.push(tensor);
@@ -996,7 +994,7 @@ impl<M: LiveCacheBackend<Event: 'static>> CacheResidencyManager<M> {
             if pass > 0 {
                 accumulator.begin_pass(pass, queue)?;
             }
-            let mut pages = self.prefetch_blocks(read.pages.clone(), queue)?;
+            let mut pages = self.prefetch_blocks(&read.pages, queue)?;
             while let Some(lease) = pages.next_block()? {
                 let id = lease.id();
                 let positions = id.start..id.end;
