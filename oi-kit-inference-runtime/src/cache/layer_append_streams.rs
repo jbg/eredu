@@ -76,6 +76,12 @@ impl<M: CacheTensorStorage + LiveCacheSelectedReadBackend<Event: 'static>>
             Self::Paged(s) => s.len(),
         }
     }
+    fn read_limit(&self) -> usize {
+        match self {
+            Self::Resident(s) => s.read_limit(),
+            Self::Paged(s) => s.read_limit(),
+        }
+    }
     fn append(
         &mut self,
         frontier: usize,

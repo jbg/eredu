@@ -197,21 +197,23 @@ pub fn select_positions<T: Tensor, K: AppendOnlyStream<T>, P: AppendOnlyStream<T
             }
         }
     }
+    let mut blocks = best.into_vec();
+    blocks.sort_unstable_by_key(|candidate| candidate.block);
+    let tile = positions.read_limit().min(spec.tile_blocks as usize);
+    if tile == 0 {
+        return Err(QsaError::Geometry);
+    }
     let mut selected = Vec::with_capacity((spec.token_budget + spec.ratio - 1) as usize);
-    for block in best {
-        let values = positions.read(block.block..block.block + 1, context)?;
-        if values.shape() != [1, spec.ratio]
-            || values.element_type() != Some(TensorElementType::I32)
-        {
-            return Err(QsaError::Geometry);
-        }
-        let values = values.to_i32_vec(context)?;
-        if values.len() != spec.ratio as usize
-            || values.iter().any(|p| *p < 0)
-            || !values.windows(2).all(|p| p[0] < p[1])
-            || tail
-                .first()
-                .is_some_and(|first| values.last().is_some_and(|last| last >= first))
+    for batch in blocks.chunks(tile) {
+        let values = read_position_tile(positions, batch, spec.ratio, context)?;
+        if values.len() != batch.len() * spec.ratio as usize
+            || values.chunks_exact(spec.ratio as usize).any(|row| {
+                row[0] < 0
+                    || !row.windows(2).all(|p| p[0] < p[1])
+                    || tail
+                        .first()
+                        .is_some_and(|first| row[row.len() - 1] >= *first)
+            })
         {
             return Err(QsaError::Geometry);
         }
@@ -224,6 +226,33 @@ pub fn select_positions<T: Tensor, K: AppendOnlyStream<T>, P: AppendOnlyStream<T
     }
     selected.resize((spec.token_budget + spec.ratio - 1) as usize, -1);
     Ok(selected)
+}
+
+// Read each selected interval once and complete one compact host transfer per tile.
+fn read_position_tile<T: Tensor>(
+    positions: &mut impl AppendOnlyStream<T>,
+    blocks: &[Candidate],
+    width: i32,
+    context: &T::Context,
+) -> Result<Vec<i32>, QsaError> {
+    let mut read = |run: &[Candidate]| {
+        let start = run[0].block;
+        let rows = positions.read(start..start + run.len(), context)?;
+        if rows.shape() != [run.len() as i32, width]
+            || rows.element_type() != Some(TensorElementType::I32)
+        {
+            return Err(QsaError::Geometry);
+        }
+        Ok(rows)
+    };
+    if blocks[blocks.len() - 1].block - blocks[0].block == blocks.len() - 1 {
+        return Ok(read(blocks)?.to_i32_vec(context)?);
+    }
+    let mut parts = Vec::with_capacity(blocks.len());
+    for run in blocks.chunk_by(|a, b| a.block + 1 == b.block) {
+        parts.push(read(run)?);
+    }
+    Ok(T::concatenate(&parts, 0, context)?.to_i32_vec(context)?)
 }
 
 /// Bounded tensor selection with optional native ranking and deferred validation.

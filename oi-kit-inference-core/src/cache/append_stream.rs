@@ -152,6 +152,11 @@ pub trait AppendOnlyStream<T: Tensor> {
     fn specification(&self) -> &AppendStreamSpec;
     /// Records already committed to this stream.
     fn len(&self) -> usize;
+    /// Number of committed records a caller may request in one read. Streams
+    /// without a declared batching bound can always serve a single record.
+    fn read_limit(&self) -> usize {
+        1
+    }
     /// Whether the stream contains no records.
     fn is_empty(&self) -> bool {
         self.len() == 0
