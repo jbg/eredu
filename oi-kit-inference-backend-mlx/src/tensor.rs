@@ -690,6 +690,34 @@ impl Tensor for MlxTensor {
         tensor(Array::take_axis(self.as_array(), &indexes, axis, context))
     }
 
+    fn gather_paired_rows(
+        tables: &[(&Self, &Self)],
+        indexes: &Self,
+        context: &Stream,
+    ) -> Result<Vec<(Self, Self)>, Error> {
+        let rows = oi_kit_inference_nn::codebooks::paired_row_extent(tables, indexes)?;
+        // All tables have the same index domain. Synchronous callers need one
+        // bounds reduction for the bank; deferred callers retain one assertion.
+        let safe = backend(crate::backend::nn::tensor::validate_take_indices(
+            indexes.as_array(),
+            rows,
+            context,
+        ))?;
+        tables
+            .iter()
+            .enumerate()
+            .map(|(i, (left, right))| {
+                let i = i as i32;
+                let ids = backend(safe.try_index_device(i..i + 1, context))?;
+                let ids = backend(ids.squeeze_axes(&[0], context))?;
+                Ok((
+                    tensor(Array::take_axis(left.as_array(), &ids, 0, context))?,
+                    tensor(Array::take_axis(right.as_array(), &ids, 0, context))?,
+                ))
+            })
+            .collect()
+    }
+
     fn ranked_topk(&self, count: i32, context: &Stream) -> Result<(Self, Self), Error> {
         use safemlx::ops::indexing::{take_along_axis, Ellipsis};
         let scores = self.as_array();

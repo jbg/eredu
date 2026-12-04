@@ -46,3 +46,28 @@ pub fn validate<T: Tensor>(table: &T, codes: &T) -> Result<(), Error> {
     }
     Ok(())
 }
+
+/// Checks the common leading extent and one index slice per pair of row tables.
+pub fn paired_row_extent<T: Tensor>(tables: &[(&T, &T)], indexes: &T) -> Result<i32, Error> {
+    let rows = tables
+        .first()
+        .and_then(|(left, _)| left.shape().first())
+        .copied()
+        .ok_or_else(|| {
+            Error::backend("paired row gather requires nonempty tables with a row axis")
+        })?;
+    if indexes
+        .shape()
+        .first()
+        .and_then(|&n| usize::try_from(n).ok())
+        != Some(tables.len())
+        || tables.iter().any(|(left, right)| {
+            left.shape().first() != Some(&rows) || right.shape().first() != Some(&rows)
+        })
+    {
+        return Err(Error::backend(
+            "paired row gather requires matching table and index geometry",
+        ));
+    }
+    Ok(rows)
+}

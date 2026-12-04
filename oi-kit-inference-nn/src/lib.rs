@@ -7001,6 +7001,27 @@ pub trait Tensor: Clone + Debug + Sized + 'static {
     /// Indices outside the supported axis domain must fail; deferred validation must prevent the
     /// native gather from reading outside its source while work is pending.
     fn take_axis(&self, indexes: &Self, axis: i32, context: &Self::Context) -> Result<Self, Error>;
+    /// Selects rows from paired tables with a common leading extent. For pair
+    /// `i`, both tables gather on axis zero using `indexes[i]`. The result
+    /// retains each table's trailing dimensions and the usual gather bounds.
+    fn gather_paired_rows(
+        tables: &[(&Self, &Self)],
+        indexes: &Self,
+        context: &Self::Context,
+    ) -> Result<Vec<(Self, Self)>, Error> {
+        codebooks::paired_row_extent(tables, indexes)?;
+        tables
+            .iter()
+            .enumerate()
+            .map(|(i, (left, right))| {
+                let ids = indexes.index(&[Index::At(i as i32)], context)?;
+                Ok((
+                    left.take_axis(&ids, 0, context)?,
+                    right.take_axis(&ids, 0, context)?,
+                ))
+            })
+            .collect()
+    }
     /// Extracts complete windows from each row of a nonempty `[batch,samples]`
     /// matrix. Frame `f` starts at `f * step`. The output is
     /// `[batch,frames,width]` and retains the input element type.
