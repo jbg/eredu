@@ -133,6 +133,13 @@ extern "C" {
     ) -> ::std::os::raw::c_int;
 }
 extern "C" {
+    pub fn mlx_array_exact_metal_storage(
+        result: *mut mlx_array,
+        source: mlx_array,
+        independent: bool,
+    ) -> ::std::os::raw::c_int;
+}
+extern "C" {
     #[doc = " New array from existing buffer.\n @param data A buffer which will be copied.\n @param shape Shape of the array.\n @param dim Number of dimensions (size of `shape`).\n @param dtype Type of array elements.\n @param dtor Callback for when the buffer is no longer needed."]
     pub fn mlx_array_new_data_managed(
         data: *mut ::std::os::raw::c_void,

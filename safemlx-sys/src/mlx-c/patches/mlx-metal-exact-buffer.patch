@@ -1,0 +1,83 @@
+diff --git a/mlx/allocator.h b/mlx/allocator.h
+--- a/mlx/allocator.h
++++ b/mlx/allocator.h
+@@ -48,6 +48,10 @@
+   /** Abstract base class for a memory allocator. */
+  public:
+   virtual Buffer malloc(size_t size) = 0;
++  // Allocate ordinary array storage with exactly the requested buffer length.
++  virtual Buffer malloc_exact(size_t) {
++    throw std::invalid_argument("Exact buffer length is unsupported by this allocator.");
++  }
+   virtual void free(Buffer buffer) = 0;
+   virtual size_t size(Buffer buffer) const = 0;
+   virtual Buffer make_buffer(void* ptr, size_t size) {
+diff --git a/mlx/backend/common/buffer_cache.h b/mlx/backend/common/buffer_cache.h
+--- a/mlx/backend/common/buffer_cache.h
++++ b/mlx/backend/common/buffer_cache.h
+@@ -27,10 +27,10 @@
+   BufferCache(const BufferCache&) = delete;
+   BufferCache& operator=(const BufferCache&) = delete;
+ 
+-  T* reuse_from_cache(size_t size) {
++  T* reuse_from_cache(size_t size, bool exact = false) {
+     // Find the closest buffer in pool.
+     auto it = buffer_pool_.lower_bound(size);
+-    if (it == buffer_pool_.end() ||
++    if (it == buffer_pool_.end() || (exact && it->first != size) ||
+         it->first >= std::min(2 * size, size + 2 * page_size_)) {
+       return nullptr;
+     }
+diff --git a/mlx/backend/metal/allocator.h b/mlx/backend/metal/allocator.h
+--- a/mlx/backend/metal/allocator.h
++++ b/mlx/backend/metal/allocator.h
+@@ -19,6 +19,7 @@
+   /** Allocator for Metal GPUs. */
+  public:
+   virtual Buffer malloc(size_t size) override;
++  Buffer malloc_exact(size_t size) override;
+   virtual void free(Buffer buffer) override;
+   virtual size_t size(Buffer buffer) const override;
+   virtual Buffer make_buffer(void* ptr, size_t size) override;
+@@ -64,6 +65,7 @@
+   void clear_cache();
+ 
+  private:
++  Buffer allocate(size_t size, bool exact);
+   MTL::Device* device_;
+ 
+   // The size of allocations which go on the heap until it is full. This size
+diff --git a/mlx/backend/metal/allocator.cpp b/mlx/backend/metal/allocator.cpp
+--- a/mlx/backend/metal/allocator.cpp
++++ b/mlx/backend/metal/allocator.cpp
+@@ -129,6 +129,14 @@
+ };
+ 
+ Buffer MetalAllocator::malloc(size_t size) {
++  return allocate(size, false);
++}
++
++Buffer MetalAllocator::malloc_exact(size_t size) {
++  return allocate(size, true);
++}
++
++Buffer MetalAllocator::allocate(size_t size, bool exact) {
+   // Metal doesn't like empty buffers
+   if (size == 0) {
+     return Buffer{nullptr};
+@@ -145,13 +153,13 @@
+   }
+ 
+   // Align up memory
+-  if (size > vm_page_size) {
++  if (!exact && size > vm_page_size) {
+     size = vm_page_size * ((size + vm_page_size - 1) / vm_page_size);
+   }
+ 
+   // Try the cache
+   std::unique_lock lk(mutex_);
+-  MTL::Buffer* buf = buffer_cache_.reuse_from_cache(size);
++  MTL::Buffer* buf = buffer_cache_.reuse_from_cache(size, exact);
+   if (!buf) {
+     size_t mem_required = get_active_memory() + get_cache_memory() + size;
+ 

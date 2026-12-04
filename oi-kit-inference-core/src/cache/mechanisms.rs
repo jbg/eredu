@@ -340,6 +340,15 @@ pub trait LiveCacheAppendBackend: LiveCacheBackend {
         tensor: &Self::Tensor,
         queue: &Self::Queue,
     ) -> Result<Self::Tensor, BackendFailure>;
+
+    /// Prepares a mutable tail for retention under its payload charge. The backend
+    /// may reuse suitable backing because cache appends replace tail tensors.
+    fn retain_tail(
+        tensor: Self::Tensor,
+        queue: &Self::Queue,
+    ) -> Result<Self::Tensor, BackendFailure> {
+        Self::compact_tokens(&tensor, queue)
+    }
 }
 
 /// Exact tensor storage selected for one layer's attention history.

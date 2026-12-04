@@ -194,7 +194,9 @@ impl<M: LiveCacheAppendBackend> CacheResidencyManager<M> {
                         CacheRepresentation::AppendStream { .. } => index == 0,
                         _ => tail.is_none() && take < length && M::bytes(&part) != 0,
                     };
-                    if compact {
+                    if tail_len + take < block_size {
+                        M::retain_tail(part, queue)
+                    } else if compact {
                         M::compact_tokens(&part, queue)
                     } else {
                         Ok(part)
@@ -452,11 +454,12 @@ impl<M: LiveCacheAppendBackend> CacheResidencyManager<M> {
             })?;
             let tail = match (length, previous.tail.as_ref()) {
                 (0, _) | (_, None) => None,
+                (_, Some(pair)) if end == previous.offset => Some(pair.clone()),
                 (_, Some([first, second])) => {
                     let axis = sequence_axis(stream.representation, M::shape(first))?;
                     Some([
-                        M::slice_tokens(first, axis, 0..length, queue)?,
-                        M::slice_tokens(second, axis, 0..length, queue)?,
+                        M::retain_tail(M::slice_tokens(first, axis, 0..length, queue)?, queue)?,
+                        M::retain_tail(M::slice_tokens(second, axis, 0..length, queue)?, queue)?,
                     ])
                 }
             };

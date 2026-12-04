@@ -688,6 +688,48 @@ extern "C" int _mlx_array_is_available(bool* res, const mlx_array arr) {
   return 0;
 }
 
+static bool uses_mlx_allocator(const mlx::core::array& value) {
+  const auto& data = value.data_shared_ptr();
+  using AllocatorDeleter = void (*)(mlx::core::allocator::Buffer);
+  const auto* deleter = data ? data->d.target<AllocatorDeleter>() : nullptr;
+  return deleter && *deleter == &mlx::core::allocator::free;
+}
+
+extern "C" int mlx_array_exact_metal_storage(
+    mlx_array* result, mlx_array source, bool independent) {
+  try {
+    using namespace mlx::core;
+    auto& alloc = allocator::allocator();
+    if (!result ||
+        alloc.host_transfer_storage_kind(allocator::HostTransferPolicy::transfer) !=
+            allocator::HostTransferStorageKind::metal_shared) {
+      throw std::invalid_argument("Exact Metal storage requires a Metal allocator.");
+    }
+    auto& input = mlx_array_get_(source);
+    input.eval();
+    const auto bytes = input.nbytes();
+    if (bytes && !input.flags().row_contiguous) {
+      throw std::invalid_argument("Exact Metal storage requires a row-contiguous input.");
+    }
+    mlx_array_output_preparation_ publication(*result);
+    if (!independent && bytes && uses_mlx_allocator(input) && input.buffer_size() == bytes) {
+      publication.publish(array(input));
+      return 0;
+    }
+    array output(allocator::Buffer{nullptr}, input.shape(), input.dtype());
+    // Install the buffer in its owning descriptor before touching its contents.
+    output.buffer() = alloc.malloc_exact(bytes);
+    if (bytes) {
+      std::memcpy(output.data<void>(), input.data<void>(), bytes);
+    }
+    publication.publish(std::move(output));
+    return 0;
+  } catch (std::exception& e) {
+    mlx_error(e.what());
+    return 1;
+  }
+}
+
 extern "C" int _mlx_array_storage_metadata(
     uintptr_t* identity,
     bool* allocator_owned,
@@ -711,11 +753,9 @@ extern "C" int _mlx_array_storage_metadata(
       return 0;
     }
     *identity = reinterpret_cast<uintptr_t>(data.get());
-    using AllocatorDeleter = void (*)(mlx::core::allocator::Buffer);
-    const auto* deleter = data->d.target<AllocatorDeleter>();
     // allocator::size is unsafe for arbitrary imported buffers. A custom
     // deleter remains unknown even when it happens to free allocator storage.
-    if (deleter && *deleter == &mlx::core::allocator::free) {
+    if (uses_mlx_allocator(value)) {
       *allocator_owned = true;
       *allocator_capacity = value.buffer_size();
     }
