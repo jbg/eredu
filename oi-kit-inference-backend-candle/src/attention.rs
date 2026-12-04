@@ -291,7 +291,8 @@ pub(crate) fn attend_indexed_row(
             context,
         )
         .map_err(candle_core::Error::wrap)?
-        .value;
+        .value
+        .into_native();
         if input.sinks.is_some() {
             Ok(output)
         } else {

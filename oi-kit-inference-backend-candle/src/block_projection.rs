@@ -248,7 +248,7 @@ impl BlockProjection {
         group: Option<usize>,
     ) -> candle_core::Result<(Option<NativeTensor>, Vec<f32>)> {
         let select = |parameter: &Parameter<CandleTensor>| {
-            let value = &parameter.as_ref().value;
+            let value = parameter.as_ref().value.as_ref();
             match group {
                 Some(group) => value.narrow(0, group, 1)?.squeeze(0),
                 None => Ok(value.clone()),

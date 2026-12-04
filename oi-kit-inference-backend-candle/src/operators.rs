@@ -229,7 +229,7 @@ impl LinearOperator<CandleTensor> for CandleLinear {
             observer.observe(activation.as_ref().unwrap_or(source))?;
         }
         let weight = self.weight.as_ref();
-        let bias = self.bias.as_ref().map(|bias| &bias.as_ref().value);
+        let bias = self.bias.as_ref().map(|bias| bias.as_ref().value.as_ref());
         let output = if let Some(block) = &self.block {
             block.project(
                 source,
