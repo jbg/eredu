@@ -657,6 +657,13 @@ impl Tensor for MlxTensor {
         Ok(Some(sorted.into()))
     }
 
+    fn frame_1d(&self, width: i32, step: i32, context: &Self::Context) -> Result<Self, Error> {
+        let shape =
+            oi_kit_inference_nn::operation_geometry::frame_shape_1d(self.shape(), width, step)?;
+        let strides = [i64::from(self.dim(1)), i64::from(step), 1];
+        tensor(self.0.as_strided(&shape[..], &strides[..], 0, context))
+    }
+
     fn take_axis(&self, indexes: &Self, axis: i32, context: &Self::Context) -> Result<Self, Error> {
         let rank = i32::try_from(self.as_array().ndim()).map_err(Error::backend)?;
         let normalized = if axis < 0 { axis + rank } else { axis };

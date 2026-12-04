@@ -132,18 +132,9 @@ impl<T: Tensor> PeriodicHannStft<T> {
                 "forward STFT requires mono [batch,1,samples] input",
             ));
         }
-        let frames = self.output_frames(pcm.dim(2))?;
-        let count = frames
+        self.output_frames(pcm.dim(2))?
             .checked_mul(self.fft_size)
             .ok_or_else(|| invalid("forward STFT frame extent exceeds i32"))?;
-        let mut indices = Vec::new();
-        indices
-            .try_reserve_exact(count as usize)
-            .map_err(|e| invalid(e.to_string()))?;
-        for frame in 0..frames {
-            let offset = frame * self.hop_length;
-            indices.extend((0..self.fft_size).map(|tap| offset + tap));
-        }
         let left = (self.fft_size - self.hop_length) / 2;
         let right = self.fft_size - self.hop_length - left;
         let input = pcm
@@ -179,8 +170,7 @@ impl<T: Tensor> PeriodicHannStft<T> {
             }
         };
         let framed = padded
-            .take_axis(&T::from_i32_slice(&indices, &[count], context)?, 1, context)?
-            .reshape(&[pcm.dim(0), frames, self.fft_size], context)?
+            .frame_1d(self.fft_size, self.hop_length, context)?
             .multiply(&self.window, context)?;
         let (real, imaginary) = match self.execution {
             AnalysisExecution::Native => framed.rfft(self.fft_size, 2, context)?,

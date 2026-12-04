@@ -2,6 +2,17 @@
 
 use crate::Error;
 
+/// Shape of the complete, evenly spaced windows in each row of a matrix.
+pub fn frame_shape_1d(shape: &[i32], width: i32, step: i32) -> Result<[i32; 3], Error> {
+    let &[batch, samples] = shape else {
+        return Err(Error::backend("framing requires [batch,samples] input"));
+    };
+    if batch <= 0 || width <= 0 || step <= 0 || samples < width {
+        return Err(Error::backend("invalid window geometry for framing"));
+    }
+    Ok([batch, 1 + (samples - width) / step, width])
+}
+
 /// Checked geometry for an unnormalized one-sided forward real transform.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct RealFftGeometry {
