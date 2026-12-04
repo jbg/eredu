@@ -1951,6 +1951,12 @@ pub struct SafetensorsLease {
     bytes: Arc<Vec<u8>>,
 }
 
+impl SafetensorsLease {
+    pub(crate) fn into_bytes(self) -> Vec<u8> {
+        Arc::unwrap_or_clone(self.bytes)
+    }
+}
+
 impl EncodedTensorLease for SafetensorsLease {
     fn metadata(&self) -> &TensorMetadata {
         &self.metadata
