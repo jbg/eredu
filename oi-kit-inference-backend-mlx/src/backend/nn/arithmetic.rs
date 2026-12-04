@@ -259,37 +259,97 @@ pub(crate) fn softmax_last(
     }
 }
 
-/// Evaluate all eight fused binary16 accumulation lanes in a single Metal dispatch.
-#[cfg(all(feature = "metal", not(feature = "cuda")))]
+/// Evaluates the fused binary16 projection without retaining intermediate lane tensors.
+#[cfg(not(feature = "cuda"))]
 pub(crate) fn binary16_projection(
     input: &Array,
     weight: &Array,
     stream: &Stream,
 ) -> Result<Option<Array>, Exception> {
-    use safemlx::{
-        fast::{CustomKernelConfig, MetalKernel},
-        DeviceType, Dtype,
-    };
-    thread_local! {
-        static KERNEL: std::cell::RefCell<Option<MetalKernel>> = const { std::cell::RefCell::new(None) };
-    }
+    use safemlx::{DeviceType, Dtype};
     let (&[rows, width], &[outputs, columns]) = (input.shape(), weight.shape()) else {
         return Ok(None);
     };
     let supported =
         |a: &Array| matches!(a.dtype(), Dtype::Float16 | Dtype::Bfloat16 | Dtype::Float32);
-    let Some(threads) = outputs.checked_mul(8) else {
-        return Ok(None);
-    };
     if rows == 0
         || outputs == 0
         || width == 0
         || width != columns
         || !supported(input)
         || !supported(weight)
-        || stream.get_device()?.get_type()? != DeviceType::Gpu
     {
         return Ok(None);
+    }
+    if stream.get_device()?.get_type()? == DeviceType::Cpu {
+        return binary16_projection_cpu(input, weight, stream).map(Some);
+    }
+    #[cfg(feature = "metal")]
+    if let Some(threads) = outputs.checked_mul(8) {
+        return binary16_projection_metal(input, weight, rows, outputs, threads, stream).map(Some);
+    }
+    Ok(None)
+}
+
+#[cfg(not(feature = "cuda"))]
+fn binary16_projection_cpu(
+    input: &Array,
+    weight: &Array,
+    stream: &Stream,
+) -> Result<Array, Exception> {
+    use half::f16;
+    use oi_kit_inference_nn::arithmetic::{binary16_mul_add, ordered_f32::sum4};
+    use rayon::prelude::*;
+    let prepare = |a: &Array| {
+        a.as_dtype(safemlx::Dtype::Float16, stream)?
+            .contiguous(false, stream)?
+            .into_evaluated()
+    };
+    let x = prepare(input)?;
+    let w = prepare(weight)?;
+    let x = x.as_slice::<f16>();
+    let w = w.as_slice::<f16>();
+    let width = input.dim(1) as usize;
+    let outputs = weight.dim(0) as usize;
+    super::tensor::init_host_f32(&[input.dim(0), weight.dim(0)], |out| {
+        out.par_iter_mut()
+            .with_min_len(32)
+            .enumerate()
+            .for_each(|(i, v)| {
+                let left = &x[(i / outputs) * width..][..width];
+                let right = &w[(i % outputs) * width..][..width];
+                let mut lanes = [0.; 8];
+                for (lhs, rhs) in left.chunks(8).zip(right.chunks(8)) {
+                    for ((sum, x), y) in lanes.iter_mut().zip(lhs).zip(rhs) {
+                        *sum = binary16_mul_add(x.to_f32(), y.to_f32(), *sum);
+                    }
+                }
+                if width % 8 != 0 {
+                    for lane in &mut lanes[width % 8..] {
+                        *lane += 0.;
+                    }
+                }
+                *v = sum4(std::array::from_fn(|j| lanes[j] + lanes[j + 4]));
+            });
+        Ok(())
+    })
+}
+
+#[cfg(all(feature = "metal", not(feature = "cuda")))]
+fn binary16_projection_metal(
+    input: &Array,
+    weight: &Array,
+    rows: i32,
+    outputs: i32,
+    threads: i32,
+    stream: &Stream,
+) -> Result<Array, Exception> {
+    use safemlx::{
+        fast::{CustomKernelConfig, MetalKernel},
+        Dtype,
+    };
+    thread_local! {
+        static KERNEL: std::cell::RefCell<Option<MetalKernel>> = const { std::cell::RefCell::new(None) };
     }
     let config = CustomKernelConfig::new()
         .with_grid([threads, rows, 1])
@@ -311,7 +371,6 @@ pub(crate) fn binary16_projection(
             .as_ref()
             .expect("initialized projection kernel")
             .apply_one_device([input, weight], &config, stream)
-            .map(Some)
     })
 }
 
