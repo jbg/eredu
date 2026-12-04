@@ -208,6 +208,25 @@ pub(super) fn mask_scores(scores: &mut [f32], mask: &[bool]) {
     }
 }
 
+pub(super) fn validate_mirostat_mu(mu: f32) -> Result<(), BackendFailure> {
+    if !mu.is_finite() {
+        return Err(invalid("Mirostat surprise cutoff must be finite"));
+    }
+    Ok(())
+}
+
+pub(super) fn filter_mirostat(scores: &mut [f32], mu: f32) -> Result<(), BackendFailure> {
+    let row = HostScoreRow::new(scores)?;
+    let (best, max) = row.best()?;
+    let cutoff = (-f64::from(mu)).exp2() * row.mass(max);
+    for (id, score) in scores.iter_mut().enumerate() {
+        if id != best as usize && weight(*score, max) < cutoff {
+            *score = f32::NEG_INFINITY;
+        }
+    }
+    Ok(())
+}
+
 pub(super) fn filter_min_p(scores: &mut [f32], p: f32, maximum: f32) {
     for score in scores {
         if weight(*score, maximum) < f64::from(p) {
@@ -322,14 +341,15 @@ pub(super) fn penalty_window(history: &[u32], penalties: PenaltyConfig) -> &[u32
 }
 
 // Each row receives the same history. Count the occurrences once for the batch.
-pub(super) fn penalize_rows(
+pub(super) fn with_penalized_rows(
     scores: &mut [f32],
     width: usize,
     history: &[u32],
     penalties: PenaltyConfig,
+    mut finish: impl FnMut(&mut [f32]) -> Result<(), BackendFailure>,
 ) -> Result<(), BackendFailure> {
     if history.is_empty() {
-        return Ok(());
+        return scores.chunks_exact_mut(width).try_for_each(finish);
     }
     let apply = |score: &mut f32, count: usize| -> Result<(), BackendFailure> {
         if *score == f32::NEG_INFINITY {
@@ -355,6 +375,7 @@ pub(super) fn penalize_rows(
                     apply(score, run.len())?;
                 }
             }
+            finish(row)?;
         }
     } else {
         let mut counts = vec![0usize; width];
@@ -369,6 +390,7 @@ pub(super) fn penalize_rows(
                     apply(score, count)?;
                 }
             }
+            finish(row)?;
         }
     }
     Ok(())
@@ -484,11 +506,12 @@ impl SamplingBackend for HostSampling {
         let mut output = logits.clone();
         if !history.is_empty() {
             let width = output.0.len();
-            penalize_rows(
+            with_penalized_rows(
                 Arc::make_mut(&mut output.0).as_mut_slice(),
                 width,
                 history,
                 penalties,
+                |_| Ok(()),
             )?;
         }
         Ok(output)
@@ -545,19 +568,10 @@ impl SamplingBackend for HostSampling {
         mu: f32,
         context: &(),
     ) -> Result<HostScores, BackendFailure> {
-        if !mu.is_finite() {
-            return Err(invalid("Mirostat surprise cutoff must be finite"));
-        }
+        validate_mirostat_mu(mu)?;
         let logits = Self::apply_penalties(logits, history, penalties, context)?;
         let mut logits = logits.scaled_temperature(temperature)?;
-        let (best, max) = logits.best()?;
-        let mass = logits.as_row().mass(max);
-        let cutoff = (-f64::from(mu)).exp2() * mass;
-        for (id, score) in Arc::make_mut(&mut logits.0).iter_mut().enumerate() {
-            if id != best as usize && weight(*score, max) < cutoff {
-                *score = f32::NEG_INFINITY;
-            }
-        }
+        filter_mirostat(Arc::make_mut(&mut logits.0).as_mut_slice(), mu)?;
         Ok(logits)
     }
 
