@@ -2549,6 +2549,7 @@ dependencies = [
 name = "oi-kit-inference-backend-mlx"
 version = "0.2.0"
 dependencies = [
+ "bytemuck",
  "half",
  "oi-kit-inference-backend-mlx-macros",
  "oi-kit-inference-checkpoint",
