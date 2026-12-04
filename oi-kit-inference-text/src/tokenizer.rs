@@ -156,7 +156,8 @@ struct TemplateContext<'a, M> {
     messages: M,
     tools: &'a [serde_json::Value],
     documents: &'a [Document],
-    add_generation_prompt: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    add_generation_prompt: Option<bool>,
     #[serde(flatten)]
     defaults: Option<&'a serde_json::Map<String, serde_json::Value>>,
     #[serde(flatten)]
@@ -294,6 +295,35 @@ impl Tokenizer {
                 overrides: template_kwargs,
             },
         )
+    }
+
+    /// Renders the same messages without and with the generation prompt, in that order.
+    /// Both renders use the same template and inputs. Template kwargs can override
+    /// `add_generation_prompt` just as they can for a single render.
+    pub fn render_chat_prompt_pair(
+        &mut self,
+        model_template: &ModelChatTemplate,
+        messages: &[serde_json::Value],
+        tools: Option<&[serde_json::Value]>,
+        model_id: &str,
+        template_kwargs: Option<&serde_json::Map<String, serde_json::Value>>,
+    ) -> Result<(String, String), Error> {
+        let template = select_chat_template(&mut self.env, model_template, tools, model_id, None)?;
+        let inputs = minijinja::Value::from_serialize(TemplateContext {
+            messages,
+            tools: tools.unwrap_or_default(),
+            documents: &[],
+            add_generation_prompt: None,
+            defaults: Some(&self.template_kwargs),
+            overrides: template_kwargs,
+        });
+        let render = |add_generation_prompt: bool| {
+            template.render(minijinja::context! {
+                ..inputs.clone(),
+                ..minijinja::context! { add_generation_prompt }
+            })
+        };
+        Ok((render(false)?, render(true)?))
     }
 }
 
@@ -619,7 +649,7 @@ where
                 messages: messages.as_ref(),
                 tools: tools.unwrap_or_default(),
                 documents: &[],
-                add_generation_prompt,
+                add_generation_prompt: Some(add_generation_prompt),
                 defaults: template_kwargs.defaults,
                 overrides: template_kwargs.overrides,
             })?)
@@ -1017,7 +1047,7 @@ where
             messages,
             tools: tools.unwrap_or_default(),
             documents: documents.unwrap_or_default(),
-            add_generation_prompt,
+            add_generation_prompt: Some(add_generation_prompt),
             defaults: template_kwargs.defaults,
             overrides: template_kwargs.overrides,
         })?;
