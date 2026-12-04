@@ -99,6 +99,13 @@ impl LiveCacheBackend for MlxCacheBackend {
     }
 
     fn copy_tensor(tensor: &Array, queue: &Stream) -> Result<Array, BackendFailure> {
+        #[cfg(all(feature = "metal", target_vendor = "apple"))]
+        if safemlx::metal::is_available().map_err(BackendFailure::from_error)? {
+            return tensor
+                .contiguous(false, queue)
+                .and_then(|value| value.exact_metal_storage(true))
+                .map_err(BackendFailure::from_error);
+        }
         tensor
             .deep_clone_on(queue)
             .map_err(BackendFailure::from_error)
@@ -301,6 +308,17 @@ impl oi_kit_inference_core::cache::mechanisms::LiveCacheAppendBackend for MlxCac
         eval([&copy]).map_err(BackendFailure::from_error)?;
         Ok(copy)
     }
+
+    fn retain_tail(tensor: Array, queue: &Stream) -> Result<Array, BackendFailure> {
+        #[cfg(all(feature = "metal", target_vendor = "apple"))]
+        if safemlx::metal::is_available().map_err(BackendFailure::from_error)? {
+            return tensor
+                .contiguous(false, queue)
+                .and_then(|value| value.exact_metal_storage(false))
+                .map_err(BackendFailure::from_error);
+        }
+        Self::compact_tokens(&tensor, queue)
+    }
 }
 
 struct CacheReadRetention<R: 'static> {
@@ -470,10 +488,17 @@ impl oi_kit_inference_core::cache::mechanisms::CacheTensorStorage for MlxCacheBa
     }
 
     fn fork_tensor(tensor: &Array) -> Result<Array, BackendFailure> {
-        tensor
+        let copy = tensor
             .clone()
             .deep_clone()
-            .map_err(BackendFailure::from_error)
+            .map_err(BackendFailure::from_error)?;
+        #[cfg(all(feature = "metal", target_vendor = "apple"))]
+        if safemlx::metal::is_available().map_err(BackendFailure::from_error)? {
+            return copy
+                .exact_metal_storage(false)
+                .map_err(BackendFailure::from_error);
+        }
+        Ok(copy)
     }
 }
 

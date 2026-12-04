@@ -134,6 +134,10 @@ int mlx_array_new_host(
     const int* shape,
     int dim,
     mlx_dtype dtype);
+/** Retain a row-contiguous array in a payload-sized Metal buffer.
+ * Set independent to require a copy even if the source already fits. */
+int mlx_array_exact_metal_storage(
+    mlx_array* result, mlx_array source, bool independent);
 /**
  * New array from existing buffer.
  * @param data A buffer which will be copied.

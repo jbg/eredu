@@ -824,6 +824,16 @@ impl Array {
         }
     }
 
+    /// Retains a row-contiguous value in a Metal buffer whose length equals its payload.
+    /// Waits for the value before reading unified memory. With `independent` set,
+    /// the result always has its own backing.
+    pub fn exact_metal_storage(&self, independent: bool) -> crate::error::Result<Self> {
+        let _guard = runtime_lock::enter();
+        Self::try_from_op(|out| unsafe {
+            safemlx_sys::mlx_array_exact_metal_storage(out, self.as_ptr(), independent)
+        })
+    }
+
     /// Clone the array by copying the data.
     ///
     /// This is named `deep_clone` to avoid confusion with the `Clone` trait.
