@@ -1,3 +1,5 @@
+mod rotary;
+
 use crate::nn;
 use oi_kit_inference_core::checkpoint::TensorDtype;
 use oi_kit_inference_nn::{
@@ -11,7 +13,7 @@ use safemlx::{
     ops::{
         addmm, argpartition_axis, concatenate_axis, conv1d, conv2d, conv_transpose1d, full,
         indexing::{put_along_axis, ArrayIndex, ArrayIndexOp, NewAxis, TryIndexOp},
-        matmul, maximum, pad, softmax_axis, stack_axis, sum_axis, PadMode as MlxPadMode,
+        matmul, pad, softmax_axis, stack_axis, sum_axis, PadMode as MlxPadMode,
     },
     Array, Dtype, Stream,
 };
@@ -1526,72 +1528,15 @@ impl Tensor for MlxTensor {
             },
         )?;
         let positions = backend(position_ids.as_array().reshape(&[rows, axes], context))?;
-        let mut axis_angles = Vec::with_capacity(spec.axes.len());
-        for (axis_index, axis) in spec.axes.iter().enumerate() {
-            let inv = (0..axis.dimensions)
-                .step_by(2)
-                .map(|index| 1.0 / spec.base.powf(index as f32 / axis.dimensions as f32))
-                .collect::<Vec<_>>();
-            let inv = backend(Array::from_slice(&inv, &[1, inv.len() as i32]).copy(context))?;
-            let positions = backend(positions.try_index_device((.., axis_index as i32), context))?;
-            let positions = backend(positions.add(Array::from_int(axis.position_offset), context))?;
-            let positions = backend(maximum(
-                positions,
-                Array::from_int(spec.minimum_position),
-                context,
-            ))?;
-            let positions = backend(positions.as_dtype(Dtype::Float32, context))?;
-            let positions = backend(positions.expand_dims(-1, context))?;
-            axis_angles.push(backend(positions.multiply(inv, context))?);
-        }
-        let angles = match spec.layout {
-            MultiAxisRotaryLayout::IndependentAxes => {
-                let mut expanded = Vec::with_capacity(axis_angles.len());
-                for angles in axis_angles {
-                    expanded.push(backend(concatenate_axis(
-                        &[angles.clone(), angles],
-                        -1,
-                        context,
-                    ))?);
-                }
-                backend(concatenate_axis(&expanded, -1, context))?
-            }
-            MultiAxisRotaryLayout::SplitHalves => {
-                let half = backend(concatenate_axis(&axis_angles, -1, context))?;
-                backend(concatenate_axis(&[half.clone(), half], -1, context))?
+        let angles = backend(match spec.layout {
+            MultiAxisRotaryLayout::IndependentAxes | MultiAxisRotaryLayout::SplitHalves => {
+                rotary::per_axis_angles(&positions, spec, context)
             }
             MultiAxisRotaryLayout::RoundRobinSections
             | MultiAxisRotaryLayout::RoundRobinSectionsWithZeroOverflow => {
-                let half = dimensions / 2;
-                let mut selected = Vec::with_capacity(half as usize);
-                for frequency in 0..half {
-                    let value = match spec.round_robin_axis(frequency as usize) {
-                        Some(axis) => {
-                            let lane =
-                                backend(positions.try_index_device((.., axis as i32), context))?;
-                            let lane = backend(
-                                lane.add(Array::from_int(spec.axes[axis].position_offset), context),
-                            )?;
-                            backend(maximum(
-                                lane,
-                                Array::from_int(spec.minimum_position),
-                                context,
-                            ))?
-                        }
-                        None => MlxTensor::full_i32(0, &[rows], context)?.into_array(),
-                    };
-                    selected.push(backend(value.expand_dims(-1, context))?);
-                }
-                let selected = backend(concatenate_axis(&selected, -1, context))?;
-                let inv = (0..half)
-                    .map(|index| 1.0 / spec.base.powf(2.0 * index as f32 / dimensions as f32))
-                    .collect::<Vec<_>>();
-                let inv = backend(Array::from_slice(&inv, &[1, half]).copy(context))?;
-                let selected = backend(selected.as_dtype(Dtype::Float32, context))?;
-                let half = backend(selected.multiply(inv, context))?;
-                backend(concatenate_axis(&[half.clone(), half], -1, context))?
+                rotary::round_robin_angles(&positions, spec, dimensions, context)
             }
-        };
+        })?;
         let mut output_shape = position_shape[..position_shape.len() - 1].to_vec();
         output_shape.push(dimensions);
         let cosine = backend(angles.cos(context))?;
