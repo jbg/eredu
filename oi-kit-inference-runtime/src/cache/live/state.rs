@@ -101,6 +101,29 @@ impl<M: LiveCacheBackend> PageCatalog<M> {
         }
     }
 
+    /// Catalog keys sort by session, layer, representation, then nonnegative start.
+    pub(super) fn stream_before(
+        &self,
+        session_id: u64,
+        layer: usize,
+        representation: CacheRepresentation,
+        end: i64,
+    ) -> impl Iterator<Item = (&CacheBlockId, &CacheBlockRecord<M>)> {
+        let first = CacheBlockId {
+            session_id,
+            global_layer: layer,
+            representation,
+            start: 0,
+            end: 0,
+            rank: None,
+        };
+        let limit = CacheBlockId {
+            start: end.max(0),
+            ..first.clone()
+        };
+        self.records.range(first..limit)
+    }
+
     pub(super) fn charge(&self) -> ResidencyBytes {
         self.bytes
     }

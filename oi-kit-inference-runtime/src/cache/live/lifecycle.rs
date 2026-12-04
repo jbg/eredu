@@ -349,10 +349,10 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
             ));
         }
         let mut frontier = 0;
-        for (id, record) in state
-            .blocks
-            .iter()
-            .filter(|(id, _)| id.global_layer == layer && id.representation == representation)
+        for (id, record) in
+            state
+                .blocks
+                .stream_before(self.session_id, layer, representation, i64::MAX)
         {
             let count = id.end - id.start;
             if id.start != frontier
@@ -388,14 +388,9 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
         let state = self.lock()?;
         Ok(state
             .blocks
-            .keys()
-            .filter(|id| {
-                id.global_layer == layer
-                    && id.representation == representation
-                    && id.start < visible_end
-                    && (id.end > visible_start || id.start < prefix_tokens)
-            })
-            .cloned()
+            .stream_before(self.session_id, layer, representation, visible_end)
+            .filter(|(id, _)| id.end > visible_start || id.start < prefix_tokens)
+            .map(|(id, _)| id.clone())
             .collect())
     }
 
@@ -410,15 +405,17 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
         let state = self.lock()?;
         Ok(state
             .blocks
-            .keys()
-            .filter(|id| {
-                if id.global_layer != layer || id.representation != representation {
-                    return false;
-                }
+            .stream_before(
+                self.session_id,
+                layer,
+                representation,
+                positions.last().map_or(0, |p| i64::from(*p) + 1),
+            )
+            .filter(|(id, _)| {
                 let index = positions.partition_point(|p| i64::from(*p) < id.start);
                 positions.get(index).is_some_and(|p| i64::from(*p) < id.end)
             })
-            .cloned()
+            .map(|(id, _)| id.clone())
             .collect())
     }
 
@@ -431,9 +428,8 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
         let state = self.lock()?;
         Ok(state
             .blocks
-            .keys()
-            .filter(|id| id.global_layer == layer && id.representation == representation)
-            .map(|id| id.end)
+            .stream_before(self.session_id, layer, representation, i64::MAX)
+            .map(|(id, _)| id.end)
             .max()
             .unwrap_or(0))
     }
@@ -491,13 +487,9 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
         }
         let affected = state
             .blocks
-            .keys()
-            .filter(|id| {
-                id.global_layer == global_layer
-                    && id.representation == representation
-                    && id.end > end
-            })
-            .cloned()
+            .stream_before(self.session_id, global_layer, representation, i64::MAX)
+            .filter(|(id, _)| id.end > end)
+            .map(|(id, _)| id.clone())
             .collect::<Vec<_>>();
         let crossing = affected.iter().find(|id| id.start < end);
         match (crossing, replacement.as_ref()) {
@@ -631,22 +623,10 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
         state
             .history_retentions
             .retain(|entry| entry.strong_count() > 0);
-        let lower = CacheBlockId {
-            session_id: self.session_id,
-            global_layer: layer,
-            representation,
-            start: 0,
-            end: 0,
-            rank: None,
-        };
         // A nonempty page ending at or before visible_start starts strictly before it.
-        let upper = CacheBlockId {
-            start: visible_start.max(0),
-            ..lower.clone()
-        };
         let ids = state
             .blocks
-            .range(lower..upper)
+            .stream_before(self.session_id, layer, representation, visible_start)
             .filter(|(id, record)| {
                 id.end <= visible_start
                     && id.end > prefix_tokens

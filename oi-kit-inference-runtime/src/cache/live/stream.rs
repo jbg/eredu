@@ -717,9 +717,8 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
         {
             return Err(CacheResidencyError::IndexedPositionOutOfRange { position, offset });
         }
-        let mut ids =
+        let ids =
             self.selected_layer_block_ids(stream.global_layer, stream.representation, positions)?;
-        ids.sort_by_key(|id| id.start);
         let mut remaining = positions;
         let mut pages = Vec::with_capacity(ids.len());
         for id in ids {
