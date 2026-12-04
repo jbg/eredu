@@ -244,6 +244,22 @@ pub trait ResidencyAccess {
             .map_err(BackendFailure::from_error)?)
     }
 
+    /// Reads selected ledger facts under the residency lock without progressing
+    /// native work. The returned observation outlives the guard.
+    fn observe_ledger<T>(
+        &self,
+        observe: impl FnOnce(&ResidencyLedger) -> T,
+    ) -> Result<T, Self::Error>
+    where
+        Self: Sized,
+    {
+        let state = self
+            .residency_owner()
+            .observe()
+            .map_err(BackendFailure::from_error)?;
+        Ok(observe(state.controller().ledger()))
+    }
+
     /// Exact permanently pinned units among the supplied IDs.
     /// Compact ranges are resolved only for the supplied IDs.
     fn pinned_unit_ids(
