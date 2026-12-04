@@ -8,8 +8,8 @@ use crate::{BackendFailure, TokenFilter};
 
 use super::{
     host::{
-        exclude_below, filter_min_p, filter_top_p, mask_scores, penalize_rows, penalty_window,
-        HostSampling, HostScoreRow, HostScores,
+        exclude_below, filter_min_p, filter_mirostat, filter_top_p, mask_scores, penalty_window,
+        validate_mirostat_mu, with_penalized_rows, HostSampling, HostScoreRow, HostScores,
     },
     host_random::HostRandomState,
     validate_dense_draw_shape, validate_gumbel_epsilon, DenseSamplingBackend, GumbelTruncation,
@@ -50,19 +50,6 @@ impl<T: Tensor> HostTensorSampling<T> {
             operation(row)?;
         }
         T::from_f32_slice(&scores, logits.shape(), context).map_err(BackendFailure::from_error)
-    }
-
-    fn transform(
-        logits: &T,
-        context: &T::Context,
-        mut operation: impl FnMut(HostScores) -> Result<HostScores, BackendFailure>,
-    ) -> Result<T, BackendFailure> {
-        let (scores, width) = Self::rows(logits, context)?;
-        let mut output = Vec::with_capacity(scores.len());
-        for row in scores.chunks_exact(width) {
-            output.extend_from_slice(operation(HostScores::from_row(row.to_vec())?)?.values());
-        }
-        T::from_f32_slice(&output, logits.shape(), context).map_err(BackendFailure::from_error)
     }
 
     fn tokens(token: &T, context: &T::Context) -> Result<Vec<i32>, BackendFailure> {
@@ -163,11 +150,12 @@ impl<T: Tensor> SamplingBackend for HostTensorSampling<T> {
         ctx: &T::Context,
     ) -> Result<T, BackendFailure> {
         let (mut scores, width) = Self::rows(logits, ctx)?;
-        penalize_rows(
+        with_penalized_rows(
             &mut scores,
             width,
             penalty_window(history, penalties),
             penalties,
+            |_| Ok(()),
         )?;
         T::from_f32_slice(&scores, logits.shape(), ctx).map_err(BackendFailure::from_error)
     }
@@ -228,9 +216,19 @@ impl<T: Tensor> SamplingBackend for HostTensorSampling<T> {
         mu: f32,
         ctx: &T::Context,
     ) -> Result<T, BackendFailure> {
-        Self::transform(logits, ctx, |row| {
-            HostSampling::apply_mirostat(&row, history, penalties, temperature, mu, &())
-        })
+        let (mut scores, width) = Self::rows(logits, ctx)?;
+        validate_mirostat_mu(mu)?;
+        with_penalized_rows(
+            &mut scores,
+            width,
+            penalty_window(history, penalties),
+            penalties,
+            |row| {
+                HostSampling::scale_temperature_in_place(row, temperature)?;
+                filter_mirostat(row, mu)
+            },
+        )?;
+        T::from_f32_slice(&scores, logits.shape(), ctx).map_err(BackendFailure::from_error)
     }
     fn sample_raw(
         logits: &T,
