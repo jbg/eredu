@@ -408,13 +408,14 @@ impl<M: LiveCacheAppendBackend> CacheResidencyManager<M> {
                 continue;
             }
             let mut frontier = range.start;
-            for (id, record) in catalog.blocks.iter().filter(|(id, _)| {
-                id.global_layer == stream.global_layer
-                    && id.representation == stream.representation
-                    && id.rank == stream.rank
-                    && id.start < range.end
-                    && id.end > range.start
-            }) {
+            let pages = catalog.blocks.stream_overlapping(
+                self.session_id(),
+                stream.global_layer,
+                stream.representation,
+                range.start,
+                range.end,
+            );
+            for (id, record) in pages.filter(|(id, _)| id.rank == stream.rank) {
                 if id.start.max(range.start) != frontier
                     || record.publication > saved.publication
                     || id.end > saved.tail_start
