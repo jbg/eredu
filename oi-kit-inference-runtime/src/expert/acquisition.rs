@@ -5,7 +5,9 @@ use std::{
     time::{Duration, Instant},
 };
 
-use oi_kit_inference_core::residency::{MemoryTier, OffloadUnitId, ResidencyTransferOrdering};
+use oi_kit_inference_core::residency::{
+    MemoryTier, OffloadUnitId, ResidencyLedger, ResidencyTransferOrdering,
+};
 use oi_kit_inference_nn::{GroupedNeuralBackend, Tensor};
 
 use crate::residency::ResidencyAccess;
@@ -262,43 +264,49 @@ where
 fn resident_snapshot<R: ResidencyAccess>(
     residency: &R,
 ) -> Result<ResidentSnapshot, BankAcquisitionError<R::Error>> {
-    let report = residency
-        .residency_snapshot()
-        .map_err(BankAcquisitionError::Residency)?;
-    Ok(ResidentSnapshot {
-        host: report
-            .units
-            .iter()
-            .filter(|unit| unit.host_resident())
-            .map(|unit| (unit.id().clone(), unit.host_allocated_bytes()))
-            .collect(),
-        device: report
-            .units
-            .iter()
-            .filter(|unit| unit.device_resident())
-            .map(|unit| (unit.id().clone(), unit.device_allocated_bytes()))
-            .collect(),
-    })
+    residency
+        .observe_ledger(ResidentSnapshot::from_ledger)
+        .map_err(BankAcquisitionError::Residency)
 }
 
 struct ResidentSnapshot {
-    host: BTreeMap<OffloadUnitId, u64>,
-    device: BTreeMap<OffloadUnitId, u64>,
+    host: Vec<(OffloadUnitId, u64)>,
+    device: Vec<(OffloadUnitId, u64)>,
 }
 
 impl ResidentSnapshot {
+    fn from_ledger(ledger: &ResidencyLedger) -> Self {
+        let mut host = Vec::new();
+        let mut device = Vec::new();
+        for unit in ledger.resident_unit_bytes() {
+            if let Some(bytes) = unit.host {
+                host.push((unit.id.clone(), bytes));
+            }
+            if let Some(bytes) = unit.device {
+                device.push((unit.id.clone(), bytes));
+            }
+        }
+        Self { host, device }
+    }
+
     fn evicted(&self, after: &Self, tier: MemoryTier) -> (u64, u64) {
         let (before, after) = match tier {
             MemoryTier::Host => (&self.host, &after.host),
             MemoryTier::Device => (&self.device, &after.device),
             MemoryTier::Disk => return (0, 0),
         };
-        before
-            .iter()
-            .filter(|(id, _)| !after.contains_key(*id))
-            .fold((0u64, 0u64), |(count, bytes), (_, size)| {
-                (count.saturating_add(1), bytes.saturating_add(*size))
-            })
+        // The ledger yields both snapshots in stable ID order.
+        let mut after = after.iter().peekable();
+        let mut count = 0u64;
+        let mut bytes = 0u64;
+        for (id, size) in before {
+            while after.next_if(|(next, _)| next < id).is_some() {}
+            if after.next_if(|(next, _)| next == id).is_none() {
+                count = count.saturating_add(1);
+                bytes = bytes.saturating_add(*size);
+            }
+        }
+        (count, bytes)
     }
 }
 
