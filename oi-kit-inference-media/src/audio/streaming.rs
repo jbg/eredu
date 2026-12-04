@@ -675,7 +675,7 @@ impl StreamingLogMelWindow {
                 .ok_or_else(|| AudioStreamError::Invalid("feature allocation overflow".into()))?,
         );
         let frequency_bins = half + 1;
-        let mut buffer = vec![Complex32::default(); self.config.fft_length];
+        let mut workspace = None;
         for frame in frames {
             let center = frame * self.config.hop_length;
             let absolute_center = self.start_sample + center as u64;
@@ -683,6 +683,13 @@ impl StreamingLogMelWindow {
                 values.extend_from_slice(row);
                 continue;
             }
+            let (buffer, scratch, powers) = workspace.get_or_insert_with(|| {
+                (
+                    vec![Complex32::default(); self.config.fft_length],
+                    vec![Complex32::default(); self.tables.fft.get_inplace_scratch_len()],
+                    Vec::with_capacity(frequency_bins),
+                )
+            });
             for (i, element) in buffer.iter_mut().enumerate() {
                 let pos = center as isize + i as isize - half as isize;
                 let index = if pos < 0 {
@@ -699,18 +706,16 @@ impl StreamingLogMelWindow {
                 };
                 *element = Complex32::new(emphasized * self.tables.window[i], 0.0);
             }
-            self.tables.fft.process(&mut buffer);
-            let powers: Vec<_> = buffer[..frequency_bins]
-                .iter()
-                .map(|value| {
-                    let magnitude = (value.re * value.re + value.im * value.im).sqrt();
-                    magnitude * magnitude
-                })
-                .collect();
+            self.tables.fft.process_with_scratch(buffer, scratch);
+            powers.clear();
+            powers.extend(buffer[..frequency_bins].iter().map(|value| {
+                let magnitude = (value.re * value.re + value.im * value.im).sqrt();
+                magnitude * magnitude
+            }));
             let row: Vec<_> = self
                 .tables
                 .filters
-                .energies(&powers)
+                .energies(powers)
                 .map(|energy| (energy + self.config.log_floor).ln())
                 .collect();
             values.extend_from_slice(&row);
