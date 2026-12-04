@@ -327,8 +327,25 @@ impl BlockwiseAttentionAccumulator {
         complete_group: bool,
         stream: &Stream,
     ) -> Result<(), Exception> {
-        let block_start = block.start;
-        let block_end = block.end;
+        let scores = self.page_scores(block, additive_bias, stream)?;
+        let (scores, mask) = self.mask_page_scores(scores, block, stream)?;
+        if self.ordered.is_some() {
+            return self.accumulate_ordered(&scores, &block.values, block.start, stream);
+        }
+        let values = block.values.as_dtype(Dtype::Float32, stream)?;
+        if self.pass == 1 {
+            self.accumulate_page_values(&scores, &mask, &values, complete_group, stream)
+        } else {
+            self.accumulate_page_softmax(&scores, &mask, &values, complete_group, stream)
+        }
+    }
+
+    fn page_scores(
+        &self,
+        block: &KeyValueAttentionBlock,
+        additive_bias: Option<&Array>,
+        stream: &Stream,
+    ) -> Result<Array, Exception> {
         let keys = &block.keys;
         let values = &block.values;
         if keys.ndim() != 4
@@ -350,8 +367,6 @@ impl BlockwiseAttentionAccumulator {
                 "query attention heads are not divisible by paged key/value heads",
             ));
         }
-        let key_len = keys.dim(2);
-        let value_dim = values.dim(3);
         let rounded = requires_value_pass(self.arithmetic);
         let ordered_scores = rounded && self.output_dtype == Dtype::Bfloat16;
         let dot_dtype = if ordered_scores {
@@ -405,6 +420,18 @@ impl BlockwiseAttentionAccumulator {
         if let Some(bias) = additive_bias {
             scores = scores.add(bias.as_dtype(scores.dtype(), stream)?, stream)?;
         }
+        Ok(scores)
+    }
+
+    fn mask_page_scores(
+        &self,
+        mut scores: Array,
+        block: &KeyValueAttentionBlock,
+        stream: &Stream,
+    ) -> Result<(Array, Array), Exception> {
+        let block_start = block.start;
+        let block_end = block.end;
+        let key_len = block.keys.dim(2);
         let allowed = if self.causal {
             if block_end.checked_sub(block_start) != Some(i64::from(key_len)) {
                 return Err(Exception::custom(
@@ -455,58 +482,73 @@ impl BlockwiseAttentionAccumulator {
             allowed
         };
         let scores = scores.as_dtype(Dtype::Float32, stream)?;
-        if self.ordered.is_some() {
-            return self.accumulate_ordered(&scores, values, block_start, stream);
+        Ok((scores, effective_mask))
+    }
+
+    fn accumulate_page_values(
+        &mut self,
+        scores: &Array,
+        effective_mask: &Array,
+        values: &Array,
+        complete_group: bool,
+        stream: &Stream,
+    ) -> Result<(), Exception> {
+        let maximum = self
+            .running_max
+            .as_ref()
+            .expect("normalization pass established maxima");
+        let sum = self
+            .running_sum
+            .as_ref()
+            .expect("normalization pass established denominators");
+        let safe_sum = r#where(
+            &sum.gt(Array::from_f32(0.0), stream)?,
+            sum,
+            Array::from_f32(1.0),
+            stream,
+        )?;
+        let probabilities = scores
+            .subtract(maximum, stream)?
+            .exp(stream)?
+            .multiply(effective_mask.as_dtype(Dtype::Float32, stream)?, stream)?
+            .divide(&safe_sum, stream)?
+            .as_dtype(self.output_dtype, stream)?;
+        // Each page contributes to one FP32 product accumulator; rounding
+        // partial page outputs would make the equation depend on page size.
+        let product = grouped_head_product(
+            &probabilities.as_dtype(Dtype::Float32, stream)?,
+            values,
+            stream,
+        )?;
+        self.accumulator = Some(match &self.accumulator {
+            Some(previous) => previous.add(&product, stream)?,
+            None => product,
+        });
+        if complete_group {
+            safemlx::transforms::eval(self.accumulator.iter())?;
         }
-        let values = values.as_dtype(Dtype::Float32, stream)?;
-        if self.pass == 1 {
-            let maximum = self
-                .running_max
-                .as_ref()
-                .expect("normalization pass established maxima");
-            let sum = self
-                .running_sum
-                .as_ref()
-                .expect("normalization pass established denominators");
-            let safe_sum = r#where(
-                &sum.gt(Array::from_f32(0.0), stream)?,
-                sum,
-                Array::from_f32(1.0),
-                stream,
-            )?;
-            let probabilities = scores
-                .subtract(maximum, stream)?
-                .exp(stream)?
-                .multiply(effective_mask.as_dtype(Dtype::Float32, stream)?, stream)?
-                .divide(&safe_sum, stream)?
-                .as_dtype(self.output_dtype, stream)?;
-            // Each page contributes to one FP32 product accumulator; rounding
-            // partial page outputs would make the equation depend on page size.
-            let product = grouped_head_product(
-                &probabilities.as_dtype(Dtype::Float32, stream)?,
-                &values,
-                stream,
-            )?;
-            self.accumulator = Some(match &self.accumulator {
-                Some(previous) => previous.add(&product, stream)?,
-                None => product,
-            });
-            if complete_group {
-                safemlx::transforms::eval(self.accumulator.iter())?;
-            }
-            return Ok(());
-        }
+        Ok(())
+    }
+
+    fn accumulate_page_softmax(
+        &mut self,
+        scores: &Array,
+        effective_mask: &Array,
+        values: &Array,
+        complete_group: bool,
+        stream: &Stream,
+    ) -> Result<(), Exception> {
         let block_max = scores.max_axis(-1, true, stream)?;
         let mut weights = scores.subtract(&block_max, stream)?.exp(stream)?;
         weights = weights.multiply(effective_mask.as_dtype(Dtype::Float32, stream)?, stream)?;
         let block_sum = sum_axis(&weights, -1, true, stream)?;
         let block_accumulator = if requires_value_pass(self.arithmetic) {
             safemlx::ops::zeros::<f32>(
-                &[self.batch, self.query_heads, self.query_len, value_dim],
+                &[self.batch, self.query_heads, self.query_len, values.dim(3)],
                 stream,
             )?
         } else {
-            grouped_head_product(&weights, &values, stream)?
+            grouped_head_product(&weights, values, stream)?
         };
         match (&self.running_max, &self.running_sum, &self.accumulator) {
             (Some(old_max), Some(old_sum), Some(old_accumulator)) => {
