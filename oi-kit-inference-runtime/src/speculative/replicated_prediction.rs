@@ -137,7 +137,7 @@ where
                 |_, (extension, lane), output| {
                     complete(extension, lane, output).map_err(N::session_failure)
                 },
-                |error| N::session_failure(oi_kit_inference_core::BackendFailure::from_error(error)),
+                N::target_failure,
             )
         })
     }
@@ -162,7 +162,7 @@ where
             observer,
             SpeculativeActivationPhase::PredictionPrefill,
             sequence,
-            N::session_error,
+            N::target_failure,
             |observer| {
                 Self::prediction_phase(
                     session,
@@ -190,7 +190,7 @@ where
         let state = self
             .session
             .prepare_prediction_target_state(self.cache_context)
-            .map_err(N::session_error)?;
+            .map_err(N::target_failure)?;
         Ok(EmbeddedPredictionCache::new(
             state,
             self.extension.new_state(),
@@ -244,7 +244,7 @@ where
     {
         self.session
             .apply_prediction_target_operation(operation, self.context)
-            .map_err(|error| N::session_failure(oi_kit_inference_core::BackendFailure::from_error(error)))
+            .map_err(N::target_failure)
     }
 
     fn invalid(message: String) -> Self::Error {
@@ -306,7 +306,7 @@ where
                     external_drafter: None,
                 })
             })
-            .map_err(oi_kit_inference_core::BackendFailure::from_error)
+            .map_err(oi_kit_inference_core::BackendFailure::from)
     }
 
     fn continuation_memory_observation(
@@ -323,7 +323,7 @@ where
         let Some(parameters) = self
             .session
             .parameter_memory_observation()
-            .map_err(oi_kit_inference_core::BackendFailure::from_error)?
+            .map_err(oi_kit_inference_core::BackendFailure::from)?
         else {
             return Ok(None);
         };
@@ -460,40 +460,31 @@ where
             let mut lane = cache
                 .take_target()
                 .ok_or_else(|| N::session_error(EmbeddedPredictionCacheError::TargetStateActive))?;
-            if let Err(error) =
-                session.exchange_prediction_target_state(&mut lane, tensor_context)
-            {
-                cache.restore_target(lane);
-                return Err(N::session_error(error));
-            }
-            let result = observation::neural(observers.internal(), SpeculativeActivationPhase::TargetPrefill,
-                sequence, N::session_error, |observer| N::validate(|| {
-                    match observer {
-                        Some(observer) => session.prefill_input_prediction_target_observed(prepared, tensor_context, observer),
-                        None => session.prefill_input_prediction_target(prepared, tensor_context),
-                    }
-                    .map(|(logits, capture, forward)| (EmbeddedPredictionOutput::new(logits, capture, tokens), forward))
-                    .map_err(N::session_error)
-                }));
-            let restored = match session
-                .exchange_prediction_target_state(&mut lane, tensor_context)
-            {
-                Ok(()) => Ok(()),
-                Err(error) => session
-                    .recover_prediction_target_state_after_failure(&mut lane)
-                    .map_err(|recovery| {
-                        N::session_error(format!(
-                            "prediction target state exchange failed: {error}; local ownership recovery failed: {recovery}"
-                        ))
-                    })
-                    .and(Err(N::session_error(error))),
-            };
+            let result = session.with_prediction_target_state_using(
+                &mut lane,
+                tensor_context,
+                |session| {
+                    observation::neural(
+                        observers.internal(),
+                        SpeculativeActivationPhase::TargetPrefill,
+                        sequence,
+                        N::target_failure,
+                        |observer| N::validate(|| {
+                            let (logits, capture, forward) = match observer {
+                                Some(observer) => session.prefill_input_prediction_target_observed(
+                                    prepared, tensor_context, observer,
+                                ),
+                                None => session.prefill_input_prediction_target(prepared, tensor_context),
+                            }.map_err(N::target_failure)?;
+                            Ok((EmbeddedPredictionOutput::new(logits, capture, tokens), forward))
+                        }),
+                    )
+                },
+                N::target_failure,
+                N::session_failure,
+            );
             cache.restore_target(lane);
-            let (mut output, forward) = match (result, restored) {
-                (Err(error), _) => return Err(error),
-                (Ok(output), Ok(())) => output,
-                (Ok(_), Err(error)) => return Err(error),
-            };
+            let (mut output, forward) = result?;
             let lane = cache
                 .lane_identity(selected, N::TargetState::position)
                 .map_err(N::session_error)?;
@@ -559,40 +550,27 @@ where
             let mut lane = cache
                 .take_target()
                 .ok_or_else(|| N::session_error(EmbeddedPredictionCacheError::TargetStateActive))?;
-            if let Err(error) =
-                session.exchange_prediction_target_state(&mut lane, tensor_context)
-            {
-                cache.restore_target(lane);
-                return Err(N::session_error(error));
-            }
-            let result = observation::neural(observer, phase, sequence, N::session_error,
-                |observer| N::validate(|| {
-                    match observer {
-                        Some(observer) => session.decode_input_prediction_target_observed(prepared, tensor_context, observer),
-                        None => session.decode_input_prediction_target(prepared, tensor_context),
-                    }
-                    .map(|(logits, capture)| EmbeddedPredictionOutput::new(logits, capture, retained))
-                    .map_err(N::session_error)
-                }));
-            let restored = match session
-                .exchange_prediction_target_state(&mut lane, tensor_context)
-            {
-                Ok(()) => Ok(()),
-                Err(error) => session
-                    .recover_prediction_target_state_after_failure(&mut lane)
-                    .map_err(|recovery| {
-                        N::session_error(format!(
-                            "prediction target state exchange failed: {error}; local ownership recovery failed: {recovery}"
-                        ))
+            let result = session.with_prediction_target_state_using(
+                &mut lane,
+                tensor_context,
+                |session| {
+                    observation::neural(observer, phase, sequence, N::target_failure, |observer| {
+                        N::validate(|| {
+                            let (logits, capture) = match observer {
+                                Some(observer) => session.decode_input_prediction_target_observed(
+                                    prepared, tensor_context, observer,
+                                ),
+                                None => session.decode_input_prediction_target(prepared, tensor_context),
+                            }.map_err(N::target_failure)?;
+                            Ok(EmbeddedPredictionOutput::new(logits, capture, retained))
+                        })
                     })
-                    .and(Err(N::session_error(error))),
-            };
+                },
+                N::target_failure,
+                N::session_failure,
+            );
             cache.restore_target(lane);
-            let output = match (result, restored) {
-                (Err(error), _) => return Err(error),
-                (Ok(output), Ok(())) => output,
-                (Ok(_), Err(error)) => return Err(error),
-            };
+            let output = result?;
             let lane = cache
                 .lane_identity(selected, N::TargetState::position)
                 .map_err(N::session_error)?;
@@ -647,7 +625,7 @@ where
             observer,
             SpeculativeActivationPhase::Proposal { depth },
             1,
-            N::session_error,
+            N::target_failure,
             |observer| {
                 Self::prediction_phase(
                     self.session,
@@ -707,7 +685,7 @@ where
                 observer,
                 SpeculativeActivationPhase::FusedProposal,
                 capacity,
-                N::session_error,
+                N::target_failure,
                 |observer| {
                     Self::prediction_phase(
                         self.session,
@@ -764,7 +742,7 @@ where
             observer,
             SpeculativeActivationPhase::PredictionReplay,
             M::sequence_len(tokens)?,
-            N::session_error,
+            N::target_failure,
             |observer| {
                 Self::prediction_phase(
                     self.session,

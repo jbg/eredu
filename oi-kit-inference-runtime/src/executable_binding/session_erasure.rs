@@ -405,7 +405,7 @@ where
         self.session
             .report()
             .map(|report| Some(report.state_report().offset()))
-            .map_err(|error| M::state_error(BackendFailure::from_error(error)))
+            .map_err(|error| M::state_error(BackendFailure::from(error)))
     }
 
     fn prepared_input_token_ids(
@@ -570,21 +570,21 @@ where
     ) -> Result<Observed<Vec<ParameterConversionRetentionReport>>, BackendFailure> {
         self.session
             .parameter_conversion_retention()
-            .map_err(BackendFailure::from_error)
+            .map_err(BackendFailure::from)
     }
 
     fn residency_report(&self) -> Result<Option<ResidencyReport>, M::Error> {
         self.session
             .report()
             .map(|report| report.residency().cloned())
-            .map_err(|error| BackendFailure::from_error(error).into())
+            .map_err(|error| BackendFailure::from(error).into())
     }
 
     fn dense_stream_report(&self) -> Result<Option<DenseDiskStreamReport>, M::Error> {
         self.session
             .report()
             .map(|report| report.dense_stream().cloned())
-            .map_err(|error| BackendFailure::from_error(error).into())
+            .map_err(|error| BackendFailure::from(error).into())
     }
 
     fn materialization_report(
@@ -605,7 +605,7 @@ where
         self.session
             .report()
             .map(|report| report.state_report().residency())
-            .map_err(|error| M::state_error(BackendFailure::from_error(error)))
+            .map_err(|error| M::state_error(BackendFailure::from(error)))
     }
 }
 
@@ -683,7 +683,7 @@ where
         let memory = self
             .session
             .parameter_memory_observation_with_banks(banks)
-            .map_err(BackendFailure::from_error)?
+            .map_err(BackendFailure::from)?
             .ok_or_else(|| {
                 BackendFailure::new(
                     oi_kit_inference_core::BackendFailureKind::Unsupported,
@@ -718,7 +718,7 @@ where
     ) -> Result<Observed<Vec<ParameterConversionRetentionReport>>, BackendFailure> {
         self.session
             .parameter_conversion_retention()
-            .map_err(BackendFailure::from_error)
+            .map_err(BackendFailure::from)
     }
 
     fn prepare_external_prediction_target_cache(&mut self) -> Result<M::PredictionState, M::Error> {
@@ -726,7 +726,7 @@ where
         self.session
             .prepare_prediction_target_state(self.native.context())
             .map(M::PredictionState::from_state)
-            .map_err(|error| BackendFailure::from_error(error).into())
+            .map_err(|error| BackendFailure::from(error).into())
     }
 
     fn capture_external_prediction_target(
@@ -777,9 +777,9 @@ where
                         session.capture_external_target(input, pass, request, placements, context)
                     }
                 };
-                captured.map_err(|error| BackendFailure::from_error(error).into())
+                captured.map_err(|error| BackendFailure::from(error).into())
             },
-            |error| BackendFailure::from_error(error).into(),
+            |error| BackendFailure::from(error).into(),
         );
         cache.restore_state(lane);
         result
@@ -795,6 +795,6 @@ where
                 &mut self.ingress.external_target,
                 self.native.context(),
             )
-            .map_err(|error| BackendFailure::from_error(error).into())
+            .map_err(|error| BackendFailure::from(error).into())
     }
 }

@@ -2255,17 +2255,20 @@ struct ReplicatedSessionCounts {
 }
 
 #[derive(Clone, Default)]
-struct ReplicatedSessionCounters(Rc<Cell<ReplicatedSessionCounts>>);
+struct ReplicatedSessionCounters {
+    counts: Rc<Cell<ReplicatedSessionCounts>>,
+    next_forward_failure: Rc<Cell<Option<std::io::ErrorKind>>>,
+}
 
 impl ReplicatedSessionCounters {
     fn snapshot(&self) -> ReplicatedSessionCounts {
-        self.0.get()
+        self.counts.get()
     }
 
     fn update(&self, update: impl FnOnce(&mut ReplicatedSessionCounts)) {
         let mut counts = self.snapshot();
         update(&mut counts);
-        self.0.set(counts);
+        self.counts.set(counts);
     }
 }
 
@@ -2498,6 +2501,9 @@ impl LayeredArchitecture<FakeBackend, DeviceState<FakeBackend, FakeLayerState>>
     ) -> Result<FakeTensor, Self::Error> {
         self.counters.update(|counts| counts.forward_calls += 1);
         state.as_mut()[0].0 += 1;
+        if let Some(kind) = self.counters.next_forward_failure.take() {
+            return Err(std::io::Error::from(kind).into());
+        }
         self.trace.push("unit");
         let mut output = hidden.clone();
         output.0.push(unit.marker);
@@ -3344,7 +3350,7 @@ impl RecordingPolicy {
 
 impl LayerwisePolicy<FakeBackend, FakeUnit> for RecordingPolicy {
     type Lease = RecordingLease;
-    type Error = &'static str;
+    type Error = Error;
 
     fn inspect_unit<E, F, V>(
         &mut self,
@@ -3360,7 +3366,7 @@ impl LayerwisePolicy<FakeBackend, FakeUnit> for RecordingPolicy {
     {
         if self.forward_active {
             return Err(oi_kit_inference_runtime::LayerwiseAcquireError::Policy(
-                "inspection during forward",
+                "inspection during forward".into(),
             ));
         }
         let resident = self.units.get(ordinal).is_some_and(Option::is_some);
@@ -3375,7 +3381,7 @@ impl LayerwisePolicy<FakeBackend, FakeUnit> for RecordingPolicy {
 
     fn begin(&mut self, _: &FakeTensor, _: &()) -> Result<(), Self::Error> {
         if self.forward_active {
-            return Err("fixture forward remained active");
+            return Err("fixture forward remained active".into());
         }
         self.forward_active = true;
         Ok(())
@@ -3405,7 +3411,7 @@ impl LayerwisePolicy<FakeBackend, FakeUnit> for RecordingPolicy {
         let slot = self
             .units
             .get_mut(ordinal)
-            .ok_or("invalid fixture acquisition")
+            .ok_or_else(|| Error::from("invalid fixture acquisition"))
             .map_err(oi_kit_inference_runtime::LayerwiseAcquireError::Policy)?;
         let unit = match slot.take() {
             Some(unit) => unit,
@@ -3431,7 +3437,7 @@ impl LayerwisePolicy<FakeBackend, FakeUnit> for RecordingPolicy {
         ContextValues: Iterator<Item = &'a FakeTensor>,
     {
         if lease.ordinal != ordinal {
-            return Err("fixture completion ordinal drifted");
+            return Err("fixture completion ordinal drifted".into());
         }
         self.units[ordinal] = Some(lease.unit);
         Ok(())
@@ -3597,7 +3603,7 @@ impl oi_kit_inference_runtime::replicated_session::ReplicatedTextSnapshotPrimiti
         _: &(),
     ) -> Result<Self::State, Self::Error> {
         if self.fail_checkpoint {
-            return Err("injected independent copy failure");
+            return Err("injected independent copy failure".into());
         }
         Ok(state.clone())
     }
@@ -3672,7 +3678,7 @@ impl oi_kit_inference_core::checkpoint_mechanisms::ExactParameterMaterializer<Fa
 impl oi_kit_inference_runtime::replicated_session::ReplicatedUnitBinding<FakeBackend, FakeUnit>
     for ReferenceTextMechanisms
 {
-    type PolicyError = &'static str;
+    type PolicyError = Error;
     type Policy = RecordingPolicy;
 }
 
@@ -3698,7 +3704,7 @@ impl oi_kit_inference_runtime::replicated_session::ReplicatedTextState<FakeBacke
 
     type StateReport = Vec<i32>;
 
-    type Error = &'static str;
+    type Error = Error;
 
     type LiveCache = ReferenceLiveCache;
 
@@ -3711,11 +3717,11 @@ impl oi_kit_inference_runtime::replicated_session::ReplicatedTextState<FakeBacke
         _: &(),
     ) -> Result<Self::State, Self::Error> {
         if cache.is_some_and(|cache| cache.0.block_size_tokens() != FIXTURE_CACHE_BLOCK_TOKENS) {
-            return Err("unexpected reference live-cache block size");
+            return Err("unexpected reference live-cache block size".into());
         }
         self.counters.update(|counts| counts.state_allocations += 1);
         DeviceState::create(selected.layout().clone(), |_, _| {
-            Ok::<_, &'static str>(FakeLayerState(0))
+            Ok::<_, Error>(FakeLayerState(0))
         })
     }
 
@@ -3725,7 +3731,7 @@ impl oi_kit_inference_runtime::replicated_session::ReplicatedTextState<FakeBacke
         _: &(),
     ) -> Result<Self::StateCheckpoint, Self::Error> {
         if self.fail_checkpoint || auxiliary_observation::checkpoint_failure() {
-            Err("injected state checkpoint failure")
+            Err("injected state checkpoint failure".into())
         } else {
             Ok(state.clone())
         }
@@ -3753,10 +3759,11 @@ impl oi_kit_inference_runtime::replicated_session::ReplicatedTextState<FakeBacke
         selected: &oi_kit_inference_runtime::state::StateAllocation<'_>,
     ) -> Result<Self::State, Self::Error> {
         if !self.prompt_cache {
-            return Err("prompt cache is not selected by this fixture");
+            return Err("prompt cache is not selected by this fixture".into());
         }
-        let mut state =
-            DeviceState::create(selected.layout().clone(), |_, _| Ok(FakeLayerState(0)))?;
+        let mut state = DeviceState::create(selected.layout().clone(), |_, _| {
+            Ok::<_, Error>(FakeLayerState(0))
+        })?;
         for (layer, value) in restored {
             state.as_mut()[layer - global_layer_start].0 = value;
         }
@@ -3772,7 +3779,7 @@ impl oi_kit_inference_runtime::replicated_session::ReplicatedTextState<FakeBacke
         layer_frontiers: &[i32],
     ) -> Result<Self::CacheExport, Self::Error> {
         if !self.prompt_cache {
-            return Err("prompt cache is not selected by this fixture");
+            return Err("prompt cache is not selected by this fixture".into());
         }
         let batch = i32::try_from(descriptor.batch_size()).map_err(|_| "invalid cache batch")?;
         let blocks = layer_frontiers
@@ -3824,8 +3831,8 @@ impl oi_kit_inference_runtime::replicated_session::ReplicatedTextState<FakeBacke
         Ok(state.as_ref().iter().map(|layer| layer.0).collect())
     }
 
-    fn parameter_storage_error(_: oi_kit_inference_core::BackendFailure) -> Self::Error {
-        "parameter storage binding failed"
+    fn parameter_storage_error(error: oi_kit_inference_core::BackendFailure) -> Self::Error {
+        error.into()
     }
 }
 
@@ -3841,7 +3848,7 @@ impl oi_kit_inference_runtime::replicated_session::ReplicatedTextPrimitives<Fake
         self.counters
             .update(|counts| counts.materialization_reports += 1);
         if self.fail_construction_report {
-            return Err("injected construction report failure");
+            return Err("injected construction report failure".into());
         }
         let tasks = self.tasks.borrow();
         Ok(Some(
@@ -3907,7 +3914,7 @@ impl oi_kit_inference_runtime::replicated_session::ReplicatedTextPrimitives<Fake
             .last()
             .copied()
             .map(|value| FakeTensor(vec![value]))
-            .ok_or("empty text output")
+            .ok_or_else(|| Error::from("empty text output"))
     }
 
     fn complete(
@@ -3932,7 +3939,7 @@ impl oi_kit_inference_runtime::replicated_session::ReplicatedTextPrimitives<Fake
         self.counters
             .update(|counts| counts.completion_attempts += 1);
         if self.fail_completion.get() {
-            return Err("fixture completion failed");
+            return Err(std::io::Error::other("fixture completion failed").into());
         }
         self.completions.borrow_mut().push(output.clone());
         self.counters.update(|counts| counts.publications += 1);
@@ -10023,14 +10030,12 @@ fn parameter_unit_loans_preserve_semantic_addresses_and_forward_order() {
     let failed = runtime.inspect_parameter_unit(
         2,
         addresses.address(2).unwrap(),
-        |_| Err("rejected parameter result"),
+        |_| Err("rejected parameter result".into()),
         &(),
     );
     assert!(matches!(
         failed,
-        Err(oi_kit_inference_runtime::LayerwiseAcquireError::Policy(
-            "rejected parameter result"
-        ))
+        Err(oi_kit_inference_runtime::LayerwiseAcquireError::Policy(error)) if error.to_string() == "rejected parameter result"
     ));
     assert!(!runtime.policy().forward_active);
     assert!(runtime.policy().units.iter().all(Option::is_none));
@@ -10475,6 +10480,9 @@ mod auxiliary_observation;
 
 #[test]
 fn completed_text_prefill_settles_state_and_rolls_back_before_publication() {
+    use oi_kit_inference_core::BackendFailureKind;
+    use oi_kit_inference_runtime::{NoopObserver, ReplicatedTextInvocation};
+
     for residency in [
         LayerWeightResidency::FullyResident,
         LayerWeightResidency::LayerwiseHost(Default::default()),
@@ -10536,10 +10544,39 @@ fn completed_text_prefill_settles_state_and_rolls_back_before_publication() {
             .unwrap();
         assert_eq!(counters.snapshot().completion_attempts, 1);
         assert_eq!(session.report().unwrap().state_report(), &[1]);
+        counters
+            .next_forward_failure
+            .set(Some(std::io::ErrorKind::OutOfMemory));
+        let failure = session
+            .invoke_text(
+                ReplicatedTextInvocation::Prefill {
+                    tokens: Ok(tokens.clone()),
+                    mask: None,
+                    capture: None,
+                },
+                &(),
+                &mut NoopObserver,
+            )
+            .unwrap_err();
+        assert_eq!(failure.kind(), BackendFailureKind::ResourceExhausted);
+        assert!(failure.model_state_preserved());
+        let cause = std::iter::successors(std::error::Error::source(&failure), |source| {
+            source.source()
+        })
+        .find_map(|source| source.downcast_ref::<std::io::Error>())
+        .unwrap();
+        assert_eq!(cause.kind(), std::io::ErrorKind::OutOfMemory);
+        assert_eq!(session.report().unwrap().state_report(), &[1]);
         fail_completion.set(true);
-        assert!(session
-            .prefill_input_final_position(Ok(&tokens), &())
-            .is_err());
+        let failure = session
+            .invoke_text(
+                ReplicatedTextInvocation::FinalPositionPrefill(Ok(tokens.clone())),
+                &(),
+                &mut NoopObserver,
+            )
+            .unwrap_err();
+        assert_eq!(failure.kind(), BackendFailureKind::Io);
+        assert!(failure.model_state_preserved());
         assert_eq!(session.report().unwrap().state_report(), &[1]);
         assert_eq!(counters.snapshot().publications, 1);
         fail_completion.set(false);
@@ -10548,8 +10585,27 @@ fn completed_text_prefill_settles_state_and_rolls_back_before_publication() {
             .unwrap();
         assert_eq!(session.report().unwrap().state_report(), &[2]);
         assert_eq!(counters.snapshot().completion_attempts, 3);
+        let rejection = session
+            .invoke_text(
+                ReplicatedTextInvocation::Decode(Err(std::io::Error::from(
+                    std::io::ErrorKind::InvalidInput,
+                )
+                .into())),
+                &(),
+                &mut NoopObserver,
+            )
+            .unwrap_err();
+        assert_eq!(rejection.kind(), BackendFailureKind::InvalidInput);
+        assert!(rejection.model_state_preserved());
+        assert_eq!(session.report().unwrap().state_report(), &[2]);
         // Per-prefill completion does not change ordinary decode scheduling.
-        session.decode(&FakeTensor(vec![3]), &()).unwrap();
+        session
+            .invoke_text(
+                ReplicatedTextInvocation::Decode(Ok(FakeTensor(vec![3]))),
+                &(),
+                &mut NoopObserver,
+            )
+            .unwrap();
         assert_eq!(counters.snapshot().completion_attempts, 3);
     }
 }

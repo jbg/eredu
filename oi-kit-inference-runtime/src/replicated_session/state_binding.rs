@@ -31,7 +31,7 @@ where
     /// Portable state owner selected for the route.
     type Owner: PortableTextState<B, Self::CacheStorage>;
     /// Error at the concrete session boundary.
-    type NativeError;
+    type NativeError: oi_kit_inference_nn::ClassifiedError;
 
     /// Converts a state operation failure while preserving its cause.
     fn state_failure(error: BackendFailure) -> Self::NativeError;

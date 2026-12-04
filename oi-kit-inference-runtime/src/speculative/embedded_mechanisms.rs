@@ -283,6 +283,11 @@ where
     fn session_error(error: impl std::fmt::Display) -> M::Error;
     /// Preserves an owned native/session cause across the prediction error domain.
     fn session_failure(error: oi_kit_inference_core::BackendFailure) -> M::Error;
+
+    /// A target sub-operation can restore its own state after other speculative work has advanced.
+    fn target_failure(error: impl Into<oi_kit_inference_core::BackendFailure>) -> M::Error {
+        Self::session_failure(error.into().with_model_state_preserved(false))
+    }
 }
 
 use oi_kit_inference_core::speculative::embedded::EmbeddedPredictionOperators;

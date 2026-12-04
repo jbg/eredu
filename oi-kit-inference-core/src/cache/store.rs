@@ -77,6 +77,18 @@ pub enum PromptCacheStoreError {
     #[error("prompt cache store: {0}")]
     Storage(#[source] crate::BackendFailure),
 }
+
+impl oi_kit_inference_nn::ClassifiedError for PromptCacheStoreError {
+    fn failure_kind(&self) -> crate::BackendFailureKind {
+        match self {
+            Self::Cache(error) => error.failure_kind(),
+            Self::Budget { .. } => crate::BackendFailureKind::ResourceExhausted,
+            Self::Cancelled => crate::BackendFailureKind::Other,
+            Self::Storage(error) => error.kind(),
+        }
+    }
+}
+
 impl PromptCacheStoreError {
     /// Finds a declined publication through neutral adapter errors.
     pub fn publication_declined(error: &(dyn std::error::Error + 'static)) -> bool {

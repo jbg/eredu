@@ -20,14 +20,21 @@ pub fn finish_prediction_state_operation<T, E>(
 where
     E: std::error::Error + Send + Sync + 'static + From<oi_kit_inference_core::BackendFailure>,
 {
+    finish_with(operation, recovery, Into::into)
+}
+
+fn finish_with<T, E: std::error::Error + Send + Sync + 'static>(
+    operation: Result<T, E>,
+    recovery: Result<(), E>,
+    map_failure: impl FnOnce(oi_kit_inference_core::BackendFailure) -> E,
+) -> Result<T, E> {
     match (operation, recovery) {
-        (Err(operation), Err(recovery)) => Err(oi_kit_inference_core::BackendFailure::from_error(
-            PredictionStateRecoveryFailure {
+        (Err(operation), Err(recovery)) => Err(map_failure(
+            oi_kit_inference_core::BackendFailure::from_error(PredictionStateRecoveryFailure {
                 operation,
                 recovery,
-            },
-        )
-        .into()),
+            }),
+        )),
         (Err(error), Ok(())) | (Ok(_), Err(error)) => Err(error),
         (Ok(output), Ok(())) => Ok(output),
     }
@@ -58,18 +65,33 @@ where
     where
         E: std::error::Error + Send + Sync + 'static + From<oi_kit_inference_core::BackendFailure>,
     {
+        self.with_prediction_target_state_using(lane, context, operation, map_error, Into::into)
+    }
+
+    pub(crate) fn with_prediction_target_state_using<T, E>(
+        &mut self,
+        lane: &mut M::State,
+        context: &<B::Tensor as Tensor>::Context,
+        operation: impl FnOnce(&mut Self) -> Result<T, E>,
+        map_error: impl Fn(ReplicatedTextSessionError<A::Error, M::PolicyError, M::Error>) -> E,
+        map_failure: impl Fn(oi_kit_inference_core::BackendFailure) -> E,
+    ) -> Result<T, E>
+    where
+        E: std::error::Error + Send + Sync + 'static,
+    {
         self.exchange_prediction_target_state(lane, context)
             .map_err(&map_error)?;
         let result = operation(self);
         let restored = match self.exchange_prediction_target_state(lane, context) {
             Ok(()) => Ok(()),
-            Err(error) => finish_prediction_state_operation(
+            Err(error) => finish_with(
                 Err(map_error(error)),
                 self.recover_prediction_target_state_after_failure(lane)
                     .map_err(&map_error),
+                &map_failure,
             ),
         };
-        finish_prediction_state_operation(result, restored)
+        finish_with(result, restored, map_failure)
     }
 
     /// Runs a complete observed prediction phase, which may invoke several typed

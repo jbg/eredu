@@ -20,7 +20,7 @@ use oi_kit_inference_core::cache::{
 use oi_kit_inference_core::{
     DistributedCommitEpoch, DistributedCommitOutcome, DistributedCommitPhase,
 };
-use oi_kit_inference_nn::{NeuralBackend, Tensor};
+use oi_kit_inference_nn::{ClassifiedError, NeuralBackend, Tensor};
 
 pub(crate) mod capture_bundle;
 mod composite;
@@ -78,8 +78,8 @@ where
     /// Mutable-state observations.
     type StateReport;
 
-    /// Failure type used by the session.
-    type Error;
+    /// Classified failure from the session mechanisms.
+    type Error: ClassifiedError;
 
     /// Preserves a portable failure and its source at the session boundary.
     fn parameter_storage_error(error: oi_kit_inference_core::BackendFailure) -> Self::Error;
@@ -320,7 +320,7 @@ where
     A: LayeredArchitecture<B, Self::State>,
 {
     /// Shared failure type for resident and bounded runtime policies.
-    type PolicyError;
+    type PolicyError: ClassifiedError;
     /// Concrete policy that owns fully resident bound units.
     type ResidentPolicy: LayerwisePolicy<B, A::Unit, Error = Self::PolicyError>
         + BindResidentPolicy<B, A::Unit, Self::UnitStorage>;
@@ -335,7 +335,7 @@ where
     B: SubmissionBackend<Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context>,
 {
     /// Failure during resident or bounded traversal.
-    type PolicyError;
+    type PolicyError: ClassifiedError;
     /// Policy composed from the supplied native unit and storage operations.
     type Policy: LayerwisePolicy<B, U, Error = Self::PolicyError>
         + BindResidentPolicy<B, U, Self::UnitStorage>
@@ -1839,6 +1839,44 @@ impl<A: std::fmt::Display, P: std::fmt::Display, M: std::fmt::Display> std::fmt:
                 "distributed transaction epoch {epoch:?} is indeterminate at {phase:?}"
             ),
         }
+    }
+}
+
+impl<A, P, M> ClassifiedError for ReplicatedTextSessionError<A, P, M>
+where
+    A: ClassifiedError + std::fmt::Display,
+    P: ClassifiedError + std::fmt::Display,
+    M: ClassifiedError + std::fmt::Display,
+{
+    fn failure_kind(&self) -> oi_kit_inference_nn::BackendFailureKind {
+        use oi_kit_inference_nn::BackendFailureKind;
+        match self {
+            Self::Architecture(error) => error.failure_kind(),
+            Self::Policy(error) => error.failure_kind(),
+            Self::Mechanism(error) => error.failure_kind(),
+            Self::BeforeStateMutation(error) | Self::StateRestored(error) => error.failure_kind(),
+            Self::Partition(error) => error.failure_kind(),
+            Self::State(error) => error.failure_kind(),
+            Self::ParameterReport(error) => error.kind(),
+            Self::ParameterMemory(error) => error.failure_kind(),
+            Self::LiveCache(error) => error.failure_kind(),
+            Self::PromptCache(error) => error.failure_kind(),
+            Self::PromptCacheStorage(error) => error.failure_kind(),
+            Self::CommitIndeterminate { .. } => BackendFailureKind::InvalidSession,
+            Self::Contract(_) | Self::CommitAborted { .. } => BackendFailureKind::Other,
+        }
+    }
+}
+
+impl<A, P, M> From<ReplicatedTextSessionError<A, P, M>> for oi_kit_inference_core::BackendFailure
+where
+    A: ClassifiedError + std::error::Error + Send + Sync + 'static,
+    P: ClassifiedError + std::error::Error + Send + Sync + 'static,
+    M: ClassifiedError + std::error::Error + Send + Sync + 'static,
+{
+    fn from(error: ReplicatedTextSessionError<A, P, M>) -> Self {
+        let preserved = error.state_preserved();
+        Self::classified(error).with_model_state_preserved(preserved)
     }
 }
 
