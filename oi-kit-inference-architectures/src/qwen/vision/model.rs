@@ -7,7 +7,7 @@ use oi_kit_inference_nn::{
     },
     sequence_layout::{
         attention_chunk_lengths, inverse_permutation, patch_positions, validate_patch_grid,
-        window_partition, InterpolationMode, PatchTraversal,
+        window_partition, InterpolationMode, PatchTraversal, WindowPartition,
     },
     DeclareLogicalParameters, EmbeddingOperator, Error, Index, LinearOperator, NeuralBackend,
     Parameter, Parameterized, SegmentedAttentionInput, Tensor,
@@ -23,12 +23,17 @@ pub struct VisionInput<'a, T> {
     pub grid: &'a [(i32, i32, i32)],
 }
 
+#[derive(Debug, Clone)]
+enum PatchOrder {
+    Direct(Vec<i32>),
+    Windowed(WindowPartition),
+}
+
 /// Parameter-free state retained between streamable vision blocks.
 #[derive(Debug, Clone)]
 pub struct VisionState<T> {
     full_chunks: Vec<i32>,
-    window_chunks: Vec<i32>,
-    permutation: Vec<i32>,
+    order: PatchOrder,
     cosine: T,
     sine: T,
     deepstack: Vec<T>,
@@ -61,11 +66,17 @@ impl<T> VisionState<T> {
     }
     /// Window-attention contiguous segment lengths.
     pub fn window_chunks(&self) -> &[i32] {
-        &self.window_chunks
+        match &self.order {
+            PatchOrder::Direct(_) => &self.full_chunks,
+            PatchOrder::Windowed(window) => &window.chunk_lengths,
+        }
     }
     /// Merge-group execution permutation.
     pub fn permutation(&self) -> &[i32] {
-        &self.permutation
+        match &self.order {
+            PatchOrder::Direct(permutation) => permutation,
+            PatchOrder::Windowed(window) => &window.permutation,
+        }
     }
     /// Captured DeepStack features.
     pub fn deepstack_features(&self) -> &[T] {
@@ -106,7 +117,7 @@ impl<T> VisionState<T> {
     fn chunks(&self, policy: VisionAttentionPolicy) -> &[i32] {
         match policy {
             VisionAttentionPolicy::Full => &self.full_chunks,
-            VisionAttentionPolicy::Windowed => &self.window_chunks,
+            VisionAttentionPolicy::Windowed => self.window_chunks(),
         }
     }
 }
@@ -732,17 +743,15 @@ impl<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> VisionSta
         };
         hidden = hidden.add(&positions, context)?;
         let state = self.prepare_state(input.grid, context)?;
-        let unit = self.config.spatial_merge_size * self.config.spatial_merge_size;
-        let indexes = B::Tensor::from_i32_slice(
-            &state.permutation,
-            &[state.permutation.len() as i32],
-            context,
-        )?;
-        let sequence = hidden.dim(0);
-        hidden = hidden
-            .reshape(&[-1, unit, hidden.dim(1)], context)?
-            .take_axis(&indexes, 0, context)?
-            .reshape(&[sequence, -1], context)?;
+        if let PatchOrder::Windowed(window) = &state.order {
+            let unit = self.config.spatial_merge_size * self.config.spatial_merge_size;
+            let indexes = B::Tensor::from_i32_slice(
+                &window.permutation,
+                &[window.permutation.len() as i32],
+                context,
+            )?;
+            hidden = permute_patch_groups(hidden, unit, &indexes, context)?;
+        }
         Ok((hidden, state))
     }
 
@@ -760,8 +769,9 @@ impl<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> VisionSta
             .try_fold(0_i32, |total, length| total.checked_add(*length))
             .ok_or_else(|| Error::backend("vision continuation sequence exceeds i32"))?;
         let unit = self.config.spatial_merge_size * self.config.spatial_merge_size;
-        let (permutation, window_chunks) = match self.config.mode {
-            VisionMode::DeepStack => ((0..sequence / unit).collect(), full_chunks.clone()),
+        let (mut cosine, mut sine) = rotary_embeddings::<B::Tensor>(grid, &self.config, context)?;
+        let order = match self.config.mode {
+            VisionMode::DeepStack => PatchOrder::Direct((0..sequence / unit).collect()),
             VisionMode::WindowScheduled => {
                 let p = window_partition(
                     grid,
@@ -770,24 +780,21 @@ impl<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> VisionSta
                     self.config.patch_size,
                 )
                 .map_err(Error::backend)?;
-                (p.permutation, p.chunk_lengths)
+                let indexes = B::Tensor::from_i32_slice(
+                    &p.permutation,
+                    &[p.permutation.len() as i32],
+                    context,
+                )?;
+                cosine = permute_patch_groups(cosine, unit, &indexes, context)?;
+                sine = permute_patch_groups(sine, unit, &indexes, context)?;
+                PatchOrder::Windowed(p)
             }
         };
-        let indexes =
-            B::Tensor::from_i32_slice(&permutation, &[permutation.len() as i32], context)?;
-        let reorder = |value: B::Tensor| {
-            value
-                .reshape(&[-1, unit, value.dim(1)], context)?
-                .take_axis(&indexes, 0, context)?
-                .reshape(&[sequence, -1], context)
-        };
-        let (cosine, sine) = rotary_embeddings::<B::Tensor>(grid, &self.config, context)?;
         Ok(VisionState {
             full_chunks,
-            window_chunks,
-            permutation,
-            cosine: reorder(cosine)?,
-            sine: reorder(sine)?,
+            order,
+            cosine,
+            sine,
             deepstack: Vec::new(),
         })
     }
@@ -892,16 +899,31 @@ impl<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> VisionSta
             .as_mut()
             .ok_or_else(|| Error::backend("vision output does not own final merger parameters"))?
             .forward_impl(hidden, parallel, context)?;
-        let inverse = inverse_permutation(&state.permutation).map_err(Error::backend)?;
-        let inverse = B::Tensor::from_i32_slice(&inverse, &[inverse.len() as i32], context)?;
-        let embeddings = merged
-            .take_axis(&inverse, 0, context)?
-            .expand_dims(0, context)?;
+        let merged = if let PatchOrder::Windowed(window) = &state.order {
+            let inverse = inverse_permutation(&window.permutation).map_err(Error::backend)?;
+            let inverse = B::Tensor::from_i32_slice(&inverse, &[inverse.len() as i32], context)?;
+            merged.take_axis(&inverse, 0, context)?
+        } else {
+            merged
+        };
         Ok(VisionOutput {
-            embeddings,
+            embeddings: merged.expand_dims(0, context)?,
             deepstack_features: std::mem::take(&mut state.deepstack),
         })
     }
+}
+
+fn permute_patch_groups<T: Tensor>(
+    value: T,
+    unit: i32,
+    indices: &T,
+    context: &T::Context,
+) -> Result<T, Error> {
+    let shape = value.shape();
+    value
+        .reshape(&[-1, unit, value.dim(1)], context)?
+        .take_axis(indices, 0, context)?
+        .reshape(shape, context)
 }
 
 /// Resident tower executing the same streamable block lifecycle.
