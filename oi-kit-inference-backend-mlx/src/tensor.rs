@@ -3,7 +3,7 @@ mod rotary;
 use crate::nn;
 use oi_kit_inference_core::checkpoint::TensorDtype;
 use oi_kit_inference_nn::{
-    multimodal::{MaskedOutputProjectionInput, MultiAxisRotaryLayout, MultiAxisRotarySpec},
+    multimodal::{MaskedOutputProjectionInput, MultiAxisRotarySpec},
     AttentionMask, Error, Index, PadMode, Tensor,
 };
 use ref_cast::RefCast;
@@ -1528,20 +1528,10 @@ impl Tensor for MlxTensor {
             },
         )?;
         let positions = backend(position_ids.as_array().reshape(&[rows, axes], context))?;
-        let angles = backend(match spec.layout {
-            MultiAxisRotaryLayout::IndependentAxes | MultiAxisRotaryLayout::SplitHalves => {
-                rotary::per_axis_angles(&positions, spec, context)
-            }
-            MultiAxisRotaryLayout::RoundRobinSections
-            | MultiAxisRotaryLayout::RoundRobinSectionsWithZeroOverflow => {
-                rotary::round_robin_angles(&positions, spec, dimensions, context)
-            }
-        })?;
+        let (cosine, sine) = backend(rotary::tables(&positions, spec, dimensions, context))?;
         let mut output_shape = position_shape[..position_shape.len() - 1].to_vec();
         output_shape.push(dimensions);
-        let cosine = backend(angles.cos(context))?;
         let cosine = backend(cosine.reshape(&output_shape, context))?;
-        let sine = backend(angles.sin(context))?;
         let sine = backend(sine.reshape(&output_shape, context))?;
         Ok((MlxTensor::from_array(cosine), MlxTensor::from_array(sine)))
     }
