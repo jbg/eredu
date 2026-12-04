@@ -8,7 +8,9 @@ pub(super) fn bind_linear_companion(
     companion
 }
 
-pub(super) fn compute<T>(result: Result<T, safemlx::error::Exception>) -> Result<T, ComputeError> {
+pub(in crate::backend::nn) fn compute<T>(
+    result: Result<T, safemlx::error::Exception>,
+) -> Result<T, ComputeError> {
     result.map_err(ComputeError::classified)
 }
 

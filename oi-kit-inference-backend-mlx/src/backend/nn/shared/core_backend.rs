@@ -572,14 +572,14 @@ impl NeuralBackend for MlxNeuralBackend {
         input: SelectiveStateSpaceScanInput<'_, MlxTensor>,
         context: &Stream,
     ) -> Result<SelectiveStateSpaceScanOutput<MlxTensor>, ComputeError> {
-        let shape = input.values.shape();
-        if shape.len() != 4 || input.chunk_size == 0 {
-            return Err(ComputeError::backend(
-                "selective state-space scan expects rank-four values and nonzero chunks",
-            ));
-        }
-        let [batch, sequence, heads, head_dimensions] =
-            <[i32; 4]>::try_from(shape).expect("validated rank-four shape");
+        let dimensions = match input.values.shape().try_into() {
+            Ok(shape) if input.chunk_size != 0 => shape,
+            _ => {
+                return Err(ComputeError::backend(
+                    "selective state-space scan expects rank-four values and nonzero chunks",
+                ))
+            }
+        };
         // Validate all strides-independent geometry before native indexing.
         input.memory_invocation(
             input
@@ -590,114 +590,7 @@ impl NeuralBackend for MlxNeuralBackend {
         if let Some(output) = super::super::selective_scan::single_step(&input, context)? {
             return Ok(output);
         }
-        let state_dimensions = input.input_state.dim(3);
-        let mut state = match input.initial_state {
-            Some(state) => compute(state.as_array().as_dtype(Dtype::Float32, context))?,
-            None => compute(safemlx::ops::zeros::<f32>(
-                &[batch, heads, head_dimensions, state_dimensions],
-                context,
-            ))?,
-        };
-        let values = compute(input.values.as_array().as_dtype(Dtype::Float32, context))?;
-        let input_state = compute(
-            input
-                .input_state
-                .as_array()
-                .as_dtype(Dtype::Float32, context),
-        )?;
-        let output_state = compute(
-            input
-                .output_state
-                .as_array()
-                .as_dtype(Dtype::Float32, context),
-        )?;
-        let transition = compute(safemlx::ops::exp(
-            compute(
-                input
-                    .transition_log
-                    .as_array()
-                    .as_dtype(Dtype::Float32, context),
-            )?,
-            context,
-        ))?;
-        let transition = compute(transition.multiply(Array::from_f32(-1.0), context))?
-            .reshape(&[1, heads, 1, 1], context)
-            .map_err(ComputeError::backend)?;
-        let skip = compute(input.skip.as_array().as_dtype(Dtype::Float32, context))?
-            .reshape(&[1, heads, 1], context)
-            .map_err(ComputeError::backend)?;
-        let bias = compute(
-            input
-                .time_step_bias
-                .as_array()
-                .as_dtype(Dtype::Float32, context),
-        )?
-        .reshape(&[1, 1, heads], context)
-        .map_err(ComputeError::backend)?;
-        let mut outputs = Vec::with_capacity(sequence as usize);
-        let chunk = i32::try_from(input.chunk_size).unwrap_or(i32::MAX).max(1);
-        let evaluate_chunks = sequence > chunk;
-        let mut chunk_start = 0;
-        while chunk_start < sequence {
-            let chunk_end = (chunk_start + chunk).min(sequence);
-            for token in chunk_start..chunk_end {
-                let value = compute(values.try_index_device((.., token, .., ..), context))?;
-                let b = compute(input_state.try_index_device((.., token, .., ..), context))?;
-                let c = compute(output_state.try_index_device((.., token, .., ..), context))?;
-                let dt = compute(
-                    input
-                        .time_step
-                        .as_array()
-                        .try_index_device((.., token..token + 1, ..), context),
-                )?;
-                let dt = compute(dt.add(&bias, context))?;
-                let dt = compute(nn::softplus(dt, context))?;
-                let floor = Array::from_f32(input.time_step_floor);
-                let dt = compute(maximum(dt, floor, context))?;
-                let dt = compute(dt.as_dtype(Dtype::Float32, context))?
-                    .reshape(&[batch, heads], context)
-                    .map_err(ComputeError::backend)?;
-                let dt_transition = compute(dt.reshape(&[batch, heads, 1, 1], context))?;
-                let decay = compute(safemlx::ops::exp(
-                    compute(dt_transition.multiply(&transition, context))?,
-                    context,
-                ))?;
-                let dt_input = compute(dt.reshape(&[batch, heads, 1], context))?;
-                let discretized_b = compute(dt_input.multiply(&b, context))?;
-                let value_column = compute(value.try_index_device((.., .., .., NewAxis), context))?;
-                let input_row =
-                    compute(discretized_b.try_index_device((.., .., NewAxis, ..), context))?;
-                let update = compute(value_column.multiply(&input_row, context))?;
-                state = compute(compute(state.multiply(&decay, context))?.add(&update, context))?;
-                let output_row = compute(c.try_index_device((.., .., NewAxis, ..), context))?;
-                let projected = compute(safemlx::ops::sum_axis(
-                    compute(state.multiply(&output_row, context))?,
-                    -1,
-                    false,
-                    context,
-                ))?;
-                let output =
-                    compute(projected.add(&compute(value.multiply(&skip, context))?, context))?;
-                outputs.push(compute(
-                    output.try_index_device((.., NewAxis, .., ..), context),
-                )?);
-            }
-            if evaluate_chunks {
-                // Complete both the recurrent carry and emitted outputs before
-                // building another chunk. Unevaluated outputs otherwise retain
-                // every intermediate recurrent state across the whole prefill.
-                compute(safemlx::transforms::eval(
-                    std::iter::once(&state).chain(outputs[chunk_start as usize..].iter()),
-                ))?;
-            }
-            chunk_start = chunk_end;
-        }
-        let output = compute(safemlx::ops::concatenate_axis(&outputs, 1, context))?;
-        let output = compute(output.as_dtype(input.values.as_array().dtype(), context))?;
-        Ok(SelectiveStateSpaceScanOutput {
-            state: MlxTensor::from_array(state),
-            output: MlxTensor::from_array(output),
-        })
+        super::super::selective_scan::chunked(&input, dimensions, context)
     }
 
     fn project_gated_product(
