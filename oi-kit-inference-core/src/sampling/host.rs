@@ -46,11 +46,7 @@ impl HostScores {
             .allowed_mask_for(self.0.len())
             .map_err(BackendFailure::from_error)?
         {
-            for (score, allowed) in Arc::make_mut(&mut self.0).iter_mut().zip(mask.iter()) {
-                if !allowed {
-                    *score = f32::NEG_INFINITY;
-                }
-            }
+            mask_scores(Arc::make_mut(&mut self.0).as_mut_slice(), &mask);
         }
         self.best()?;
         Ok(self)
@@ -201,6 +197,14 @@ impl<'a> HostScoreRow<'a> {
             }
         }
         last.ok_or_else(|| invalid("no positive mass in the admitted vocabulary"))
+    }
+}
+
+pub(super) fn mask_scores(scores: &mut [f32], mask: &[bool]) {
+    for (score, &allowed) in scores.iter_mut().zip(mask) {
+        if !allowed {
+            *score = f32::NEG_INFINITY;
+        }
     }
 }
 

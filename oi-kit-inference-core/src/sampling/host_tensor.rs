@@ -8,8 +8,8 @@ use crate::{BackendFailure, TokenFilter};
 
 use super::{
     host::{
-        exclude_below, filter_min_p, filter_top_p, penalize_rows, penalty_window, HostSampling,
-        HostScoreRow, HostScores,
+        exclude_below, filter_min_p, filter_top_p, mask_scores, penalize_rows, penalty_window,
+        HostSampling, HostScoreRow, HostScores,
     },
     host_random::HostRandomState,
     validate_dense_draw_shape, validate_gumbel_epsilon, DenseSamplingBackend, GumbelTruncation,
@@ -208,7 +208,17 @@ impl<T: Tensor> SamplingBackend for HostTensorSampling<T> {
         filter: &TokenFilter,
         ctx: &T::Context,
     ) -> Result<T, BackendFailure> {
-        Self::transform(logits, ctx, |row| row.apply_token_filter(filter))
+        let (mut scores, width) = Self::rows(logits, ctx)?;
+        let mask = filter
+            .allowed_mask_for(width)
+            .map_err(BackendFailure::from_error)?;
+        for row in scores.chunks_exact_mut(width) {
+            if let Some(mask) = &mask {
+                mask_scores(row, mask);
+            }
+            HostScoreRow::new(row)?.validate()?;
+        }
+        T::from_f32_slice(&scores, logits.shape(), ctx).map_err(BackendFailure::from_error)
     }
     fn apply_mirostat(
         logits: &T,
