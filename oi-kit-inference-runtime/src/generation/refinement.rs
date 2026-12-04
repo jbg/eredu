@@ -435,7 +435,7 @@ where
             .map_err(RefinementError::Backend)?;
         let scores = match &self.pinning {
             Some((tokens, mask)) => {
-                B::pin_scores(&scores, tokens, mask, context).map_err(RefinementError::Backend)?
+                B::pin_scores(scores, tokens, mask, context).map_err(RefinementError::Backend)?
             }
             None => scores,
         };

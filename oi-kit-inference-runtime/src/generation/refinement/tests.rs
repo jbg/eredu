@@ -67,13 +67,13 @@ impl RefinementBackend for Numeric {
     }
 
     fn pin_scores(
-        scores: &Self::Logits,
+        scores: Self::Logits,
         tokens: &Self::Token,
         pins: &Self::Mask,
         _: &Context,
     ) -> Result<Self::Logits, Self::Error> {
         Ok(scores
-            .iter()
+            .into_iter()
             .enumerate()
             .map(|(p, row)| {
                 if pins[p] {
@@ -87,7 +87,7 @@ impl RefinementBackend for Numeric {
                         })
                         .collect()
                 } else {
-                    row.clone()
+                    row
                 }
             })
             .collect())

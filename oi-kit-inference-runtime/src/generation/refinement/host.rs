@@ -222,7 +222,7 @@ impl RefinementBackend for HostRefinement {
     }
 
     fn pin_scores(
-        scores: &ScoreMatrix,
+        mut scores: ScoreMatrix,
         tokens: &Self::Token,
         pins: &Self::Mask,
         _: &(),
@@ -233,8 +233,7 @@ impl RefinementBackend for HostRefinement {
                 "invalid refinement pin geometry".into(),
             ));
         }
-        let mut pinned = scores.clone();
-        let values = Arc::make_mut(&mut pinned.values);
+        let values = Arc::make_mut(&mut scores.values);
         for ((row, &token), &pin) in values
             .chunks_exact_mut(width)
             .zip(tokens.iter())
@@ -247,7 +246,7 @@ impl RefinementBackend for HostRefinement {
                 })? = 0.;
             }
         }
-        Ok(pinned)
+        Ok(scores)
     }
 
     fn scale_temperature(

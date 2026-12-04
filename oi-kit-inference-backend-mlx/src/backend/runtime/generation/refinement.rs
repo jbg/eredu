@@ -131,7 +131,7 @@ impl RefinementBackend for MlxSamplingBackend {
     }
 
     fn pin_scores(
-        scores: &MlxTensor,
+        scores: MlxTensor,
         tokens: &MlxTensor,
         pins: &MlxTensor,
         stream: &Stream,
