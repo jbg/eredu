@@ -39,8 +39,12 @@ fn payload_hash(bytes: &[u8]) -> Result<String, Error> {
 }
 /// Common bounded manifest/shard validation, independent of the store medium.
 pub(super) fn validate_artifact(read: &dyn PromptCacheRead) -> Result<(), Error> {
+    read.manifest().validate()?;
+    validate_shard_headers(read)
+}
+
+fn validate_shard_headers(read: &dyn PromptCacheRead) -> Result<(), Error> {
     let manifest = read.manifest();
-    manifest.validate()?;
     for block in &manifest.blocks {
         shard_name(&block.shard)?;
         let mut reader = read.open_shard(&block.shard)?;
@@ -364,7 +368,11 @@ impl PromptCacheStore for DirectoryPromptCacheStore {
             return Ok(None);
         }
         let root = resolve_prompt_cache_root(&self.directory).map_err(failure)?;
-        let manifest = inspect_prompt_cache_generation(&root).map_err(failure)?;
+        let manifest = read_prompt_cache_manifest(&root).map_err(failure)?;
+        manifest
+            .validate()
+            .map_err(PromptCachePersistenceError::from)
+            .map_err(failure)?;
         let names = manifest
             .blocks
             .iter()
@@ -373,12 +381,15 @@ impl PromptCacheStore for DirectoryPromptCacheStore {
         let mut files = BTreeMap::new();
         for name in names {
             let path = safe_prompt_cache_shard_path(&root, name).map_err(failure)?;
+            if !path.is_file() {
+                return Err(failure(PromptCachePersistenceError::MissingShard(path)));
+            }
             let file = File::open(&path).map_err(failure)?;
             let length = file.metadata().map_err(failure)?.len();
             files.insert(name.clone(), (path, Arc::new(Mutex::new(file)), length));
         }
         let generation = FileGeneration { manifest, files };
-        validate_artifact(&generation)?;
+        validate_shard_headers(&generation)?;
         Ok(Some(Box::new(generation)))
     }
     fn begin(
