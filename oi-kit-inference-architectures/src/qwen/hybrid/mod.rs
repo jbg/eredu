@@ -37,7 +37,6 @@ fn text_checkpoint_aliases(name: &str) -> Vec<String> {
 }
 
 pub use block::{expert_bank_spec, Block, FeedForward, TokenMixer};
-pub(crate) use checkpoint::prepare_grouped_heads;
 pub(crate) use checkpoint::qwen3_next_global_sources;
 pub use checkpoint::{
     composite_safetensors_plan, conditional_load_time_quantization,
@@ -46,12 +45,14 @@ pub use checkpoint::{
     qwen3_next_fused_recipes, safetensors_plan, static_recipes, translate_gguf_weight_name,
     translate_vision_gguf_weight_name, unit_recipes,
 };
+pub(crate) use checkpoint::{gguf_split_member, prepare_grouped_heads};
 pub use conditional::{
     ConditionalForwardContext, ConditionalInput, ConditionalKernel, ConditionalLayeredModel,
     ConditionalPartitionInput, ConditionalPipelineBoundary, ConditionalPipelineBoundarySchema,
     ConditionalPipelinePrepared, ConditionalPipelineVisionState, ConditionalStaticModules,
     ConditionalUnit, VISION_EXECUTION_GROUP,
 };
+pub(crate) use config::gguf_config_and_prediction_blocks;
 pub use config::{
     conditional_prompt_cache_architecture_fingerprint, fp8_block_row_widths,
     fused_projection_widths, model_args_from_config_value, model_args_from_gguf_catalog,

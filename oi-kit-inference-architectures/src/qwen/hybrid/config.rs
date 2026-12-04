@@ -721,6 +721,13 @@ pub fn model_args_from_gguf_catalog(
     arrays: &impl GgufTensorCatalog,
     metadata: &HashMap<String, MetadataValue>,
 ) -> Result<ParsedHybridConfig, HybridConfigError> {
+    Ok(gguf_config_and_prediction_blocks(arrays, metadata)?.0)
+}
+
+pub(crate) fn gguf_config_and_prediction_blocks(
+    arrays: &impl GgufTensorCatalog,
+    metadata: &HashMap<String, MetadataValue>,
+) -> Result<(ParsedHybridConfig, std::ops::Range<i32>), HybridConfigError> {
     let architecture = gguf_string(metadata, "general.architecture")?;
     let variant = match architecture.as_str() {
         "qwen35" => HybridVariant::Qwen35Dense,
@@ -858,12 +865,15 @@ pub fn model_args_from_gguf_catalog(
         linear_formats: HashMap::new(),
     };
     text.validate()?;
-    Ok(ParsedHybridConfig {
-        text: HybridConfig::new(text).map_err(|e| invalid(e.to_string()))?,
-        image_token_id: None,
-        video_token_id: None,
-        vision: None,
-    })
+    Ok((
+        ParsedHybridConfig {
+            text: HybridConfig::new(text).map_err(|e| invalid(e.to_string()))?,
+            image_token_id: None,
+            video_token_id: None,
+            vision: None,
+        },
+        num_hidden_layers..block_count,
+    ))
 }
 
 /// Attaches an independently validated shared-vision projector to a Qwen3.5

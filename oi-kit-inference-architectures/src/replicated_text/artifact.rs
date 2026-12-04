@@ -1205,6 +1205,13 @@ pub(super) fn gguf_parameters(
     let mut declarations = config
         .declared_parameters(&linear_shapes)
         .map_err(ReplicatedTextRequirementsError::InvalidArchitecture)?;
+    let hybrid = match config {
+        EligibleConfig::QwenHybrid(args) => Some(*args),
+        EligibleConfig::QwenCompositeHybrid(args) => Some(&args.text),
+        _ => None,
+    };
+    let split_member =
+        |name: &str| hybrid.and_then(|args| crate::qwen::hybrid::gguf_split_member(args, name));
     let converted_companions = tensor_mapping
         .iter()
         .filter_map(|mapping| {
@@ -1247,6 +1254,21 @@ pub(super) fn gguf_parameters(
                 oi_kit_inference_nn::LinearCompanionRole::AffineBias
             }
         };
+        if let (Some(member), Some(primary)) =
+            (split_member(name), split_member(&companion.primary))
+        {
+            for (output, weight) in member.outputs.iter().zip(primary.outputs) {
+                register_declared_companion(
+                    &mut declarations,
+                    &output.target,
+                    kind,
+                    oi_kit_inference_nn::ParameterId::new(weight.target).map_err(|e| {
+                        ReplicatedTextRequirementsError::InvalidArchitecture(e.to_string())
+                    })?,
+                )
+                .map_err(ReplicatedTextRequirementsError::InvalidArchitecture)?;
+            }
+        }
         register_declared_companion(
             &mut declarations,
             name,
@@ -1303,10 +1325,27 @@ pub(super) fn gguf_parameters(
                 })
             })
             .collect::<Result<Vec<_>, _>>()?;
-        if let EligibleConfig::QwenHybrid(args) = config {
-            if let Some(targets) =
-                qwen_next_fused_targets(args, &mapping.layout.name, &translated_shape)?
-            {
+        if let Some(args) = hybrid {
+            let (targets, recipe_name) = if let Some(member) = split_member(&mapping.layout.name) {
+                // Atomic recipe admission checks the physical row count. Packing changes
+                // the trailing width, which each split weight or companion retains.
+                let targets = member
+                    .outputs
+                    .into_iter()
+                    .map(|output| {
+                        let mut shape = translated_shape.clone();
+                        shape[member.axis] = output.width;
+                        (output.target, shape)
+                    })
+                    .collect();
+                (Some(targets), "qwen35.contiguous_projection_split")
+            } else {
+                (
+                    qwen_next_fused_targets(args, &mapping.layout.name, &translated_shape)?,
+                    "qwen3_next.grouped_projection_split",
+                )
+            };
+            if let Some(targets) = targets {
                 let physical_shape = tensor
                     .descriptor()
                     .row_major_shape()
@@ -1349,7 +1388,7 @@ pub(super) fn gguf_parameters(
                         role,
                         declared_parameter_owner(&declarations, &target)?,
                         ReplicatedTextParameterPresence::Derived {
-                            recipe: "qwen3_next.grouped_projection_split".into(),
+                            recipe: recipe_name.into(),
                         },
                     )?);
                 }

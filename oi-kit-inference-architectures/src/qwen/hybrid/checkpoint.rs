@@ -6,7 +6,10 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use super::text_checkpoint_aliases as aliases;
 
 use oi_kit_inference_checkpoint::{
-    recipe::{AtomicRecipeSet, DerivedWeightRecipe, RecipeCatalog},
+    recipe::{
+        atomic_fused_split_recipes, AtomicRecipeSet, DerivedWeightRecipe, FusedSplitMember,
+        FusedSplitOutput, RecipeCatalog,
+    },
     schema::{
         matrix_for_linear_format, AlternativeLayoutGroup, CatalogPolicy, GgufCheckpointPlan,
         GgufTensorConstraint, GgufTypeConstraint, LayoutVariant, MatrixScaleNames,
@@ -421,6 +424,60 @@ pub(crate) fn prepare_grouped_heads(
         .map_err(|e| e.to_string())
 }
 
+// llama.cpp concatenates whole projections along the output-row axis for Qwen3.5.
+fn gguf_projection_pairs(
+    spec: &crate::gated_delta::GatedDeltaMixerSpec,
+) -> [(&'static str, [&oi_kit_inference_nn::LinearSpec; 2]); 2] {
+    [
+        ("attn_qkv_gate", [&spec.input_qkv, &spec.input_gate]),
+        ("ssm_beta_alpha", [&spec.input_beta, &spec.input_decay]),
+    ]
+}
+
+fn split_member(
+    source: &str,
+    suffix: &str,
+    projections: [&oi_kit_inference_nn::LinearSpec; 2],
+) -> FusedSplitMember {
+    FusedSplitMember {
+        source: source.into(),
+        axis: 0,
+        outputs: projections
+            .iter()
+            .map(|spec| FusedSplitOutput {
+                target: format!(
+                    "{}.{suffix}",
+                    spec.weight
+                        .id
+                        .as_str()
+                        .strip_suffix(".weight")
+                        .expect("linear weight")
+                ),
+                width: spec.output as usize,
+            })
+            .collect(),
+    }
+}
+
+/// Identifies contiguous GGUF projections and their canonical weight or companion rows.
+pub(crate) fn gguf_split_member(config: &HybridConfig, source: &str) -> Option<FusedSplitMember> {
+    let (block, field) = source.strip_prefix("blk.")?.split_once('.')?;
+    let (field, suffix) = field.split_once('.')?;
+    if config.variant == HybridVariant::Qwen3Next
+        || !matches!(suffix, "weight" | "scales" | "biases")
+    {
+        return None;
+    }
+    let scope = config.scopes().target.get(block.parse::<usize>().ok()?)?;
+    let super::MixerParameters::Recurrent(spec) = &scope.mixer else {
+        return None;
+    };
+    gguf_projection_pairs(spec)
+        .into_iter()
+        .find(|(name, _)| *name == field)
+        .map(|(_, pair)| split_member(source, suffix, pair))
+}
+
 fn add_gguf_unit_transforms(
     recipes: &mut BTreeMap<String, DerivedWeightRecipe>,
     store: &(impl oi_kit_inference_checkpoint::recipe::ArtifactCatalog + ?Sized),
@@ -493,6 +550,26 @@ fn add_gguf_unit_transforms(
     if config.variant == HybridVariant::Qwen3Next {
         return Ok(());
     }
+    if let Some(scope) = config.scopes().target.get(flat) {
+        if let super::MixerParameters::Recurrent(spec) = &scope.mixer {
+            let mut members = Vec::new();
+            for (field, pair) in gguf_projection_pairs(spec) {
+                for suffix in ["weight", "scales", "biases"] {
+                    let source = format!("blk.{flat}.{field}.{suffix}");
+                    if store.source_metadata(&source).is_ok() {
+                        members.push(split_member(&source, suffix, pair));
+                    }
+                }
+            }
+            if !members.is_empty() {
+                recipes.extend(
+                    atomic_fused_split_recipes(store, members)
+                        .map_err(|e| e.to_string())?
+                        .into_outputs(),
+                );
+            }
+        }
+    }
     for suffix in [
         "linear_attn.in_proj_qkv.weight",
         "linear_attn.in_proj_qkv.scales",
@@ -513,12 +590,21 @@ fn add_gguf_unit_transforms(
         "linear_attn.out_proj.biases",
     ] {
         let name = format!("{root}.{suffix}");
-        let Ok(metadata) = store.source_metadata(&name) else {
+        let (base, shape) = if let Some(recipe) = recipes.remove(&name) {
+            let shape = recipe
+                .infer(store)
+                .map_err(|e| e.to_string())?
+                .shape()
+                .to_vec();
+            (recipe, shape)
+        } else if let Ok(metadata) = store.source_metadata(&name) {
+            (
+                DerivedWeightRecipe::source(&name, TensorSelection::Full),
+                metadata.logical_shape,
+            )
+        } else {
             continue;
         };
-        let base = recipes
-            .remove(&name)
-            .unwrap_or_else(|| DerivedWeightRecipe::source(name.clone(), TensorSelection::Full));
         let axis = usize::from(suffix.starts_with("linear_attn.out_proj."));
         let prefix = if suffix.starts_with("linear_attn.in_proj_qkv.") {
             2 * config.linear_num_key_heads as usize * config.linear_key_head_dim as usize
@@ -529,7 +615,7 @@ fn add_gguf_unit_transforms(
             name,
             crate::gated_delta::checkpoint::grouped_value_heads(
                 base,
-                &metadata.logical_shape,
+                &shape,
                 axis,
                 prefix,
                 config.linear_num_key_heads as usize,
@@ -710,6 +796,44 @@ pub fn gguf_plan(config: &HybridConfig) -> Result<GgufCheckpointPlan, String> {
                         shape,
                         TensorOperation::Matrix,
                     ));
+                }
+            } else {
+                for (field, pair) in gguf_projection_pairs(spec) {
+                    let fused = format!("{physical}.{field}.weight");
+                    let mut split = Vec::new();
+                    for projection in pair {
+                        let name = projection.weight.id.as_str();
+                        omitted.insert(name.to_owned());
+                        split.push(gguf_tensor(
+                            gguf_parameter_name(name)?,
+                            vec![projection.output as usize, projection.input as usize],
+                            TensorOperation::Matrix,
+                        ));
+                    }
+                    let width = pair[0]
+                        .output
+                        .checked_add(pair[1].output)
+                        .ok_or("fused GGUF row count overflow")?;
+                    groups.push(AlternativeLayoutGroup {
+                        id: fused.clone(),
+                        required: true,
+                        variants: vec![
+                            LayoutVariant {
+                                id: "split".into(),
+                                discriminator_keys: split.iter().map(|t| t.key.clone()).collect(),
+                                tensors: split,
+                            },
+                            LayoutVariant {
+                                id: "fused".into(),
+                                discriminator_keys: vec![fused.clone()],
+                                tensors: vec![gguf_tensor(
+                                    fused,
+                                    vec![width as usize, pair[0].input as usize],
+                                    TensorOperation::Matrix,
+                                )],
+                            },
+                        ],
+                    });
                 }
             }
         }
