@@ -11,7 +11,7 @@ pub(crate) fn ordered_layer_norm(
     stream: &Stream,
 ) -> Result<Array, Exception> {
     use oi_kit_inference_nn::LayerNormalizationArithmetic;
-    use safemlx::{Device, DeviceType, Dtype};
+    use safemlx::{DeviceType, Dtype};
     let blocked = arithmetic == LayerNormalizationArithmetic::BlockedFloat32;
     let width = input
         .shape()
@@ -48,7 +48,7 @@ pub(crate) fn ordered_layer_norm(
         ));
     }
     if stream.get_device()?.get_type()? != DeviceType::Cpu {
-        let cpu = Stream::new_with_device(&Device::new(DeviceType::Cpu, 0));
+        let cpu = super::matrix::host_compute_stream(stream)?;
         let host = input.copy(&cpu)?;
         let weight = weight.map(|value| value.copy(&cpu)).transpose()?;
         let bias = bias.map(|value| value.copy(&cpu)).transpose()?;
@@ -738,7 +738,7 @@ pub(crate) fn cascaded_rms(
     epsilon: f32,
     stream: &Stream,
 ) -> Result<Array, Exception> {
-    use safemlx::{Device, DeviceType, Dtype};
+    use safemlx::{DeviceType, Dtype};
     let width = input
         .shape()
         .last()
@@ -752,7 +752,7 @@ pub(crate) fn cascaded_rms(
         if let Some(value) = f32_grouped_rms(input, weight, 1, epsilon, offset, stream)? {
             return Ok(value);
         }
-        let cpu = Stream::new_with_device(&Device::new(DeviceType::Cpu, 0));
+        let cpu = super::matrix::host_compute_stream(stream)?;
         let host = input.copy(&cpu)?;
         let weight = weight.map(|value| value.copy(&cpu)).transpose()?;
         return cascaded_rms(&host, weight.as_ref(), offset, epsilon, &cpu)?.copy(stream);
