@@ -126,6 +126,19 @@ impl oi_kit_inference_nn::DeclareLogicalParameters for GatedDeltaMixerSpec {
 }
 
 impl GatedDeltaMixerSpec {
+    /// Each stored output-column segment is partitioned across the same key heads.
+    pub(crate) fn output_column_segments(&self) -> impl Iterator<Item = std::ops::Range<usize>> {
+        let width = self.geometry.value_width() as usize;
+        let segment = if self.tiled_output_heads {
+            self.geometry.key_heads() as usize * self.geometry.value_dimensions() as usize
+        } else {
+            width
+        };
+        (0..width)
+            .step_by(segment)
+            .map(move |start| start..start + segment)
+    }
+
     /// Declares exactly the rank-local mutable components consumed by this mixer.
     pub fn state_policy(&self) -> Result<oi_kit_inference_core::cache::LayerCachePolicy, Error> {
         self.validate()?;

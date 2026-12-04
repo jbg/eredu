@@ -370,6 +370,31 @@ DotProd build, controlled step/resume, one-layer host, and disk-streamed
 generation produce the same rows as resident generation. On the native 2B
 case, controlled step/resume and resident generation also agree bit for bit.
 
+### Qwen3.5-4B Q4_K recurrent output shards
+
+The [LM Studio 4B Q4_K_M release](https://huggingface.co/lmstudio-community/Qwen3.5-4B-GGUF/blob/f9f88ac3e234be915e23811a6d28ea287bdb927e/Qwen3.5-4B-Q4_K_M.gguf)
+has SHA-256 `25082a7dd3776cc3c741c6347d3bd04523f05796607b3fbc32fa3a25dfa1418c`.
+Its 24 recurrent output projections store 256 values per Q4_K block and 128
+values per head. The fully resident Candle CPU forecast with 16 input tokens
+reports exactly 2,696,546,304 parameter bytes, equal to the encoded tensor payload.
+
+With the DotProd build and the raw prompt below, Candle and llama.cpp match
+bit for bit on all 248,320 logits in each of the four rows (relative L2 and
+maximum absolute error both zero). Both generate `11751, 13, 198, 32`.
+Use the same Candle score-observation procedure and pinned llama.cpp build
+as the other family cases.
+
+```sh
+"$GGUF_ROOT/gguf_reference" "$artifact" "$GGUF_ROOT/qwen4b-reference.safetensors" \
+  760,6511,314,9338,369 11751,13,198 cpu
+```
+
+With three tensor ranks, portable selection assigns the 16 key heads as
+6, 5 and 5 in each of the two stored column segments. A source-read check
+with mock communication capabilities materializes the first projection on
+rank 0 as 2,560 rows of 864 packed bytes each. Ranks 1 and 2 each cut a block
+and read 2,560 rows of 1,280 F32 values from the prepared checkpoint cache.
+
 ### ARM CPU reference configuration
 
 Both llama.cpp builds run on Apple M3 Ultra (arm64), with eight threads, F32

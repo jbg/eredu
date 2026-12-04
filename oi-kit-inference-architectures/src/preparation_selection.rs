@@ -547,6 +547,16 @@ fn select_preparation_once<P>(
 where
     P: PreparationMechanismProvider,
 {
+    let projected = if let Some(checkpoint) = inspection.gguf_checkpoint() {
+        inspection
+            .architecture_plan()
+            .for_recurrent_output_shard(checkpoint, request.parallel_topology())
+            .map_err(PreparationSelectionError::PartitionedAdmission)?
+            .map(|plan| inspection.clone().map_architecture_plan(|_| plan))
+    } else {
+        None
+    };
+    let inspection = projected.as_ref().unwrap_or(inspection);
     if request.draft_adapter().is_some() || !request.media_companions().is_empty() {
         return select_with_companions(inspection, request, mechanisms);
     }

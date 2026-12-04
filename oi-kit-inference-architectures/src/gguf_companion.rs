@@ -68,6 +68,13 @@ pub struct GgufMediaProjectorPlan {
 }
 
 impl GgufMediaProjectorPlan {
+    pub(crate) fn set_primary_tensor_mapping(
+        &mut self,
+        mapping: Vec<oi_kit_inference_gguf::TranslatedTensorLayout>,
+    ) {
+        self.primary_tensor_mapping = mapping;
+    }
+
     pub(crate) fn qwen_vision_declaration(
         &self,
     ) -> Option<&std::sync::Arc<crate::qwen::vision::Declaration>> {

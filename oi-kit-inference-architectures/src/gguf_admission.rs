@@ -16,29 +16,13 @@ pub(crate) fn resolve(
 ) -> Result<(GgufArchitecturePlan, CheckpointValidation), String> {
     let (model, plan, validation, lfm2, lfm3, kimi, nemotron, dense, gpt_oss, qwen, k2) =
         resolve_family(architecture, checkpoint)?;
-    let prepared = match &model {
-        GgufModelConfig::QwenHybrid(args) => {
-            crate::qwen::hybrid::prepare_grouped_heads(&args.text, checkpoint)?
-        }
-        _ => None,
-    };
-    let checkpoint = prepared.as_deref().unwrap_or(checkpoint);
-    let mut tensor_mapping = canonical_tensor_mapping(checkpoint, &model)?;
-    if matches!(model, GgufModelConfig::QwenHybrid(_)) {
-        tensor_mapping.retain(|entry| {
-            !plan
-                .catalog_policy
-                .explicitly_allowed_keys
-                .contains(&entry.physical_name)
-        });
-    }
+    let tensor_mapping = canonical_tensor_mapping(checkpoint, &model, &plan)?;
     let validation = validation.unwrap_or_else(|| validate_gguf_plan(checkpoint, &plan));
     Ok((
         GgufArchitecturePlan::new(
             architecture,
             model,
             plan,
-            prepared,
             tensor_mapping,
             lfm2,
             lfm3,
@@ -56,6 +40,7 @@ pub(crate) fn resolve(
 fn canonical_tensor_mapping(
     checkpoint: &Checkpoint,
     model: &GgufModelConfig,
+    plan: &oi_kit_inference_checkpoint::schema::GgufCheckpointPlan,
 ) -> Result<Vec<oi_kit_inference_gguf::TranslatedTensorLayout>, String> {
     let mapping = match model {
         GgufModelConfig::NemotronLabsDiffusion(plan) => return Ok(plan.mapping().to_vec()),
@@ -123,7 +108,7 @@ fn canonical_tensor_mapping(
             crate::qwen::translate_gguf_weight_name(name, args.is_moe())
         }),
         GgufModelConfig::QwenHybrid(_) => {
-            checkpoint.translated_outputs(crate::qwen::hybrid::translate_gguf_weight_name)
+            return crate::qwen::hybrid::gguf_tensor_mapping(checkpoint, plan);
         }
     };
     mapping.map_err(|error| error.to_string())

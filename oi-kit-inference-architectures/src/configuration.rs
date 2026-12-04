@@ -739,7 +739,6 @@ fn resolve_gguf_configuration(
             architecture,
             GgufModelConfig::NemotronLabsDiffusion(admitted.clone()),
             admitted.checkpoint().clone(),
-            None,
             admitted.mapping().to_vec(),
             None,
             None,
@@ -1192,7 +1191,6 @@ impl GgufArchitecturePlan {
         architecture: GgufArchitecture,
         model: GgufModelConfig,
         checkpoint: GgufCheckpointPlan,
-        prepared: Option<std::sync::Arc<oi_kit_inference_gguf::Checkpoint>>,
         tensor_mapping: Vec<oi_kit_inference_gguf::TranslatedTensorLayout>,
         lfm2: Option<std::sync::Arc<crate::lfm2::Declaration>>,
         lfm3: Option<std::sync::Arc<crate::lfm3::Declaration>>,
@@ -1208,7 +1206,7 @@ impl GgufArchitecturePlan {
             model_kind: architecture.model_kind(),
             model,
             checkpoint,
-            prepared,
+            prepared: None,
             tensor_mapping,
             lfm2,
             lfm3,
@@ -1221,7 +1219,30 @@ impl GgufArchitecturePlan {
         }
     }
 
-    /// Preserves source representations selected by architecture admission.
+    /// Projects the admitted primary checkpoint onto the selected tensor rank.
+    pub(crate) fn for_recurrent_output_shard(
+        &self,
+        admitted: &GgufCheckpoint,
+        rank: Option<oi_kit_inference_core::ParallelRankTopology>,
+    ) -> Result<Option<Self>, String> {
+        let GgufModelConfig::QwenHybrid(args) = &self.model else {
+            return Ok(None);
+        };
+        let prepared =
+            crate::qwen::hybrid::prepare_recurrent_output_shard(&args.text, admitted, rank)?;
+        if prepared.is_none() && self.prepared.is_none() {
+            return Ok(None);
+        }
+        let checkpoint = prepared.as_deref().unwrap_or(admitted);
+        let mapping = crate::qwen::hybrid::gguf_tensor_mapping(checkpoint, &self.checkpoint)?;
+        Ok(Some(Self {
+            prepared,
+            tensor_mapping: mapping,
+            ..self.clone()
+        }))
+    }
+
+    /// Preserves source representations selected for this execution.
     pub(crate) fn prepared_checkpoint<'a>(
         &'a self,
         admitted: &'a oi_kit_inference_gguf::Checkpoint,

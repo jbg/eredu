@@ -231,13 +231,15 @@ Checkpoint-native packed weights remain native. GGUF K-quant, IQ, affine, and
 MXFP4 tensors, or native block-FP8 SafeTensors, are never silently transcoded
 into a requested format. An incompatible transformation fails during preflight.
 
-Qwen3.5 GGUF admission checks the packed block width before it reorders
-value heads in a recurrent output projection. When a block spans heads that
-must move independently, the loader prepares that projection as F32. Direct
-execution plans supply a prepared checkpoint cache with
-`with_prepared_checkpoint_cache` for these loads. The CLI supplies one by
-default. Whole-block permutations preserve the quantized representation and
-reorder any scale and bias companions with the weights.
+Qwen3.5 GGUF recurrent output projections consume activations in stored column
+order. A whole projection keeps its selected checkpoint encoding. Each
+tensor-parallel rank takes its key-head range from every stored column segment.
+When all of those ranges start and end on quantization block boundaries, the
+rank can load the original blocks. A range that cuts a block selects F32 for
+that projection on that rank. Cold forecasts and source materialization use
+the same selection. For block-cutting shards, supply a prepared checkpoint
+cache with `with_prepared_checkpoint_cache` to slice the decoded columns.
+The CLI supplies a cache by default.
 
 ## Runtime-state residency
 
