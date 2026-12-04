@@ -95,7 +95,7 @@ impl ParameterOperationTransport for NoTextTransport {
     }
 }
 
-/// Exact score readout from an already settled host-accessible causal invocation.
+/// Native settlement and host score readout for local causal verification.
 pub trait HostCausalVerification: crate::BackendProvider {
     /// Native text tensors and the context used by the installed executable.
     type Values: crate::backend::NativeTextValues<
@@ -167,6 +167,14 @@ pub trait HostCausalVerification: crate::BackendProvider {
         tokens: &[u32],
         context: &<Self::Values as crate::backend::NativeTextValues>::Context,
     ) -> Result<<Self::Values as crate::backend::NativeTextValues>::InvocationTensor, BackendFailure>;
+
+    /// Completes the verification scores and updated state before eager completion is published.
+    /// On failure, retains outstanding native work until safe retirement.
+    fn settle_verification(
+        scores: &<Self::Values as crate::backend::NativeTextValues>::Scores,
+        state_roots: &[&<Self::Values as crate::backend::NativeTextValues>::Tensor],
+        context: &<Self::Values as crate::backend::NativeTextValues>::Context,
+    ) -> Result<(), BackendFailure>;
 
     /// Reads one vocabulary row selected by its zero-based decoder position.
     fn verification_score(

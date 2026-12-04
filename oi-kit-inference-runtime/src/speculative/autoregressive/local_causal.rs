@@ -34,7 +34,7 @@ pub(super) type LocalCausalCapture<B> = <B as HostCausalVerification>::ContextBi
 /// Causal and refinement invocations using installed local state.
 pub(crate) struct LocalCausalMechanisms<B>(PhantomData<fn() -> B>);
 
-/// Settled native score rows and the context that owns them.
+/// Native score rows and the context that owns them.
 pub struct LocalVerificationOutput<V: NativeTextValues> {
     scores: V::Scores,
     queue: V::Context,
@@ -247,9 +247,15 @@ where
     }
 
     fn completion(
-        _: &Self::Output,
+        output: &Self::Output,
+        state: &Self::State,
         _: Self::Context<'_>,
     ) -> Result<Self::Completion, BackendFailure> {
+        B::settle_verification(
+            &output.scores,
+            &state.cache.retained_tensors()?,
+            &output.queue,
+        )?;
         Ok(EagerCompletion::completed())
     }
 

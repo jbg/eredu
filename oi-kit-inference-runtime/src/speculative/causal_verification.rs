@@ -44,7 +44,7 @@ pub(super) fn submit<M: AutoregressiveMechanisms>(
         AutoregressivePass::Verification,
         context,
     )?;
-    let completion = M::completion(&output, context)?;
+    let completion = M::completion(&output, cache, context)?;
     Ok(Submission {
         output: CausalVerification {
             output,

@@ -103,6 +103,15 @@ impl oi_kit_inference_core::backend::local_text::HostCausalVerification for Cand
         oi_kit_inference_core::input::PlainTextTokens::materialize_tokens(context, tokens)
     }
 
+    fn settle_verification(
+        scores: &CandleTensor,
+        state_roots: &[&CandleTensor],
+        context: &Self,
+    ) -> Result<(), BackendFailure> {
+        use oi_kit_inference_core::checkpoint_mechanisms::NativeTextWeights;
+        Self::Values::complete_text_output(scores, state_roots, context)
+    }
+
     fn verification_score(
         scores: &CandleTensor,
         position: usize,

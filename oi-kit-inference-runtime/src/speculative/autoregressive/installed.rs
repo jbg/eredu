@@ -330,6 +330,7 @@ impl<M: InstalledSpeculationPrimitives> AutoregressiveMechanisms for M {
     }
     fn completion(
         output: &Self::Output,
+        _: &Self::State,
         _: Self::Context<'_>,
     ) -> Result<Self::Completion, Self::Error> {
         M::submit(&output.scores)

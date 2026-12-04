@@ -880,7 +880,7 @@ impl<M: SharedBackboneMechanisms> SpeculativeExecutor for SharedBackboneExecutor
             #[cfg(not(feature = "tensor-capture"))]
             None,
         )?;
-        let completion = M::completion(&output, context)?;
+        let completion = M::completion(&output, cache, context)?;
         Ok(Submission {
             output: CausalVerification::new(output, tokens.to_vec()),
             completion,

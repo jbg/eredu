@@ -240,6 +240,7 @@ pub trait AutoregressiveMechanisms {
     /// Submits exact completion retaining verification and all mutable state use.
     fn completion(
         output: &Self::Output,
+        state: &Self::State,
         context: Self::Context<'_>,
     ) -> Result<Self::Completion, Self::Error>;
     /// Constructs a typed native implementation error for invalid transactions.
