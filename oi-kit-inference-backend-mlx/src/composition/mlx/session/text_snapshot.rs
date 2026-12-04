@@ -14,7 +14,7 @@ fn array_storage(array: &Array) -> Option<u64> {
 }
 
 fn copy_array(array: &Array, stream: &Stream) -> Result<Array, Error> {
-    Ok(array.contiguous(false, stream)?.deep_clone()?)
+    Ok(array.deep_clone_on(stream)?)
 }
 
 impl<Dispatch> TextSnapshotNative for MlxBackend<'_, Dispatch> {
