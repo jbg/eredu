@@ -259,12 +259,27 @@ impl TextDecoder {
         }
     }
 
+    fn decode_window(&self) -> Result<String, TextDecoderError> {
+        Ok(self.tokenizer.decode(&self.ids, self.skip_special_tokens)?)
+    }
+
+    /// The tokenizer may withhold a whole chunk ending in U+FFFD until another
+    /// token arrives. At normal generation completion its final decode is authoritative.
+    pub(crate) fn final_suffix(&self) -> Result<String, TextDecoderError> {
+        let decoded = self.decode_window()?;
+        decoded
+            .strip_prefix(&self.prefix)
+            .map(str::to_owned)
+            .ok_or_else(|| {
+                TextDecoderError::Tokenizer(
+                    "final tokenizer decoding changed the streamed prefix".into(),
+                )
+            })
+    }
+
     /// Checks that no incomplete tokenizer bytes remain unpublished.
     pub(crate) fn finish(&self) -> Result<(), TextDecoderError> {
-        let decoded = self
-            .tokenizer
-            .decode(&self.ids, self.skip_special_tokens)
-            .map_err(TextDecoderError::Tokenizer)?;
+        let decoded = self.decode_window()?;
         if decoded.len() > self.prefix.len() {
             return Err(TextDecoderError::IncompleteByteSequence);
         }

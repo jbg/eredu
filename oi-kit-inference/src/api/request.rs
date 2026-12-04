@@ -420,8 +420,7 @@ impl TokenDecoderBackend for PreparedChatTokenDecoder {
     }
 
     fn finish(&mut self) -> Result<Vec<u8>, Self::Error> {
-        self.decoder.finish()?;
-        Ok(Vec::new())
+        Ok(self.decoder.final_suffix()?.into_bytes())
     }
 }
 
@@ -501,6 +500,10 @@ impl SpeculativeSemanticState for PreparedChatSemanticState {
     }
 
     fn finish(&mut self, reason: FinishReason) -> Result<(), SpeculativeOutputError> {
+        self.finish_with_stop(reason).map(|_| ())
+    }
+
+    fn finish_with_stop(&mut self, reason: FinishReason) -> Result<bool, SpeculativeOutputError> {
         self.pipeline
             .finish(reason, &mut |event| self.events.push(event))
             .map_err(|error| SpeculativeOutputError::semantic("finish", error.to_string()))

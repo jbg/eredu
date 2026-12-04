@@ -976,6 +976,10 @@ boundaries; `resume` explicitly acknowledges pause. The thread-safe handle can
 cross threads while the native session stays on its owning worker. Callback
 `Break` remains permanent cancellation and closes delivery. Explicit cancellation
 discards unfinished semantic buffers; it never flushes them as normal completion.
+On normal completion, the checkpoint tokenizer decodes its remaining token window.
+The facade passes the unpublished suffix, including any replacement character, through
+stop matching and protocol parsing. A stop in that suffix selects `StopSequence`
+for both the terminal event and the result. All committed token IDs remain in the result.
 Consumer panics fence the session before unwinding. Normally completed, cancelled
 and failed sessions cannot step again.
 

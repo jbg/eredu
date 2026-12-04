@@ -263,6 +263,21 @@ impl GenerationSequence {
         })
     }
 
+    /// Finalizes decoded output after a normal terminal commit. The finalizer
+    /// reports whether the last decoded text matched a stop, which takes
+    /// precedence over grammar completion, EOS and the token budget.
+    pub fn finalize_output<E>(
+        &mut self,
+        finish: impl FnOnce(FinishReason) -> Result<bool, E>,
+    ) -> Result<Option<FinishReason>, E> {
+        if let Some(reason) = self.finish_reason {
+            if reason != FinishReason::Cancelled && finish(reason)? {
+                self.finish_reason = Some(FinishReason::StopSequence);
+            }
+        }
+        Ok(self.finish_reason)
+    }
+
     /// Applies cancellation if the sequence has not already terminated.
     pub fn cancel(&mut self) -> bool {
         if self.tokens.is_empty() && self.finish_reason == Some(FinishReason::MaxTokens) {
