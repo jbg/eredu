@@ -128,7 +128,17 @@ pub fn loaded_generation_request(
             &profile.parameters.backend_allocator_cache_bytes,
         )
     });
-    let mut domains = Vec::new();
+    let mut executions = vec![ExecutionMemoryPlan {
+        execution_topology: geometry.execution_topology,
+        input_score_attention_mechanism: geometry.input_score_attention_mechanism,
+        state_layout: geometry.state_layout,
+        workspace: geometry.workspace,
+        attention: AttentionWorkspace::Unknown,
+        cache_update: CacheUpdateWorkspace::Unknown,
+        logits: contract.logits,
+        workspace_overlap: WorkspaceOverlap::unknown(),
+    }];
+    let mut domains = Vec::with_capacity(placements.len());
     for (domain, mut parameters) in placements {
         let executes = domain == execution_domain;
         let (pinned_host_bytes, already_resident_bytes) = host_transfer_baseline(
@@ -182,16 +192,7 @@ pub fn loaded_generation_request(
             },
             loading_peak: MemoryBytes::exact(0),
             executions: if executes {
-                vec![ExecutionMemoryPlan {
-                    execution_topology: geometry.execution_topology.clone(),
-                    input_score_attention_mechanism: geometry.input_score_attention_mechanism,
-                    state_layout: geometry.state_layout.clone(),
-                    workspace: geometry.workspace.clone(),
-                    attention: AttentionWorkspace::Unknown,
-                    cache_update: CacheUpdateWorkspace::Unknown,
-                    logits: contract.logits,
-                    workspace_overlap: WorkspaceOverlap::unknown(),
-                }]
+                std::mem::take(&mut executions)
             } else {
                 vec![]
             },
@@ -205,10 +206,10 @@ pub fn loaded_generation_request(
                 ConversionRetentionMemoryPlan::observe(
                     reports,
                     profile.parameter_conversions,
-                    &geometry
-                        .execution_topology
-                        .as_ref()
-                        .into_iter()
+                    &domains
+                        .iter()
+                        .flat_map(|domain| &domain.executions)
+                        .filter_map(|execution| execution.execution_topology.as_ref())
                         .collect::<Vec<_>>(),
                 )
             })
