@@ -102,6 +102,21 @@ pub fn indexed_sparse_attention(
     resident_selected_attention(input, stream)
 }
 
+// Some attention mechanisms use the same immutable array for keys and values.
+fn map_key_values(
+    keys: &Array,
+    values: &Array,
+    transform: impl Fn(&Array) -> Result<Array, Exception>,
+) -> Result<[Array; 2], Exception> {
+    let mapped_keys = transform(keys)?;
+    let mapped_values = if keys.graph_identity() == values.graph_identity() {
+        mapped_keys.clone()
+    } else {
+        transform(values)?
+    };
+    Ok([mapped_keys, mapped_values])
+}
+
 fn gather_resident_rows(
     input: &IndexedAttentionInput<'_, MlxTensor>,
     batch: i32,
@@ -132,7 +147,7 @@ fn gather_resident_rows(
         let batch = source.try_index_device((batch..batch + 1, .., .., ..), stream)?;
         take_axis(batch, &indexes, 2, stream)
     };
-    Ok([gather(input.keys.as_array())?, gather(input.values.as_array())?])
+    map_key_values(input.keys.as_array(), input.values.as_array(), gather)
 }
 
 // One resident query per batch needs no host position list or reader lease.
@@ -211,8 +226,7 @@ fn resident_decode(
                 stream,
             )
         };
-        let keys = gather(source_keys)?;
-        let values = gather(source_values)?;
+        let [keys, values] = map_key_values(source_keys, source_values, gather)?;
         let mask = r#where(
             valid.reshape(&[1, 1, 1, selected], stream)?,
             mask_row(input.mask, input, batch, 0, selected, stream)?,
@@ -237,18 +251,24 @@ fn attend_selected(
 ) -> Result<Array, Exception> {
     let q = input.queries.as_array();
     let (keys, values, mask) = if let Some(local) = &input.local {
-        let local_keys = local
-            .keys
-            .as_array()
-            .try_index_device((batch..batch + 1, .., .., ..), stream)?;
-        let local_values = local
-            .values
-            .as_array()
-            .try_index_device((batch..batch + 1, .., .., ..), stream)?;
+        let join = |local: &Array, selected: Array| {
+            let local = local.try_index_device((batch..batch + 1, .., .., ..), stream)?;
+            concatenate_axis(&[local, selected], 2, stream)
+        };
+        let local_keys = local.keys.as_array();
+        let local_values = local.values.as_array();
+        let shared = local_keys.graph_identity() == local_values.graph_identity()
+            && selected_keys.graph_identity() == selected_values.graph_identity();
+        let keys = join(local_keys, selected_keys)?;
+        let values = if shared {
+            keys.clone()
+        } else {
+            join(local_values, selected_values)?
+        };
         let local_mask = mask_row(local.mask, input, batch, query, local_keys.dim(2), stream)?;
         (
-            concatenate_axis(&[local_keys, selected_keys], 2, stream)?,
-            concatenate_axis(&[local_values, selected_values], 2, stream)?,
+            keys,
+            values,
             concatenate_axis(&[local_mask, selected_mask], -1, stream)?,
         )
     } else {
@@ -359,7 +379,7 @@ pub(crate) fn attend_indexed_row(
         &slots.iter().map(Option::is_some).collect::<Vec<_>>(),
         &[1, 1, 1, selected],
     );
-    let (selected_keys, selected_values) = if let Some([gathered_keys, gathered_values]) = gathered
+    let [selected_keys, selected_values] = if let Some([gathered_keys, gathered_values]) = gathered
     {
         if gathered_keys.shape() != [1, keys.dim(1), gathered_count, keys.dim(3)]
             || gathered_values.shape() != [1, values.dim(1), gathered_count, values.dim(3)]
@@ -378,35 +398,26 @@ pub(crate) fn attend_indexed_row(
         let row_valid = valid.reshape(&[1, 1, selected, 1], stream)?;
         // Invalid slots must not read a real row or retain NaNs from the
         // harmless gather index used to fill their physical positions.
-        (
+        let [rows_k, rows_v] = map_key_values(&gathered_keys, &gathered_values, |source| {
             r#where(
                 &row_valid,
-                take_axis(&gathered_keys, &indexes, 2, stream)?,
-                Array::from_f32(0.0).as_dtype(gathered_keys.dtype(), stream)?,
+                take_axis(source, &indexes, 2, stream)?,
+                Array::from_f32(0.0).as_dtype(source.dtype(), stream)?,
                 stream,
-            )?
-            .as_dtype(keys.dtype(), stream)?,
-            r#where(
-                &row_valid,
-                take_axis(&gathered_values, &indexes, 2, stream)?,
-                Array::from_f32(0.0).as_dtype(gathered_values.dtype(), stream)?,
-                stream,
-            )?
-            .as_dtype(values.dtype(), stream)?,
-        )
+            )
+        })?;
+        [
+            rows_k.as_dtype(keys.dtype(), stream)?,
+            rows_v.as_dtype(values.dtype(), stream)?,
+        ]
     } else {
-        (
+        map_key_values(keys, values, |source| {
             zeros_dtype(
-                &[1, keys.dim(1), selected, keys.dim(3)],
-                keys.dtype(),
+                &[1, source.dim(1), selected, source.dim(3)],
+                source.dtype(),
                 stream,
-            )?,
-            zeros_dtype(
-                &[1, values.dim(1), selected, values.dim(3)],
-                values.dtype(),
-                stream,
-            )?,
-        )
+            )
+        })?
     };
     let selected_mask = r#where(
         valid,
