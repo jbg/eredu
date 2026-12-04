@@ -760,10 +760,14 @@ fn prefill_phases(
 pub fn estimate_generation_memory(
     request: &GenerationMemoryRequest,
 ) -> Result<GenerationMemoryEstimate, CapabilityError> {
-    if request.batch_size == 0
-        || request.prefill_chunk_tokens == 0
-        || request.input.model_positions == 0
-    {
+    estimate_with_prefill_chunk(request, request.prefill_chunk_tokens)
+}
+
+fn estimate_with_prefill_chunk(
+    request: &GenerationMemoryRequest,
+    prefill_chunk_tokens: u64,
+) -> Result<GenerationMemoryEstimate, CapabilityError> {
+    if request.batch_size == 0 || prefill_chunk_tokens == 0 || request.input.model_positions == 0 {
         return Err(invalid(
             "request geometry",
             "batch, prefill chunk and input positions must be positive",
@@ -791,8 +795,7 @@ pub fn estimate_generation_memory(
     let mut domains = Vec::with_capacity(request.domains.len());
     for plan in &request.domains {
         plan.loading_peak.validate()?;
-        let mut phases: Vec<_> =
-            prefill_phases(plan, request, 0, request.prefill_chunk_tokens)?.collect();
+        let mut phases: Vec<_> = prefill_phases(plan, request, 0, prefill_chunk_tokens)?.collect();
         if output > 0 {
             phases.push(phase(plan, request, MemoryPhase::Decode, positions, 1)?);
         }
@@ -988,11 +991,7 @@ pub fn estimate_prefill_candidates(
 ) -> Result<Vec<(u64, GenerationMemoryEstimate)>, CapabilityError> {
     chunks
         .iter()
-        .map(|chunk| {
-            let mut candidate = request.clone();
-            candidate.prefill_chunk_tokens = *chunk;
-            estimate_generation_memory(&candidate).map(|estimate| (*chunk, estimate))
-        })
+        .map(|&chunk| estimate_with_prefill_chunk(request, chunk).map(|estimate| (chunk, estimate)))
         .collect()
 }
 
