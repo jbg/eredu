@@ -1527,9 +1527,9 @@ impl oi_kit_inference_nn::ClassifiedError for PromptCacheError {
     fn failure_kind(&self) -> crate::BackendFailureKind {
         use crate::BackendFailureKind;
         match self {
-            Self::StatelessPartition | Self::UnsupportedSchema(_) => {
-                BackendFailureKind::Unsupported
-            }
+            Self::PersistenceNotSelected
+            | Self::StatelessPartition
+            | Self::UnsupportedSchema(_) => BackendFailureKind::Unsupported,
             Self::Policy(_)
             | Self::Malformed(_)
             | Self::Incompatible(_)
