@@ -281,14 +281,14 @@ impl ExpertProjection {
         } = &self.encoding
         {
             let data = match self.output {
-                ProjectionOutput::Words => Some(encoded(&read(&self.weight, axis())?)?.to_vec()),
+                ProjectionOutput::Words => Some(into_encoded(read(&self.weight, axis())?)?),
                 ProjectionOutput::BlockScales => {
                     let lease = read(scale, axis())?;
                     let bytes = encoded(&lease)?;
                     if bytes.iter().any(|&v| v >= 127) {
                         return Err(invalid("invalid NVFP4 E4M3 block scale"));
                     }
-                    Some(bytes.to_vec())
+                    Some(into_encoded(lease)?)
                 }
                 ProjectionOutput::GlobalScales(parts) => {
                     let scalar = |lease: CheckpointLease| -> Result<f32, StoreError> {
@@ -400,7 +400,10 @@ impl ExpertProjection {
                 };
                 match stored_dtype {
                     StoredDtype::F32 if data.len() == required => match dtype {
-                        ExpertProjectionDtype::F32 => data.into_owned(),
+                        ExpertProjectionDtype::F32 => match weight {
+                            CheckpointLease::Safetensors(lease) => lease.into_bytes(),
+                            _ => data.into_owned(),
+                        },
                         ExpertProjectionDtype::Bf16 => {
                             dtype.encode(data.chunks_exact(4).map(|word| {
                                 f32::from_le_bytes(word.try_into().expect("four bytes"))
@@ -467,6 +470,13 @@ fn encoded(lease: &CheckpointLease) -> Result<&[u8], StoreError> {
             "expert projection requires directly encoded companion bytes".into(),
         )
     })
+}
+
+fn into_encoded(lease: CheckpointLease) -> Result<Vec<u8>, StoreError> {
+    match lease {
+        CheckpointLease::Safetensors(lease) => Ok(lease.into_bytes()),
+        other => Ok(encoded(&other)?.to_vec()),
+    }
 }
 
 /// Floating-point representation of a canonical cache member.
