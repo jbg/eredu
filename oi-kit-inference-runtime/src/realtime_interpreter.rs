@@ -253,9 +253,8 @@ where
     history
         .validate_schedule(channels)
         .map_err(RealtimeFrameInterpretationError::History)?;
-    let mut schedule_branch = schedule_state.clone();
-    let transition = schedule_branch
-        .advance(
+    let (schedule_branch, transition) = schedule_state
+        .advanced(
             schedule,
             &RealtimeFrameForcing::new(
                 input.forced(RealtimeChannelId::new(0)).is_some(),

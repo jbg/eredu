@@ -531,6 +531,18 @@ impl RealtimeFrameScheduleState {
         schedule: &RealtimeSpeechConfig,
         forcing: &RealtimeFrameForcing,
     ) -> Result<RealtimeFrameTransition, RealtimeScheduleError> {
+        let (branch, transition) = self.advanced(schedule, forcing)?;
+        *self = branch;
+        Ok(transition)
+    }
+
+    /// Builds the successor schedule and its transition for a caller that
+    /// publishes them only after the rest of the frame has been prepared.
+    pub fn advanced(
+        &self,
+        schedule: &RealtimeSpeechConfig,
+        forcing: &RealtimeFrameForcing,
+    ) -> Result<(Self, RealtimeFrameTransition), RealtimeScheduleError> {
         self.validate_schedule(schedule)?;
         if forcing.generated_audio.len() != schedule.generated_audio_codebooks {
             return Err(RealtimeScheduleError::ForcingCount {
@@ -543,8 +555,7 @@ impl RealtimeFrameScheduleState {
             RealtimeFrameConvention::FeedbackAlignedHistory => branch.advance_feedback(forcing)?,
             RealtimeFrameConvention::AbsoluteDelayedSlots => branch.advance_absolute(forcing)?,
         };
-        *self = branch;
-        Ok(transition)
+        Ok((branch, transition))
     }
 
     fn advance_feedback(
