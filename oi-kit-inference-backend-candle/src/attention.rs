@@ -349,13 +349,10 @@ pub(crate) fn resident_indexed_attention(
                         }
                     })
                     .collect::<Result<Vec<_>, _>>()?;
-                let indices = CandleTensor::wrap(NativeTensor::new(indices, &context.device))?;
                 let gather = |source: &CandleTensor| {
+                    let history = source.value.narrow(0, batch as usize, 1);
                     CandleTensor::wrap(
-                        source
-                            .value
-                            .narrow(0, batch as usize, 1)
-                            .and_then(|rows| rows.index_select(&indices.value, 2)),
+                        history.and_then(|rows| gather_history_rows(&rows, &indices, context)),
                     )
                 };
                 Some([gather(input.keys)?, gather(input.values)?])
@@ -367,4 +364,27 @@ pub(crate) fn resident_indexed_attention(
         batches.push(CandleTensor::concatenate(&rows, 2, context)?);
     }
     CandleTensor::concatenate(&batches, 0, context)
+}
+
+/// Gathers history rows on axis 2 in the order of `rows`. Candle's row
+/// selection requires contiguous storage; a strided cache view instead copies
+/// only the selected rows, one narrowed span per run of consecutive rows.
+fn gather_history_rows(
+    history: &NativeTensor,
+    rows: &[u32],
+    context: &CandleContext,
+) -> candle_core::Result<NativeTensor> {
+    if history.is_contiguous() {
+        let indices = NativeTensor::new(rows, &context.device)?;
+        return history.index_select(&indices, 2);
+    }
+    let mut spans = Vec::new();
+    let mut start = 0;
+    for end in 1..=rows.len() {
+        if end == rows.len() || Some(rows[end]) != rows[end - 1].checked_add(1) {
+            spans.push(history.narrow(2, rows[start] as usize, end - start)?);
+            start = end;
+        }
+    }
+    NativeTensor::cat(&spans, 2)?.contiguous()
 }
