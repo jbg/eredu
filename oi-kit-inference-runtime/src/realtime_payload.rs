@@ -243,6 +243,35 @@ pub struct RealtimePayloadHistory<P> {
     payloads: BTreeMap<RealtimeSlotCoordinate, RealtimePayloadEnvelope<P>>,
 }
 
+/// A frame reads its own placements before publishing them to durable history.
+pub(crate) struct RealtimePayloadUpdates<'a, P> {
+    history: &'a mut RealtimePayloadHistory<P>,
+    pending: BTreeMap<RealtimeSlotCoordinate, RealtimePayloadEnvelope<P>>,
+}
+
+impl<'a, P> RealtimePayloadUpdates<'a, P> {
+    pub(crate) fn required(
+        &self,
+        coordinate: RealtimeSlotCoordinate,
+    ) -> Result<&P, RealtimePayloadHistoryError> {
+        if let Some(envelope) = self.pending.get(&coordinate) {
+            return Ok(envelope.payload());
+        }
+        self.history.required(self.history.schedule(), coordinate)
+    }
+
+    pub(crate) fn publish(self) -> &'a mut RealtimePayloadHistory<P> {
+        self.history.payloads.extend(self.pending);
+        self.history
+    }
+
+    pub(crate) fn publish_pruned(self, frontier: usize) -> Result<(), RealtimePayloadHistoryError> {
+        let minimum = self.history.minimum_position(frontier)?;
+        self.publish().prune_before(minimum);
+        Ok(())
+    }
+}
+
 impl<P> RealtimePayloadHistory<P> {
     /// Creates an empty pre-first-frame history bound only to one exact schedule.
     ///
@@ -424,26 +453,36 @@ impl<P> RealtimePayloadHistory<P> {
         schedule: &RealtimeChannelLayout,
         payloads: impl IntoIterator<Item = (RealtimeSlotCoordinate, P)>,
     ) -> Result<(), RealtimePayloadHistoryError> {
+        self.stage_overwrites(schedule, payloads)?.publish();
+        Ok(())
+    }
+
+    pub(crate) fn stage_overwrites(
+        &mut self,
+        schedule: &RealtimeChannelLayout,
+        payloads: impl IntoIterator<Item = (RealtimeSlotCoordinate, P)>,
+    ) -> Result<RealtimePayloadUpdates<'_, P>, RealtimePayloadHistoryError> {
         self.validate_schedule(schedule)?;
         let contract = self
             .contract
             .as_ref()
-            .ok_or(RealtimePayloadHistoryError::UnboundContract)?
-            .clone();
-        let payloads = payloads.into_iter().collect::<Vec<_>>();
-        for (coordinate, _) in &payloads {
-            self.validate_coordinate(*coordinate)?;
+            .ok_or(RealtimePayloadHistoryError::UnboundContract)?;
+        let mut pending = BTreeMap::new();
+        for (coordinate, payload) in payloads {
+            self.validate_coordinate(coordinate)?;
+            pending.insert(
+                coordinate,
+                RealtimePayloadEnvelope {
+                    contract: contract.clone(),
+                    coordinate,
+                    payload,
+                },
+            );
         }
-        let envelopes = payloads
-            .into_iter()
-            .map(|(coordinate, payload)| {
-                RealtimePayloadEnvelope::new(contract.clone(), coordinate, payload)
-                    .map(|envelope| (coordinate, envelope))
-                    .map_err(RealtimePayloadHistoryError::PayloadContract)
-            })
-            .collect::<Result<Vec<_>, _>>()?;
-        self.payloads.extend(envelopes);
-        Ok(())
+        Ok(RealtimePayloadUpdates {
+            history: self,
+            pending,
+        })
     }
 
     /// Returns a payload at one exact validated coordinate, when present.
@@ -507,16 +546,24 @@ impl<P> RealtimePayloadHistory<P> {
         next_frontier: usize,
     ) -> Result<usize, RealtimePayloadHistoryError> {
         self.validate_schedule(schedule)?;
-        let retained_positions = schedule.retention_lookback().checked_add(1).ok_or(
+        Ok(self.prune_before(self.minimum_position(next_frontier)?))
+    }
+
+    fn minimum_position(&self, next_frontier: usize) -> Result<usize, RealtimePayloadHistoryError> {
+        let lookback = self.schedule.retention_lookback();
+        let retained_positions = lookback.checked_add(1).ok_or(
             RealtimePayloadHistoryError::RetentionWindowOverflow {
-                max_delay: schedule.retention_lookback(),
+                max_delay: lookback,
             },
         )?;
-        let minimum = next_frontier.saturating_sub(retained_positions);
+        Ok(next_frontier.saturating_sub(retained_positions))
+    }
+
+    fn prune_before(&mut self, minimum: usize) -> usize {
         let previous = self.payloads.len();
         self.payloads
             .retain(|coordinate, _| coordinate.position() >= minimum);
-        Ok(previous - self.payloads.len())
+        previous - self.payloads.len()
     }
 
     /// Iterates retained payloads in stable coordinate order.
