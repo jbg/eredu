@@ -89,7 +89,8 @@ fn validate_publication(
 }
 
 /// A bounded, memory-only store. It creates no files or temporary directories.
-/// Published readers pin immutable bytes and survive replacement/eviction.
+/// Publication validates the manifest and shard headers before readers can pin
+/// the immutable generation. Readers survive replacement and eviction.
 pub struct MemoryPromptCacheStore {
     max_bytes: u64,
     current: Mutex<Option<Arc<MemoryGeneration>>>,
@@ -155,9 +156,6 @@ impl PromptCacheStore for MemoryPromptCacheStore {
             .lock()
             .map_err(|_| invalid("prompt-cache store lock poisoned"))?
             .clone();
-        if let Some(read) = &current {
-            validate_artifact(&MemoryRead(read.clone()))?;
-        }
         Ok(current.map(|r| Box::new(MemoryRead(r)) as Box<dyn PromptCacheRead>))
     }
     fn begin(
