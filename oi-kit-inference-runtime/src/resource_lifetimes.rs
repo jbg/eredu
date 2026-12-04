@@ -222,16 +222,16 @@ pub struct ResourcePeakReport {
     pub unplaced: Vec<ResourceIdentity>,
 }
 
-#[derive(Clone)]
-struct AllocationFacts {
-    allocation: ResourceAllocation,
-    context: ResourceContext,
-    horizon: ResourceContext,
+struct AllocationFacts<'a> {
+    allocation: &'a ResourceAllocation,
+    context: &'a ResourceContext,
+    horizon: &'a ResourceContext,
 }
-#[derive(Default)]
-struct Active {
+struct Active<'a> {
+    allocation: &'a ResourceAllocation,
+    last_live_acquire: Option<usize>,
     // A true reference establishes simultaneous fixed-size liveness.
-    holds: BTreeMap<ResourceLifetime, bool>,
+    holds: BTreeMap<&'a ResourceLifetime, bool>,
 }
 #[derive(Default)]
 struct Peak {
@@ -261,15 +261,14 @@ pub fn compose_resource_peaks(
     let mut global_missing = coverage_reasons(&plan.coverage, "execution plan");
     let mut missing = Vec::new();
     let mut unplaced = BTreeSet::new();
-    let mut facts: BTreeMap<ResourceIdentity, AllocationFacts> = BTreeMap::new();
-    let mut active: BTreeMap<ResourceIdentity, Active> = BTreeMap::new();
+    let mut facts: BTreeMap<&ResourceIdentity, AllocationFacts> = BTreeMap::new();
+    let mut active: BTreeMap<&ResourceIdentity, Active> = BTreeMap::new();
     let mut retired = BTreeSet::new();
-    let mut peaks: BTreeMap<ResourceIdentity, Peak> = BTreeMap::new();
+    let mut peaks: BTreeMap<&ResourceIdentity, Peak> = BTreeMap::new();
     // Include every alias description: the first exact observation cannot erase
     // a later estimate of the same numerical extent.
-    let mut nonexact: BTreeMap<ResourceIdentity, (bool, bool)> = BTreeMap::new();
-    for event in &plan.events {
-        let mut current = BTreeSet::new();
+    let mut nonexact: BTreeMap<&ResourceIdentity, (bool, bool)> = BTreeMap::new();
+    for (event_index, event) in plan.events.iter().enumerate() {
         match event {
             ResourceLifetimeEvent::Acquire(description) => {
                 description.resources.validate()?;
@@ -297,16 +296,16 @@ pub fn compose_resource_peaks(
                         }
                     } else {
                         facts.insert(
-                            allocation.identity.clone(),
+                            &allocation.identity,
                             AllocationFacts {
-                                allocation: allocation.clone(),
-                                context: description.resources.context.clone(),
-                                horizon: description.resources.horizon.clone(),
+                                allocation,
+                                context: &description.resources.context,
+                                horizon: &description.resources.horizon,
                             },
                         );
                     }
                     if let Observed::Available { value: pool, .. } = &allocation.placement {
-                        let quality = nonexact.entry(pool.clone()).or_default();
+                        let quality = nonexact.entry(pool).or_default();
                         let extents = match &allocation.size {
                             ResourceSize::Fixed { extent } => [extent, extent],
                             ResourceSize::ContextDependent {
@@ -328,13 +327,22 @@ pub fn compose_resource_peaks(
                             allocation.identity
                         ));
                     }
-                    let fallback = [ResourceLifetime::Unknown];
                     let holds = description
                         .lifetimes
                         .get(&allocation.identity)
                         .filter(|h| !h.is_empty())
                         .map(Vec::as_slice)
-                        .unwrap_or(&fallback);
+                        .unwrap_or(&[ResourceLifetime::Unknown]);
+                    let held = active
+                        .entry(&allocation.identity)
+                        .or_insert_with(|| Active {
+                            allocation,
+                            last_live_acquire: None,
+                            holds: BTreeMap::new(),
+                        });
+                    if description.live_at_acquire {
+                        held.last_live_acquire = Some(event_index);
+                    }
                     for hold in holds {
                         match hold {
                             ResourceLifetime::NativeCompletion(id)
@@ -350,16 +358,7 @@ pub fn compose_resource_peaks(
                         }
                         let guaranteed =
                             description.live_at_acquire && *hold != ResourceLifetime::Unknown;
-                        let value = active
-                            .entry(allocation.identity.clone())
-                            .or_default()
-                            .holds
-                            .entry(hold.clone())
-                            .or_default();
-                        *value |= guaranteed;
-                    }
-                    if description.live_at_acquire {
-                        current.insert(allocation.identity.clone());
+                        *held.holds.entry(hold).or_default() |= guaranteed;
                     }
                 }
             }
@@ -388,14 +387,14 @@ pub fn compose_resource_peaks(
                 retired.insert(hold);
             }
         }
-        observe(&facts, &active, &current, &mut peaks)?;
+        observe(&active, event_index, &mut peaks)?;
     }
     let incomplete = !global_missing.is_empty();
     missing.extend(global_missing);
     let pools = peaks
         .into_iter()
         .map(|(pool, peak)| {
-            let quality = nonexact.get(&pool).copied().unwrap_or_default();
+            let quality = nonexact.get(pool).copied().unwrap_or_default();
             let make =
                 |mut interval: Interval, field: &str, nonexact: bool, missing: &mut Vec<String>| {
                     if interval.upper.is_none() {
@@ -433,17 +432,16 @@ pub fn compose_resource_peaks(
     })
 }
 
-fn observe(
-    facts: &BTreeMap<ResourceIdentity, AllocationFacts>,
-    active: &BTreeMap<ResourceIdentity, Active>,
-    current: &BTreeSet<ResourceIdentity>,
-    peaks: &mut BTreeMap<ResourceIdentity, Peak>,
+fn observe<'a>(
+    active: &BTreeMap<&ResourceIdentity, Active<'a>>,
+    event_index: usize,
+    peaks: &mut BTreeMap<&'a ResourceIdentity, Peak>,
 ) -> Result<(), ResourceDescriptionError> {
     // (sum current minima, maximum individual horizon minimum, sum horizon upper)
     type Accumulator = (u64, u64, Option<u64>);
-    let mut sums: BTreeMap<ResourceIdentity, (Accumulator, Accumulator)> = BTreeMap::new();
-    for (id, held) in active {
-        let allocation = &facts[id].allocation;
+    let mut sums: BTreeMap<&ResourceIdentity, (Accumulator, Accumulator)> = BTreeMap::new();
+    for held in active.values() {
+        let allocation = held.allocation;
         let Observed::Available { value: pool, .. } = &allocation.placement else {
             continue;
         };
@@ -454,9 +452,10 @@ fn observe(
                 horizon_peak,
             } => (current, horizon_peak, false),
         };
-        let guaranteed = current.contains(id) || (fixed && held.holds.values().any(|g| *g));
+        let guaranteed = held.last_live_acquire == Some(event_index)
+            || (fixed && held.holds.values().any(|g| *g));
         let sum = sums
-            .entry(pool.clone())
+            .entry(pool)
             .or_insert(((0, 0, Some(0)), (0, 0, Some(0))));
         for (sum, start_lower, horizon_lower, horizon_upper) in [
             (
@@ -508,7 +507,7 @@ fn observe(
 }
 
 fn compatible(
-    prior: &AllocationFacts,
+    prior: &AllocationFacts<'_>,
     allocation: &ResourceAllocation,
     description: &ResourceDescription,
 ) -> bool {
@@ -532,8 +531,8 @@ fn compatible(
         ) => {
             same_bounds(a, b)
                 && same_bounds(ap, bp)
-                && prior.context == description.context
-                && prior.horizon == description.horizon
+                && prior.context == &description.context
+                && prior.horizon == &description.horizon
         }
         _ => false,
     };
