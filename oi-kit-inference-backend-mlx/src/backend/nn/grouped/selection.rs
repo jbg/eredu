@@ -841,6 +841,7 @@ fn combine_routed_rows(
     weights: &Array,
     plan: &GroupedSelectionPlan,
     num_tokens: i32,
+    reduction: oi_kit_inference_nn::GroupReduction,
     stream: &Stream,
 ) -> Result<Option<Array>, Exception> {
     let [tokens, slots] = *weights.shape() else {
@@ -861,6 +862,19 @@ fn combine_routed_rows(
         return Ok(None);
     };
     let inverse = inverse_routed_slots(plan, stream)?;
+    if reduction == oi_kit_inference_nn::GroupReduction::SequentialGroupOrder {
+        // Reorder only slot metadata. Each product and each running sum must
+        // round to the projection dtype, including when coefficients are F32.
+        let order = group_ordered_slots(plan, num_tokens, slots, stream)?;
+        let rows = take_along_axis(
+            &inverse.reshape(&[tokens, slots], stream)?,
+            &order,
+            1,
+            stream,
+        )?;
+        let weights = take_along_axis(weights, &order, 1, stream)?;
+        return sum_routed_columns(current, &weights, &rows, current.dtype(), stream).map(Some);
+    }
     sum_routed_columns(current, weights, &inverse, dtype, stream).map(Some)
 }
 
@@ -921,6 +935,25 @@ pub(in crate::backend::nn) fn sum_routed_columns(
     })
 }
 
+/// Indices of each token's slots in the order used for sequential expert sums.
+fn group_ordered_slots(
+    plan: &GroupedSelectionPlan,
+    num_tokens: i32,
+    top_k: i32,
+    stream: &Stream,
+) -> Result<Array, Exception> {
+    let selections = plan.selection_indices.dim(0);
+    let group_ids = scatter_single(
+        zeros_dtype(&[selections], Dtype::Int32, stream)?,
+        &plan.selection_indices,
+        plan.sorted_group_ids.reshape(&[selections, 1], stream)?,
+        0,
+        stream,
+    )?
+    .reshape(&[num_tokens, top_k], stream)?;
+    safemlx::ops::argsort_axis(&group_ids, 1, stream)
+}
+
 /// Applies selection weights and reduces group-major outputs to source tokens.
 pub(crate) fn weighted_group_sum(
     current: Array,
@@ -931,12 +964,10 @@ pub(crate) fn weighted_group_sum(
     stream: &Stream,
 ) -> Result<Array, Exception> {
     #[cfg(all(feature = "metal", not(feature = "cuda")))]
-    if reduction == oi_kit_inference_nn::GroupReduction::Sum {
-        if let Some(output) =
-            combine_routed_rows(&current, top_k_weights, plan, num_tokens, stream)?
-        {
-            return Ok(output);
-        }
+    if let Some(output) =
+        combine_routed_rows(&current, top_k_weights, plan, num_tokens, reduction, stream)?
+    {
+        return Ok(output);
     }
     let weights = gather_selection_values(top_k_weights, plan, stream)?
         .try_index_device((.., NewAxis), stream)?;
@@ -952,22 +983,13 @@ pub(crate) fn weighted_group_sum(
     // stable order. A segment sum can use unordered GPU atomics here; the
     // resulting roundoff was sufficient to change near-tied downstream selection
     // decisions between identical passes.
-    let selections = weighted.dim(0);
     let width = weighted.dim(-1);
     let top_k = top_k_weights.dim(-1);
     let ordered = restore_grouped_slots(weighted, plan, num_tokens, top_k, stream)?;
     if reduction == oi_kit_inference_nn::GroupReduction::Sum {
         return sum_axis(ordered, 1, false, stream);
     }
-    let group_ids = scatter_single(
-        zeros_dtype(&[selections], Dtype::Int32, stream)?,
-        &plan.selection_indices,
-        plan.sorted_group_ids.reshape(&[selections, 1], stream)?,
-        0,
-        stream,
-    )?
-    .reshape(&[num_tokens, top_k], stream)?;
-    let order = safemlx::ops::argsort_axis(&group_ids, 1, stream)?;
+    let order = group_ordered_slots(plan, num_tokens, top_k, stream)?;
     let indices = safemlx::ops::broadcast_to(
         &order.expand_dims(-1, stream)?,
         &[num_tokens, top_k, width],
