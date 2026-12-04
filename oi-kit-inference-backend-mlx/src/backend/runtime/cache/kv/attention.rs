@@ -9,7 +9,7 @@ use crate::backend::nn::{
 use crate::MlxTensor;
 use oi_kit_inference_core::cache::mechanisms::AttentionScan;
 use oi_kit_inference_nn::paged_attention::{
-    mask_columns, merge_softmax, page_visibility, requires_value_pass, retained_page_ranges,
+    mask_columns, merge_softmax, requires_value_pass, retained_page_ranges, CausalPageVisibility,
     SoftmaxPartial,
 };
 
@@ -406,18 +406,30 @@ impl BlockwiseAttentionAccumulator {
             scores = scores.add(bias.as_dtype(scores.dtype(), stream)?, stream)?;
         }
         let allowed = if self.causal {
-            page_visibility(
+            if block_end.checked_sub(block_start) != Some(i64::from(key_len)) {
+                return Err(Exception::custom(
+                    "attention page range differs from key length",
+                ));
+            }
+            let visibility = CausalPageVisibility::new(
                 self.query_start,
                 self.query_len,
                 block_start..block_end,
                 self.sliding_window,
                 self.prefix_tokens,
             )
-            .map_err(|error| Exception::custom(error.to_string()))?
+            .map_err(|error| Exception::custom(error.to_string()))?;
+            if visibility.fully_visible() {
+                Array::from_bool(true)
+            } else {
+                let allowed = visibility
+                    .to_mask()
+                    .map_err(|error| Exception::custom(error.to_string()))?;
+                Array::from_slice(&allowed, &[self.query_len, key_len])
+            }
         } else {
-            vec![true; self.query_len as usize * key_len as usize]
+            Array::from_bool(true)
         };
-        let allowed = Array::from_slice(&allowed, &[self.query_len, key_len]);
         let hidden = if self.ordered.is_some() {
             f32::NEG_INFINITY
         } else {
