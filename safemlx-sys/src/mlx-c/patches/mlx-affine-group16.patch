@@ -26,7 +26,7 @@ diff --git a/mlx/backend/metal/kernels/quantized.metal b/mlx/backend/metal/kerne
 index 069482c..7966d3a 100644
 --- a/mlx/backend/metal/kernels/quantized.metal
 +++ b/mlx/backend/metal/kernels/quantized.metal
-@@ -171,12 +171,28 @@
+@@ -171,12 +171,30 @@
    instantiate_quantized_types(64, bits)    \
    instantiate_quantized_types(32, bits)
  
@@ -34,6 +34,8 @@ index 069482c..7966d3a 100644
 +// affine vector-matmul/dequantize kernels support that layout, while the
 +// matrix-matmul and quantize kernels use 32-column tiles.
 +#define instantiate_quantized_group16(type, bits) \
++  instantiate_quantized(affine_gather_qmv, type, 16, bits) \
++  instantiate_quantized(affine_gather_qmv_fast, type, 16, bits) \
 +  instantiate_quantized(affine_dequantize, type, 16, bits) \
 +  instantiate_quantized_batched_wrap(affine_qmv_fast, type, 16, bits) \
 +  instantiate_quantized_batched_wrap(affine_qmv, type, 16, bits)
@@ -94,3 +96,23 @@ index 97c418e..bcf6b18 100644
    // It is a matrix matrix product.
    if (M >= vector_limit) {
      // Use split-K qmm for small M with transposed weights (non-batched only)
+@@ -1989,6 +2016,19 @@ void GatherQMM::eval_gpu(const std::vector<array>& inputs, array& out) {
+   int vector_limit = transpose_ ? get_qmv_batch_limit(K, N, d) : 4;
+   auto mode = quantization_mode_to_string(mode_);
+ 
++  // Group-16 affine blocks fit the indexed vector kernels. The tiled
++  // matrix kernels require at least 32 values per group.
++  if (group_size_ == 16 && mode_ == QuantizationMode::Affine) {
++    if (!transpose_) {
++      throw std::invalid_argument(
++          "[GatherQMM] Group-size-16 affine weights require transposed matrices on Metal.");
++    }
++    gather_qmv(
++        x, w, scales, biases, global_scale, lhs_indices, rhs_indices, out,
++        group_size_, bits_, M, N, K, d, s, mode);
++    return;
++  }
++
+   // We are walking x in order and w is also in order so we can batch up the
+   // matmuls and reuse reading x and w.
+   //
