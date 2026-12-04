@@ -7,7 +7,7 @@
 //! `[batch, sequence, heads, key_dim]` are supported.
 
 #[cfg(not(feature = "cuda"))]
-use std::cell::RefCell;
+use std::{borrow::Cow, cell::RefCell};
 
 #[cfg(not(feature = "cuda"))]
 use safemlx::fast::{CustomKernelConfig, MetalKernel};
@@ -98,9 +98,9 @@ impl RecurrentScanKernel {
 #[cfg(not(feature = "cuda"))]
 fn metal_kernels(vector_decay: bool) -> Result<RecurrentScanKernel, Exception> {
     let decay_index = if vector_decay {
-        "float gate = metal::exp(g[group * KD + kd]);"
+        "float gate = metal::exp(float(g[group * KD + kd]));"
     } else {
-        "float gate = metal::exp(g[group]);"
+        "float gate = metal::exp(float(g[group]));"
     };
     let decode_source = format!(
         concat!(
@@ -125,7 +125,7 @@ fn metal_kernels(vector_decay: bool) -> Result<RecurrentScanKernel, Exception> {
             "  state_out[state_idx] = updated;",
             "  acc += updated * float(query[vec_base + kd]);",
             "}}",
-            "out[value_base + vd] = acc;"
+            "out[value_base + vd] = OutT(acc);"
         ),
         decay_index = decay_index
     );
@@ -201,6 +201,16 @@ fn recurrent_step(
 }
 
 #[cfg(not(feature = "cuda"))]
+fn metal_scan_operand<'a>(value: &'a Array, stream: &Stream) -> Result<Cow<'a, Array>, Exception> {
+    // The kernel widens these operands at the point of use. Other input
+    // representations follow MLX's F32 conversion rules before submission.
+    match value.dtype() {
+        Dtype::Float16 | Dtype::Bfloat16 | Dtype::Float32 => Ok(Cow::Borrowed(value)),
+        _ => value.as_dtype(Dtype::Float32, stream).map(Cow::Owned),
+    }
+}
+
+#[cfg(not(feature = "cuda"))]
 #[allow(clippy::too_many_arguments)]
 fn metal_scan_chunk(
     state: &Array,
@@ -219,12 +229,13 @@ fn metal_scan_chunk(
     let key_dim = shape[3];
     let value_dim = value.dim(-1);
     let vector_decay = log_decay.ndim() == 4;
-    let state = state.as_dtype(Dtype::Float32, stream)?;
-    let query = query.as_dtype(Dtype::Float32, stream)?;
-    let key = key.as_dtype(Dtype::Float32, stream)?;
-    let value = value.as_dtype(Dtype::Float32, stream)?;
-    let log_decay = log_decay.as_dtype(Dtype::Float32, stream)?;
-    let beta = beta.as_dtype(Dtype::Float32, stream)?;
+    let state = metal_scan_operand(state, stream)?;
+    let query = metal_scan_operand(query, stream)?;
+    let key = metal_scan_operand(key, stream)?;
+    let value = metal_scan_operand(value, stream)?;
+    let log_decay = metal_scan_operand(log_decay, stream)?;
+    let beta = metal_scan_operand(beta, stream)?;
+    let inputs = [&*state, &*query, &*key, &*value, &*log_decay, &*beta];
     let run = |cell: &RefCell<Option<RecurrentScanKernel>>| -> Result<_, Exception> {
         if cell.borrow().is_none() {
             *cell.borrow_mut() = Some(metal_kernels(vector_decay)?);
@@ -232,28 +243,21 @@ fn metal_scan_chunk(
         let config = CustomKernelConfig::new()
             .with_template_arg_int("KD", key_dim)
             .with_template_arg_int("VD", value_dim)
+            .with_template_arg_dtype("OutT", query.dtype())
             .with_grid([batch * heads * value_dim, 1, 1])
             .with_thread_group([if decode { 256 } else { 32 }, 1, 1])
-            .with_output_arg([batch, sequence, heads, value_dim], Dtype::Float32)
+            .with_output_arg([batch, sequence, heads, value_dim], query.dtype())
             .with_output_arg([batch, heads, key_dim, value_dim], Dtype::Float32);
         let kernel = cell.borrow();
         let kernel = kernel.as_ref().expect("gated-delta kernels initialized");
         if decode {
-            kernel.decode(
-                [&state, &query, &key, &value, &log_decay, &beta],
-                &config,
-                stream,
-            )
+            kernel.decode(inputs, &config, stream)
         } else {
             let config = config
                 .with_template_arg_bool("VECTOR_DECAY", vector_decay)
                 .with_template_arg_int("L", sequence)
                 .with_template_arg_int("H", heads);
-            kernel.prefill(
-                [&state, &query, &key, &value, &log_decay, &beta],
-                &config,
-                stream,
-            )
+            kernel.prefill(inputs, &config, stream)
         }
     };
     let output = if vector_decay {
