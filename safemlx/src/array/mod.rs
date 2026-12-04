@@ -811,6 +811,19 @@ impl Array {
         array.into_evaluated()?.try_item()
     }
 
+    /// Produces an independent row-major copy, compacting on the supplied stream.
+    pub fn deep_clone_on(&self, stream: &Stream) -> crate::error::Result<Self> {
+        let compact = self.contiguous(false, stream)?;
+        compact.evaluated()?;
+        // Compaction materializes strided inputs. A row-contiguous input can
+        // share its backing with the result, so it still needs an independent copy.
+        if self.evaluated()?.is_row_contiguous()? {
+            compact.deep_clone()
+        } else {
+            Ok(compact)
+        }
+    }
+
     /// Clone the array by copying the data.
     ///
     /// This is named `deep_clone` to avoid confusion with the `Clone` trait.

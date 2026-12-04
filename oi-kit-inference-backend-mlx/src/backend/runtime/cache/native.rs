@@ -100,8 +100,7 @@ impl LiveCacheBackend for MlxCacheBackend {
 
     fn copy_tensor(tensor: &Array, queue: &Stream) -> Result<Array, BackendFailure> {
         tensor
-            .contiguous(false, queue)
-            .and_then(|array| array.deep_clone())
+            .deep_clone_on(queue)
             .map_err(BackendFailure::from_error)
     }
 
@@ -353,9 +352,7 @@ impl oi_kit_inference_core::cache::mechanisms::LiveCacheSelectedReadBackend for 
         with_cache_read(queue, retention, || {
             let part = Self::slice_tokens(tensor, axis, range, queue)
                 .map_err(safemlx::error::Exception::from_source)?;
-            let part = part.contiguous(false, queue)?.deep_clone()?;
-            eval([&part])?;
-            Ok(part)
+            part.deep_clone_on(queue)
         })
     }
 
