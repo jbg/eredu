@@ -62,11 +62,11 @@ impl<C: TokenFilterController> TokenChoiceController<C> {
         if token as usize >= self.domain.cardinality() {
             return Err(TokenChoiceError::InvalidToken(token));
         }
-        let filter = self
+        let decision = self
             .inner
-            .current_filter()
+            .current_decision()
             .map_err(TokenChoiceError::Constraint)?;
-        Self::check_filter(&filter, token)?;
+        Self::check_filter(decision.filter(), token)?;
         self.pending = Some(token);
         Ok(())
     }

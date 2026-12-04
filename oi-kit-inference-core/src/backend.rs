@@ -17,7 +17,7 @@ pub use steps::{
 };
 
 use serde::{Deserialize, Serialize};
-use std::{fmt::Debug, path::Path};
+use std::{borrow::Cow, fmt::Debug, path::Path};
 
 use crate::{
     artifact::{
@@ -1868,13 +1868,18 @@ pub enum TokenFilter {
 impl TokenFilter {
     /// Validates an explicit canonical-vocabulary allow mask.
     pub fn allowed(mask: Vec<bool>) -> Result<Self, TokenFilterError> {
+        Self::validate_mask(&mask)?;
+        Ok(Self::Allowed(mask))
+    }
+
+    fn validate_mask(mask: &[bool]) -> Result<(), TokenFilterError> {
         if mask.is_empty() {
             return Err(TokenFilterError::EmptyVocabulary);
         }
         if !mask.iter().any(|allowed| *allowed) {
             return Err(TokenFilterError::NoAllowedToken);
         }
-        Ok(Self::Allowed(mask))
+        Ok(())
     }
 
     /// Returns the explicit allow mask, or `None` when all tokens are allowed.
@@ -1950,8 +1955,8 @@ pub enum TokenFilterError {
 /// their exclusions came from tokenizer validity, semantics or forcing.
 #[derive(Debug)]
 pub struct TokenSamplingDecision<'a> {
-    filter: TokenFilter,
-    pre_override_filter: Option<TokenFilter>,
+    filter: Cow<'a, TokenFilter>,
+    pre_override_filter: Option<Cow<'a, TokenFilter>>,
     tokenizer_validity: Option<&'a TokenFilter>,
 }
 
@@ -1959,10 +1964,45 @@ impl<'a> TokenSamplingDecision<'a> {
     /// Creates a decision with unknown observation provenance.
     pub fn new(filter: TokenFilter) -> Self {
         Self {
-            filter,
+            filter: Cow::Owned(filter),
             pre_override_filter: None,
             tokenizer_validity: None,
         }
+    }
+
+    /// Intersects a semantic filter with the retained tokenizer domain. An
+    /// unrestricted decision borrows the domain; an explicit mask is narrowed in place.
+    pub fn from_constraints(
+        semantic: TokenFilter,
+        validity: &'a TokenFilter,
+    ) -> Result<Self, TokenFilterError> {
+        let filter = match semantic {
+            TokenFilter::All => {
+                if let Some(mask) = validity.allowed_mask() {
+                    TokenFilter::validate_mask(mask)?;
+                }
+                Cow::Borrowed(validity)
+            }
+            TokenFilter::Allowed(mut mask) => {
+                if let Some(valid) = validity.allowed_mask() {
+                    mask.truncate(valid.len());
+                    for (allowed, valid) in mask.iter_mut().zip(valid) {
+                        *allowed &= *valid;
+                    }
+                }
+                Cow::Owned(TokenFilter::allowed(mask)?)
+            }
+        };
+        Ok(Self {
+            filter,
+            pre_override_filter: None,
+            tokenizer_validity: Some(validity),
+        })
+    }
+
+    /// Returns the final filter for callers that require ownership.
+    pub fn into_filter(self) -> TokenFilter {
+        self.filter.into_owned()
     }
 
     /// Declares the tokenizer baseline for this exact pre-override filter.
@@ -1979,7 +2019,7 @@ impl<'a> TokenSamplingDecision<'a> {
     /// Applies an already validated forced choice while retaining the original
     /// domain for observation. This moves filters rather than copying masks.
     pub fn override_filter(&mut self, filter: TokenFilter) {
-        let original = std::mem::replace(&mut self.filter, filter);
+        let original = std::mem::replace(&mut self.filter, Cow::Owned(filter));
         if self.pre_override_filter.is_none() {
             self.pre_override_filter = Some(original);
         }

@@ -369,11 +369,11 @@ where
         history: &[u32],
         context: &B::Context,
     ) -> Result<B::Logits, B::Error> {
-        let filter = self
+        let decision = self
             .controller
-            .filter_at(history)
+            .decision_at(history)
             .map_err(|error| B::error(error.to_string()))?;
-        let masked = B::apply_token_filter(logits, &filter, context)?;
+        let masked = B::apply_token_filter(logits, decision.filter(), context)?;
         self.policy
             .process_logits(&masked, temperature, history, context)
     }
@@ -448,11 +448,11 @@ where
         context: &B::Context,
     ) -> Result<B::Token, B::Error> {
         let checkpoint = self.checkpoint();
-        let filter = self
+        let decision = self
             .controller
-            .current_filter()
+            .current_decision()
             .map_err(|error| B::error(error.to_string()))?;
-        let masked = B::apply_token_filter(logits, &filter, context)?;
+        let masked = B::apply_token_filter(logits, decision.filter(), context)?;
         let token = self.policy.sample(&masked, temperature, random, context)?;
         let token_id = B::token_id(&token, context)?;
         if let Err(error) = self.controller.commit_token(token_id) {

@@ -8,7 +8,9 @@ use llguidance::{
     toktrie::{SimpleVob, TokEnv, TokTrie, TokenId},
     Matcher, ParserFactory,
 };
-use oi_kit_inference_core::{SpeculativeTokenFilterController, TokenFilter, TokenFilterController};
+use oi_kit_inference_core::{
+    SpeculativeTokenFilterController, TokenFilter, TokenFilterController, TokenSamplingDecision,
+};
 use oi_kit_inference_runtime::execution_control::SnapshotTokenController;
 use oi_kit_inference_text::tokenizer::Tokenizer as ChatTokenizer;
 use serde_json::{json, Map, Value};
@@ -114,12 +116,6 @@ impl ConstraintController {
         }
     }
 
-    fn restrict(&self, filter: TokenFilter) -> Result<TokenFilter, ConstraintError> {
-        self.validity
-            .intersection(&filter)
-            .map_err(|error| constraint_error(error.to_string()))
-    }
-
     pub(crate) fn continuation_storage_bytes(&self, predictions: u64) -> Option<u64> {
         match &self.runtime {
             ConstraintRuntime::Text => predictions.checked_mul(4),
@@ -210,7 +206,8 @@ impl ConstraintController {
     }
 
     pub(crate) fn filter_at(&self, history: &[u32]) -> Result<TokenFilter, ConstraintError> {
-        self.restrict(token_filter_at_runtime(&mut self.runtime_at(history)?)?)
+        self.decision_at(history)
+            .map(TokenSamplingDecision::into_filter)
     }
 
     pub(crate) fn commit(&mut self, token: u32) -> Result<(), ConstraintError> {
@@ -238,16 +235,16 @@ impl TokenFilterController for ConstraintController {
     type Error = ConstraintError;
 
     fn current_filter(&mut self) -> Result<TokenFilter, Self::Error> {
-        let filter = token_filter_at_runtime(&mut self.runtime)?;
-        self.restrict(filter)
+        self.current_decision()
+            .map(TokenSamplingDecision::into_filter)
     }
 
-    fn current_decision(
-        &mut self,
-    ) -> Result<oi_kit_inference_core::TokenSamplingDecision<'_>, Self::Error> {
-        let filter = self.current_filter()?;
-        Ok(oi_kit_inference_core::TokenSamplingDecision::new(filter)
-            .with_tokenizer_validity(&self.validity))
+    fn current_decision(&mut self) -> Result<TokenSamplingDecision<'_>, Self::Error> {
+        TokenSamplingDecision::from_constraints(
+            token_filter_at_runtime(&mut self.runtime)?,
+            &self.validity,
+        )
+        .map_err(|error| constraint_error(error.to_string()))
     }
 
     fn commit_token(&mut self, token_id: u32) -> Result<(), Self::Error> {
@@ -312,14 +309,10 @@ impl SpeculativeTokenFilterController for ConstraintController {
         ConstraintController::filter_at(self, history)
     }
 
-    fn decision_at(
-        &self,
-        history: &[u32],
-    ) -> Result<oi_kit_inference_core::TokenSamplingDecision<'_>, Self::Error> {
-        Ok(
-            oi_kit_inference_core::TokenSamplingDecision::new(self.filter_at(history)?)
-                .with_tokenizer_validity(&self.validity),
-        )
+    fn decision_at(&self, history: &[u32]) -> Result<TokenSamplingDecision<'_>, Self::Error> {
+        let filter = token_filter_at_runtime(&mut self.runtime_at(history)?)?;
+        TokenSamplingDecision::from_constraints(filter, &self.validity)
+            .map_err(|error| constraint_error(error.to_string()))
     }
 
     fn prefix_is_complete(&self, history: &[u32]) -> Result<bool, Self::Error> {
