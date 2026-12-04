@@ -3,6 +3,7 @@
 use oi_kit_inference_core::{
     CapabilityError, InputModality, InputPayloadKind, PreparedInputPayload,
 };
+use oi_kit_inference_nn::arithmetic::ordered_f32;
 use oi_kit_inference_nn::{
     Error, GroupedNeuralBackend, LayerNormalizationArithmetic, Tensor, TensorElementType,
 };
@@ -599,14 +600,11 @@ where
             };
             let attention = if config.normalization == LayerNormalizationArithmetic::BlockedFloat32
             {
-                // Ordered attention retains host copies of Q/K/V and output,
-                // one head's value columns, and one probability row.
-                vision
-                    .hidden_size
-                    .checked_mul(4)
-                    .and_then(|n| n.checked_add(vision.hidden_size / vision.num_attention_heads))
-                    .and_then(|n| n.checked_add(1))
-                    .and_then(|n| n.checked_mul(patches))
+                ordered_f32::unmasked_self_attention_host_elements(
+                    vision.num_attention_heads,
+                    patches,
+                    vision.hidden_size / vision.num_attention_heads,
+                )
             } else {
                 patches
                     .checked_mul(patches)

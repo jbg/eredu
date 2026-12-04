@@ -548,6 +548,89 @@ fn row_matrix_dot(a: &[f32], b: &[f32], output_rows: usize, query_count: usize) 
     sum
 }
 
+fn value_scratch_rows(tokens: usize, width: usize) -> usize {
+    if tokens >= 4 && tokens.is_multiple_of(4) && width.is_multiple_of(4) {
+        4
+    } else if tokens >= 16 {
+        16
+    } else {
+        0
+    }
+}
+
+/// Number of host FP32 elements held by one unmasked self-attention call.
+/// The query buffer also holds the output. All heads share the softmax row
+/// and value-product scratch.
+pub fn unmasked_self_attention_host_elements(
+    batch_heads: usize,
+    tokens: usize,
+    width: usize,
+) -> Option<usize> {
+    let inputs = batch_heads
+        .checked_mul(tokens)?
+        .checked_mul(width)?
+        .checked_mul(3)?;
+    let scratch = value_scratch_rows(tokens, width).checked_mul(width)?;
+    inputs.checked_add(tokens)?.checked_add(scratch)
+}
+
+// Each output feature follows row_matrix_dot's reduction order. Visiting all
+// features of a value row together keeps the innermost operations contiguous.
+fn attention_value_row(values: &[f32], scores: &[f32], output: &mut [f32], lanes: &mut [f32]) {
+    let width = output.len();
+    let mut scores = scores;
+    let mut values = values;
+    if lanes.is_empty() {
+        output.fill(0.0);
+    } else {
+        let lane_count = lanes.len() / width;
+        let blocks = scores.chunks_exact(lane_count);
+        let value_blocks = values.chunks_exact(lanes.len());
+        scores = blocks.remainder();
+        values = value_blocks.remainder();
+        lanes.fill(0.0);
+        for (block, rows) in blocks.zip(value_blocks) {
+            for ((&score, row), lane) in block
+                .iter()
+                .zip(rows.chunks_exact(width))
+                .zip(lanes.chunks_exact_mut(width))
+            {
+                for (sum, &value) in lane.iter_mut().zip(row) {
+                    *sum = value.mul_add(score, *sum);
+                }
+            }
+        }
+        for step in [8, 4] {
+            if lane_count > step {
+                let (low, high) = lanes.split_at_mut(step * width);
+                for (sum, &value) in low.iter_mut().zip(high.iter()) {
+                    *sum += value;
+                }
+            }
+        }
+        for (i, dest) in output.iter_mut().enumerate() {
+            *dest = sum4([
+                lanes[i],
+                lanes[width + i],
+                lanes[2 * width + i],
+                lanes[3 * width + i],
+            ]);
+        }
+    }
+    let mut rows = values.chunks_exact(width);
+    let (rounded, fused) = scores.split_at(scores.len() / 4 * 4);
+    for (&score, row) in rounded.iter().zip(rows.by_ref()) {
+        for (sum, &value) in output.iter_mut().zip(row) {
+            *sum += value * score;
+        }
+    }
+    for (&score, row) in fused.iter().zip(rows) {
+        for (sum, &value) in output.iter_mut().zip(row) {
+            *sum = value.mul_add(score, *sum);
+        }
+    }
+}
+
 /// Computes unmasked FP32 self-attention for equal `[batch, heads, tokens,
 /// features]` inputs. Keys and values reduce in their supplied token order.
 /// The score product uses sixteen fused lanes. The softmax uses a scalar tail
@@ -575,35 +658,25 @@ pub fn unmasked_self_attention<T: crate::Tensor>(
     }
     let (tokens, width) = (tokens as usize, width as usize);
     let head_len = tokens * width;
-    let queries = query.to_f32_vec(context)?;
+    let mut queries = query.to_f32_vec(context)?;
     let keys = key.to_f32_vec(context)?;
     let values = value.to_f32_vec(context)?;
-    let mut output = Vec::with_capacity(queries.len());
     let mut probabilities = vec![0.0; tokens];
-    let mut value_columns = vec![0.0; head_len];
+    let mut lanes = vec![0.0; value_scratch_rows(tokens, width) * width];
     for ((queries, keys), values) in queries
-        .chunks_exact(head_len)
+        .chunks_exact_mut(head_len)
         .zip(keys.chunks_exact(head_len))
         .zip(values.chunks_exact(head_len))
     {
-        for (position, row) in values.chunks_exact(width).enumerate() {
-            for (column, &value) in value_columns.chunks_exact_mut(tokens).zip(row) {
-                column[position] = value;
-            }
-        }
-        for query in queries.chunks_exact(width) {
+        for query in queries.chunks_exact_mut(width) {
             for (probability, key) in probabilities.iter_mut().zip(keys.chunks_exact(width)) {
                 *probability = dot::<16>(query, key, false) * scale;
             }
             softmax_with_tail(&mut probabilities, true, None);
-            output.extend(
-                value_columns
-                    .chunks_exact(tokens)
-                    .map(|column| row_matrix_dot(column, &probabilities, width, tokens)),
-            );
+            attention_value_row(values, &probabilities, query, &mut lanes);
         }
     }
-    T::from_f32_slice(&output, shape, context)
+    T::from_f32_slice(&queries, shape, context)
 }
 
 /// Validates the row bank and returns its batch, position, entry and feature dimensions.
