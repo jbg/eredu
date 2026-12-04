@@ -487,7 +487,7 @@ fn estimate_speculative_inner(
             && plan.scheduler.max_optimistic_branches != 0,
     );
     let frontier = add(canonical, mul(width, add(1, lookahead)?)?)?;
-    let mut pools = target.domains.clone();
+    let mut pools: Vec<_> = target.domains.iter().collect();
     if let Some(draft) = &plan.draft {
         if (continuation.is_none() && draft.input != target.input)
             || draft.max_output_tokens != target.max_output_tokens
@@ -501,7 +501,7 @@ fn estimate_speculative_inner(
         }
         for pool in &draft.domains {
             if !pools.iter().any(|p| p.domain == pool.domain) {
-                pools.push(pool.clone());
+                pools.push(pool);
             }
         }
     }
@@ -512,7 +512,7 @@ fn estimate_speculative_inner(
         return Err(CapabilityError::InvalidConfiguration { field: "speculative pools", detail: "include a host pool for token histories and transaction records on discrete devices".into() });
     }
     let target_domains = std::mem::take(&mut result.domains);
-    for pool in &pools {
+    for pool in pools {
         let t = target.domains.iter().find(|p| p.domain == pool.domain);
         let d = plan.draft.as_ref().and_then(|r| {
             r.domains
@@ -557,6 +557,26 @@ fn estimate_speculative_inner(
             },
             _ => pool.budget.clone(),
         };
+        // A continuation accounts for native cache replacement separately. Prepare its
+        // in-place view once for all phases, retaining the original policy for that charge.
+        let in_place = |pool: &DomainMemoryPlan| {
+            if pool
+                .executions
+                .iter()
+                .all(|e| e.cache_update == CacheUpdateWorkspace::InPlace)
+            {
+                return None;
+            }
+            let mut pool = pool.clone();
+            for execution in &mut pool.executions {
+                execution.cache_update = CacheUpdateWorkspace::InPlace;
+            }
+            Some(pool)
+        };
+        let target_native = continuation.map(|c| &c.target);
+        let draft_native = continuation.and_then(|c| c.draft.as_ref());
+        let target_in_place = target_native.and(t).and_then(in_place);
+        let draft_in_place = draft_native.and(d).and_then(|(_, p)| in_place(p));
         let mut phases = Vec::new();
         let stages = if continuation.is_some() {
             let mut stages = vec![MemoryPhase::ContinuationStart];
@@ -612,10 +632,11 @@ fn estimate_speculative_inner(
             };
             let get = |r: &GenerationMemoryRequest,
                        p: &DomainMemoryPlan,
+                       in_place: Option<&DomainMemoryPlan>,
                        native: Option<&ContinuationMemoryPlan>|
              -> Result<PhaseMemoryEstimate, CapabilityError> {
                 let mut positions = positions;
-                let mut pool = p.clone();
+                let pool = in_place.unwrap_or(p);
                 if let Some(native) = native {
                     positions = if start {
                         native.current_positions
@@ -625,15 +646,11 @@ fn estimate_speculative_inner(
                     if shared_draft {
                         positions = add(positions, query)?;
                     }
-                    for e in &mut pool.executions {
-                        e.cache_update = CacheUpdateWorkspace::InPlace;
-                    }
                 }
-                let mut result = phase(&pool, r, stage, positions, if start { 0 } else { query })?;
+                let mut result = phase(pool, r, stage, positions, if start { 0 } else { query })?;
                 if shared_draft && native.is_none() {
                     // Bidirectional block K/V is workspace; it does not extend the causal frontier.
-                    result.persistent_state =
-                        phase(&pool, r, stage, canonical, 1)?.persistent_state;
+                    result.persistent_state = phase(pool, r, stage, canonical, 1)?.persistent_state;
                 }
                 if let Some(native) = native {
                     if !pool.executions.is_empty() {
@@ -662,10 +679,10 @@ fn estimate_speculative_inner(
                 Ok(result)
             };
             let tp = t
-                .map(|p| get(target, p, continuation.map(|c| &c.target)))
+                .map(|p| get(target, p, target_in_place.as_ref(), target_native))
                 .transpose()?;
             let dp = d
-                .map(|(r, p)| get(r, p, continuation.and_then(|c| c.draft.as_ref())))
+                .map(|(r, p)| get(r, p, draft_in_place.as_ref(), draft_native))
                 .transpose()?;
             let mut p = tp
                 .clone()
