@@ -4326,11 +4326,7 @@ where
                 self.prompt_cache_identity.as_ref(),
             ) {
                 (Some(selected_state), Some(identity)) => {
-                    if !self.selected.prompt_cache() {
-                        return Err(ReplicatedTextSessionError::Contract(
-                            "prompt-cache persistence was not selected for this session".into(),
-                        ));
-                    }
+                    self.require_prompt_cache_persistence()?;
                     validate_prompt_cache_model_identity(expected, identity)?;
                     Ok(Some((selected_state.clone(), identity.clone())))
                 }
@@ -5304,17 +5300,21 @@ where
         self.selected.session()
     }
 
+    pub(crate) fn require_prompt_cache_persistence(&self) -> Result<(), PromptCacheError> {
+        if self.selected.prompt_cache() {
+            Ok(())
+        } else {
+            Err(PromptCacheError::PersistenceNotSelected)
+        }
+    }
+
     fn prompt_cache_identity(
         &self,
     ) -> Result<
         &PromptCacheModelIdentity,
         ReplicatedTextSessionError<A::Error, M::PolicyError, M::Error>,
     > {
-        if !self.selected.prompt_cache() {
-            return Err(ReplicatedTextSessionError::Contract(
-                "prompt-cache persistence was not selected for this session".into(),
-            ));
-        }
+        self.require_prompt_cache_persistence()?;
         self.prompt_cache_identity.as_ref().ok_or_else(|| {
             ReplicatedTextSessionError::Contract(
                 "this partition rank owns no prompt-cache model identity".into(),
@@ -5408,11 +5408,7 @@ where
                 self.prompt_cache_identity.as_ref(),
             ) {
                 (Some(_), Some(identity)) => {
-                    if !self.selected.prompt_cache() {
-                        return Err(ReplicatedTextSessionError::Contract(
-                            "prompt-cache persistence was not selected for this session".into(),
-                        ));
-                    }
+                    self.require_prompt_cache_persistence()?;
                     validate_prompt_cache_model_identity(&descriptor, identity)?;
                     Ok(Some(
                         descriptor

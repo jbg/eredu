@@ -215,6 +215,8 @@ impl<B: TextGenerationBackend, S: TextExecutionSession<B> + AutomaticPromptCache
     LoadedModel<B, S>
 {
     /// Uses the same prompt-cache format and import/export path with any store.
+    /// Attachment requires persistence in the selected session. Request it at
+    /// load time with `with_prompt_cache_persistence(true)`.
     /// The fingerprint must identify the exact admitted checkpoint. It is also
     /// used for directory stores across loads; a model path alone is insufficient
     /// if its contents can change. Supply the full prompt to generation.
@@ -234,6 +236,7 @@ impl<B: TextGenerationBackend, S: TextExecutionSession<B> + AutomaticPromptCache
             )
             .into());
         }
+        S::require_prompt_cache_persistence(&self.runtime).map_err(PromptCacheStoreError::Cache)?;
         S::prompt_cache_model_identity(&self.runtime).map_err(PreparedChatError::Backend)?;
         self.prompt_cache_store = Some(AttachedPromptCache {
             checkpoint,

@@ -130,6 +130,17 @@ where
         Prompt = crate::text_session_driver::TextPromptFor<B>,
     >,
 {
+    fn require_prompt_cache_persistence(
+        runtime: &oi_kit_inference_core::ModelRuntime<B, Self>,
+    ) -> Result<(), PromptCacheError> {
+        runtime
+            .session()
+            .payload
+            .model
+            .as_ref()
+            .require_prompt_cache_persistence()
+    }
+
     fn prompt_cache_model_identity(
         runtime: &oi_kit_inference_core::ModelRuntime<B, Self>,
     ) -> Result<PromptCacheModelIdentity, BackendFailure> {
