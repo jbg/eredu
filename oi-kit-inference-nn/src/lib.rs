@@ -6759,6 +6759,27 @@ pub trait Tensor: Clone + Debug + Sized + 'static {
         shape: &[i32],
         context: &Self::Context,
     ) -> Result<Self, Error>;
+    /// Initializes a row-major F32 tensor through a zero-filled host slice.
+    /// Backends with host-writable tensor storage can initialize the result in place.
+    fn init_f32(
+        shape: &[i32],
+        context: &Self::Context,
+        initialize: impl FnOnce(&mut [f32]),
+    ) -> Result<Self, Error> {
+        let elements = shape
+            .iter()
+            .try_fold(1usize, |count, &dim| {
+                usize::try_from(dim)
+                    .ok()
+                    .and_then(|dim| count.checked_mul(dim))
+            })
+            .ok_or_else(|| Error::backend("invalid or overflowing F32 tensor shape"))?;
+        let mut values = Vec::new();
+        values.try_reserve_exact(elements)?;
+        values.resize(elements, 0.0);
+        initialize(&mut values);
+        Self::from_f32_slice(&values, shape, context)
+    }
     /// Creates a signed 32-bit integer tensor from host initialization data.
     fn from_i32_slice(
         values: &[i32],

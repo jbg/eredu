@@ -25,29 +25,24 @@ pub fn causal_mask_with_bidirectional_spans<T: Tensor>(
         previous_end = span.end;
     }
     let keys = geometry.keys() as usize;
-    let elements = (geometry.sequence() as usize)
-        .checked_mul(keys)
-        .ok_or_else(|| Error::backend("attention mask size overflows"))?;
-    let mut values = Vec::new();
-    values.try_reserve_exact(elements).map_err(Error::from)?;
-    values.resize(elements, f32::NEG_INFINITY);
-
-    let mut spans = spans.iter().peekable();
-    for (query, row) in values.chunks_exact_mut(keys.max(1)).enumerate() {
-        let query = query as i32;
-        while spans.peek().is_some_and(|span| span.end <= query) {
-            spans.next();
+    T::init_f32(&[geometry.sequence(), geometry.keys()], context, |values| {
+        let mut spans = spans.iter().peekable();
+        for (query, row) in values.chunks_exact_mut(keys.max(1)).enumerate() {
+            let query = query as i32;
+            while spans.peek().is_some_and(|span| span.end <= query) {
+                spans.next();
+            }
+            let end = spans
+                .peek()
+                .filter(|span| span.start <= query)
+                .map_or(query + 1, |span| span.end)
+                + geometry.offset();
+            let position = geometry.offset() + query;
+            let start = max_past.map_or(0, |distance| (position - distance).max(0));
+            row[..start as usize].fill(f32::NEG_INFINITY);
+            row[end as usize..].fill(f32::NEG_INFINITY);
         }
-        let end = spans
-            .peek()
-            .filter(|span| span.start <= query)
-            .map_or(query + 1, |span| span.end)
-            + geometry.offset();
-        let position = geometry.offset() + query;
-        let start = max_past.map_or(0, |distance| (position - distance).max(0));
-        row[start as usize..end as usize].fill(0.0);
-    }
-    T::from_f32_slice(&values, &[geometry.sequence(), geometry.keys()], context)
+    })
 }
 
 /// Checked causal visibility over the compact sliding-window key span.

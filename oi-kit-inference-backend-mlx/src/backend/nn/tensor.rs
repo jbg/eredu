@@ -8,6 +8,20 @@ use safemlx::{
 };
 use std::cell::RefCell;
 
+pub(crate) fn init_host_f32(
+    shape: &[i32],
+    initialize: impl FnOnce(&mut [f32]) -> Result<(), Exception>,
+) -> Result<Array, Exception> {
+    Array::try_init_with(shape, Dtype::Float32, |bytes| {
+        if bytes.is_empty() {
+            return initialize(&mut []);
+        }
+        let values = bytemuck::try_cast_slice_mut(bytes)
+            .map_err(|error| Exception::custom(error.to_string()))?;
+        initialize(values)
+    })
+}
+
 thread_local! {
     static TOKEN_VALIDATION_SCOPE: RefCell<Option<Vec<TokenValidation>>> = const {
         RefCell::new(None)
