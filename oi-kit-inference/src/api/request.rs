@@ -2189,30 +2189,13 @@ pub(super) fn prepare_chat_from_parts_with_history(
         );
     }
 
-    let without_generation_prompt = tokenizer
-        .apply_chat_template_json(
-            selected_template.clone(),
-            [request.messages.as_slice()],
-            Some(template_tools),
-            model_id,
-            false,
-            Some(&extra_template_kwargs),
-        )?
-        .into_iter()
-        .next()
-        .expect("one input conversation must produce one rendered prompt");
-    let with_generation_prompt = tokenizer
-        .apply_chat_template_json(
-            selected_template,
-            [request.messages.as_slice()],
-            Some(template_tools),
-            model_id,
-            true,
-            Some(&extra_template_kwargs),
-        )?
-        .into_iter()
-        .next()
-        .expect("one input conversation must produce one rendered prompt");
+    let (without_generation_prompt, with_generation_prompt) = tokenizer.render_chat_prompt_pair(
+        &selected_template,
+        &request.messages,
+        Some(template_tools),
+        model_id,
+        Some(&extra_template_kwargs),
+    )?;
     let generation_prompt = with_generation_prompt
         .strip_prefix(&without_generation_prompt)
         .unwrap_or_default()
