@@ -889,7 +889,7 @@ fn recognize_gemma_protocol(
     for kwargs in [&thinking_on, &thinking_off] {
         let with_prompt = match tokenizer.apply_chat_template_json(
             selected_template.clone(),
-            [generation_messages.clone()],
+            [generation_messages.as_slice()],
             Some(&[]),
             model_id,
             true,
@@ -1101,7 +1101,7 @@ fn recognize_inkling_protocol(
             tokenizer
                 .apply_chat_template_json(
                     selected_template.clone(),
-                    [generation_messages.clone()],
+                    [generation_messages.as_slice()],
                     Some(&[]),
                     model_id,
                     add_generation_prompt,
@@ -1267,7 +1267,7 @@ fn recognize_muse_atem_protocol(
                         let prompt = tokenizer
                             .apply_chat_template_json(
                                 selected_template.clone(),
-                                [generation_messages.clone()],
+                                [generation_messages.as_slice()],
                                 Some(&[]),
                                 model_id,
                                 true,
@@ -2155,7 +2155,7 @@ pub(super) fn prepare_chat_from_parts_with_history(
         .into());
     }
 
-    let mut extra_template_kwargs = request.extra_template_kwargs.clone();
+    let mut extra_template_kwargs = request.extra_template_kwargs;
     let template_tools = if request.tool_choice == ToolChoice::None {
         &[][..]
     } else {
@@ -2192,7 +2192,7 @@ pub(super) fn prepare_chat_from_parts_with_history(
     let without_generation_prompt = tokenizer
         .apply_chat_template_json(
             selected_template.clone(),
-            [request.messages.clone()],
+            [request.messages.as_slice()],
             Some(template_tools),
             model_id,
             false,
@@ -2204,7 +2204,7 @@ pub(super) fn prepare_chat_from_parts_with_history(
     let with_generation_prompt = tokenizer
         .apply_chat_template_json(
             selected_template,
-            [request.messages.clone()],
+            [request.messages.as_slice()],
             Some(template_tools),
             model_id,
             true,
