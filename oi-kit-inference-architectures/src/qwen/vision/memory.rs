@@ -116,6 +116,8 @@ impl VisionConfig {
         let merge = self.spatial_merge_size as u64;
         let unit = mul(merge, merge)?;
         let mut patches = 0u64;
+        let mut spatial_patches = 0u64;
+        let mut grid_count = 0u64;
         let mut full_chunks = 0u64;
         let mut window_chunks = 0u64;
         for grid in grids {
@@ -128,6 +130,8 @@ impl VisionConfig {
             patches = add(patches, n as u64)?;
             i32::try_from(patches).map_err(|_| overflow())?;
             let (time, height, width) = (grid.0 as u64, grid.1 as u64, grid.2 as u64);
+            spatial_patches = add(spatial_patches, mul(height, width)?)?;
+            grid_count += 1;
             full_chunks = add(full_chunks, time)?;
             let windows = if self.mode == VisionMode::WindowScheduled {
                 if self.window_size <= 0 {
@@ -155,16 +159,17 @@ impl VisionConfig {
                 mul(self.num_position_embeddings as u64, 4)?,
                 mul(patches, 16)?,
             )?
+        } else if self.mode == VisionMode::DeepStack {
+            // Four-corner samples and ID/weight arrays for one frame per grid.
+            let interpolation = mul(spatial_patches, 64)?;
+            if patches == spatial_patches {
+                interpolation
+            } else {
+                // Compact spatial grids and the gather expanding frame positions.
+                add(interpolation, add(mul(grid_count, 12)?, mul(patches, 4)?)?)?
+            }
         } else {
-            // Four-corner interpolation samples and ID/weight arrays, or gathered IDs.
-            mul(
-                patches,
-                if self.mode == VisionMode::DeepStack {
-                    64
-                } else {
-                    4
-                },
-            )?
+            mul(patches, 4)?
         };
         // Rotary [time,y,x] and [y,x] arrays; permutation/inverse; full/window
         // chunk vectors. These are payload totals across phases, not peak bytes.

@@ -2,12 +2,12 @@
 
 use oi_kit_inference_nn::{
     multimodal::{
-        multi_axis_rotary_embeddings, project_flattened_patches, FlattenedPatchSpec,
-        MultiAxisRotaryLayout, MultiAxisRotarySpec, RotaryAxisSpec,
+        interpolated_patch_embeddings, multi_axis_rotary_embeddings, project_flattened_patches,
+        FlattenedPatchSpec, MultiAxisRotaryLayout, MultiAxisRotarySpec, RotaryAxisSpec,
     },
     sequence_layout::{
-        attention_chunk_lengths, bilinear_interpolation_samples, inverse_permutation,
-        patch_positions, validate_patch_grid, window_partition, InterpolationMode, PatchTraversal,
+        attention_chunk_lengths, inverse_permutation, patch_positions, validate_patch_grid,
+        window_partition, InterpolationMode, PatchTraversal,
     },
     DeclareLogicalParameters, EmbeddingOperator, Error, Index, LinearOperator, NeuralBackend,
     Parameter, Parameterized, SegmentedAttentionInput, Tensor,
@@ -1028,36 +1028,14 @@ fn interpolated_positions<B: NeuralBackend + oi_kit_inference_nn::DistributedNeu
     if side * side != count {
         return Err(Error::backend("vision position table is not square"));
     }
-    let samples = bilinear_interpolation_samples(
+    interpolated_patch_embeddings::<B::Tensor>(
+        embedding,
         grid,
-        side,
-        side,
+        [side, side],
         InterpolationMode::AlignCorners,
         PatchTraversal::MergeMajor(merge),
+        context,
     )
-    .map_err(Error::backend)?;
-    let length = samples.len() as i32;
-    let mut output: Option<B::Tensor> = None;
-    for corner in 0..4 {
-        let ids = samples
-            .iter()
-            .map(|s| s.indices[corner] as i32)
-            .collect::<Vec<_>>();
-        let weights = samples
-            .iter()
-            .map(|s| s.weights[corner])
-            .collect::<Vec<_>>();
-        let ids = B::Tensor::from_i32_slice(&ids, &[length], context)?;
-        let weights = B::Tensor::from_f32_slice(&weights, &[length, 1], context)?;
-        let part = embedding
-            .forward(&ids, context)?
-            .multiply(&weights, context)?;
-        output = Some(match output {
-            Some(current) => current.add(&part, context)?,
-            None => part,
-        });
-    }
-    output.ok_or_else(|| Error::backend("vision grid is empty"))
 }
 
 fn rotary_embeddings<T: Tensor>(
