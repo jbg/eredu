@@ -236,9 +236,15 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
                                     ..CachePoolUsage::default()
                                 })?;
                                 let transfer_reservation =
-                                    Some(state.pool.reserve_transfer(bytes)?);
-                                let submission =
-                                    worker.prepare_read(generation, id, &location, record)?;
+                                    Arc::new(state.pool.reserve_transfer(bytes)?);
+                                let submission = worker.prepare_read(
+                                    generation,
+                                    id,
+                                    &location,
+                                    record,
+                                    host_admission,
+                                    Arc::clone(&transfer_reservation),
+                                )?;
                                 let ticket = submission.ticket.clone();
                                 state
                                     .blocks
@@ -252,12 +258,11 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
                                         CacheLifecycleError::MissingBlock(id.clone())
                                     })??;
                                 publish_usage(&mut state);
-                                drop(host_admission);
                                 (
                                     ticket,
                                     Some(submission),
                                     false,
-                                    transfer_reservation,
+                                    Some(transfer_reservation),
                                     reserved_host_bytes,
                                 )
                             }
@@ -265,11 +270,11 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
                         };
                     drop(state);
 
-                    let outcome = match submission {
-                        Some(submission) => Some(submission.enqueue()?),
-                        None => None,
-                    };
-                    let result = ticket.wait();
+                    let (outcome, result) =
+                        match submission.map(DiskSubmission::enqueue).transpose() {
+                            Ok(outcome) => (outcome, ticket.wait()),
+                            Err(error) => (None, Err(error)),
+                        };
                     let mut state = self.lock()?;
                     if joined || outcome.as_ref().is_some_and(|outcome| outcome.joined) {
                         state.telemetry.report.in_flight_waits += 1;
@@ -378,11 +383,12 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
                     }
                     let block = physical
                         .host_resource()
-                        .expect("stable host phase owns host resources")
-                        .clone();
+                        .expect("stable host phase owns host resources");
                     state.check_device_growth(state.blocks[id].bytes)?;
-                    let transfer_reservation = state.pool.reserve_transfer(block.capacity()?)?;
+                    let capacity = block.capacity()?;
+                    let transfer_reservation = state.pool.reserve_transfer(capacity)?;
                     let (device_arrays, completions) = block.copy_to_device(transfer_stream)?;
+                    drop(physical);
                     if state.generation != generation {
                         return Err(CacheResidencyError::DiskOperationCancelled { generation });
                     }
@@ -396,7 +402,17 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
                             )
                         })
                         .ok_or_else(|| CacheLifecycleError::MissingBlock(id.clone()))?;
-                    let promotion = promotion?;
+                    let mut promotion = promotion?;
+                    // During rollback an exclusively owned source is transfer scratch.
+                    // A worker, coalesced read or export retaining a clone keeps its host
+                    // reservation as well. The transfer reservation covers the source
+                    // until it is released or restored to the catalog.
+                    let source = promotion.source_mut();
+                    let transfer_owns_source =
+                        source.host_charge.as_mut().and_then(Arc::get_mut).is_some();
+                    if transfer_owns_source {
+                        source.host_charge = None;
+                    }
                     state.telemetry.report.demand_misses += 1;
                     if loaded_from_disk {
                         state.telemetry.report.disk_promotions += 1;
@@ -421,7 +437,14 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
                             state.blocks.lifecycle.release(id)?;
                             state
                                 .blocks
-                                .edit(id, |record| record.physical.restore_host(promotion))
+                                .edit(id, |record| {
+                                    if transfer_owns_source {
+                                        promotion.source_mut().host_charge = Some(Arc::new(
+                                            transfer_reservation.restore_host_charge(capacity),
+                                        ));
+                                    }
+                                    record.physical.restore_host(promotion)
+                                })
                                 .transpose()?;
                             publish_usage(&mut state);
                         }

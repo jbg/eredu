@@ -19,6 +19,7 @@ use crate::{
 use oi_kit_inference_core::sampling::SamplingBackend;
 
 struct Execution<T, Q> {
+    cache_workers: crate::cache::live::CacheExecutionContext,
     components: RefCell<T>,
     queue: Q,
     poisoned: Cell<bool>,
@@ -35,6 +36,7 @@ impl<T: 'static, Q: RealtimeQueue> SharedRealtimeExecution<T, Q> {
     pub fn new(components: T, queue: Q) -> Self {
         Self {
             inner: Some(Rc::new(Q::retire(Execution {
+                cache_workers: Default::default(),
                 components: RefCell::new(components),
                 queue,
                 poisoned: Cell::new(false),
@@ -52,6 +54,19 @@ impl<T: 'static, Q: RealtimeQueue> SharedRealtimeExecution<T, Q> {
         Self {
             inner: Some(Rc::clone(self.inner())),
         }
+    }
+
+    /// Opens a paged catalog whose transfer workers retire with the shared execution queue.
+    pub fn open_live_cache<M: oi_kit_inference_core::cache::mechanisms::LiveCacheBackend>(
+        &self,
+        selected: &crate::SelectedStateRealization,
+    ) -> Result<Option<crate::cache::live::CacheResidencyManager<M>>, BackendFailure> {
+        selected
+            .paging_options()
+            .map_err(BackendFailure::from_error)?
+            .map(|options| self.inner().cache_workers.open(options.clone()))
+            .transpose()
+            .map_err(BackendFailure::from_error)
     }
 
     /// Exact queue associated with the installed components.

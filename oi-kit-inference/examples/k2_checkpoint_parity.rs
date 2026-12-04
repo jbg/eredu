@@ -267,9 +267,10 @@ fn main() -> anyhow::Result<()> {
         })
         .collect::<Result<Vec<_>, _>>()?;
     // Reuse the complete-model acceptance route for bounded attention scans.
+    let cache_workers = oi_kit_inference_runtime::cache::live::CacheExecutionContext::default();
     let pager = std::env::var_os("OI_KIT_INFERENCE_VALIDATION_PAGED_CACHE")
         .map(|_| {
-            oi_kit_inference_runtime::cache::live::CacheResidencyManager::<MlxCacheBackend>::new(
+            cache_workers.open::<MlxCacheBackend>(
                 oi_kit_inference_runtime::PagedCacheOptions::new(
                     1,
                     512 * 1024,

@@ -102,6 +102,7 @@ impl<N: TextInvocationResources> TextWeightPools<N> {
 
 /// The bound text executable held by the portable installation and retirement path.
 pub struct BoundTextSession<S, I, N: TextInvocationResources, P> {
+    pub(super) prediction_workers: Option<crate::cache::live::CacheExecutionContext>,
     /// Typed session that owns model execution and state.
     pub session: S,
     /// Selected prompt ingress, if the model has a separate input program.
@@ -118,6 +119,14 @@ pub struct BoundTextSession<S, I, N: TextInvocationResources, P> {
 }
 
 impl<S, I, N: TextInvocationResources, P> BoundTextSession<S, I, N, P> {
+    pub(super) fn with_prediction_workers(
+        mut self,
+        workers: Option<crate::cache::live::CacheExecutionContext>,
+    ) -> Self {
+        self.prediction_workers = workers;
+        self
+    }
+
     pub(super) fn with_weight_pools(
         mut self,
         banks: BTreeMap<crate::RoutedBankId, BankOf<N>>,
@@ -204,6 +213,7 @@ where
         self.session.install_prediction_parameters(catalog.0)?;
         self.facts.capability = capability;
         Ok(BoundTextSession {
+            prediction_workers: self.prediction_workers,
             session: self.session,
             ingress: self.ingress,
             native: self.native,

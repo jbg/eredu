@@ -659,6 +659,7 @@ where
 /// Realizes the selected standalone state of a routed predictor.
 pub(crate) fn allocate_selected_prediction_state<B, M>(
     selected: &crate::SelectedStateRealization,
+    workers: &crate::cache::live::CacheExecutionContext,
 ) -> Result<M::ModelState, M::Error>
 where
     B: oi_kit_inference_nn::BlockwiseAttentionBackend
@@ -667,6 +668,8 @@ where
         + oi_kit_inference_nn::HyperNeuralBackend,
     M: crate::speculative::PredictionExtensionMaterializer<B>,
 {
-    allocate_selected_text_state::<B, M::ModelCacheStorage, M::ModelState>(selected)
+    let mut selected = selected.clone();
+    selected.bind_cache_workers(workers);
+    allocate_selected_text_state::<B, M::ModelCacheStorage, M::ModelState>(&selected)
         .map_err(Into::into)
 }

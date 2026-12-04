@@ -210,6 +210,7 @@ pub struct CachePoolReport {
 struct CachePoolState {
     managers: BTreeMap<u64, CachePoolUsage>,
     reservations: BTreeMap<u64, CachePoolUsage>,
+    worker_usage: BTreeMap<u64, (usize, CachePoolUsage)>,
     current: CachePoolUsage,
     peak: CachePoolUsage,
 }
@@ -249,6 +250,7 @@ impl CacheResidencyPool {
             state: Arc::new(Mutex::new(CachePoolState {
                 managers: BTreeMap::new(),
                 reservations: BTreeMap::new(),
+                worker_usage: BTreeMap::new(),
                 current: CachePoolUsage::default(),
                 peak: CachePoolUsage::default(),
             })),
@@ -268,7 +270,7 @@ impl CacheResidencyPool {
     /// Registers a manager and returns its exact RAII membership token.
     pub fn register_manager(&self, manager: u64) -> Result<CachePoolMembership, CachePoolError> {
         let mut state = self.state.lock().map_err(|_| CachePoolError::Poisoned)?;
-        if state.managers.contains_key(&manager) {
+        if state.managers.contains_key(&manager) || state.worker_usage.contains_key(&manager) {
             return Err(CachePoolError::DuplicateManager { manager });
         }
         state.managers.insert(manager, CachePoolUsage::default());
@@ -358,7 +360,16 @@ impl CacheResidencyPool {
     fn remove_manager(&self, manager: u64) {
         if let Ok(mut state) = self.state.lock() {
             if let Some(previous) = state.managers.get(&manager).copied() {
-                if let Some(current) = state.current.checked_sub(previous) {
+                let retained = state
+                    .worker_usage
+                    .get(&manager)
+                    .map(|(_, usage)| *usage)
+                    .unwrap_or_default();
+                if let Some(current) = state
+                    .current
+                    .checked_sub(previous)
+                    .and_then(|usage| usage.checked_add(retained))
+                {
                     state.managers.remove(&manager);
                     state.current = current;
                 }
@@ -372,6 +383,58 @@ impl CacheResidencyPool {
 pub struct CachePoolReservation {
     reservation: u64,
     pool: CacheResidencyPool,
+}
+
+impl CachePoolReservation {
+    /// Restores the source of a rejected promotion from its transfer allowance to
+    /// catalog occupancy. The buffer already exists and must remain accounted
+    /// even if concurrent admissions have used the released host headroom.
+    fn restore_host_charge(self, bytes: u64) -> Self {
+        let pool = self.pool.clone();
+        let mut state = pool.state.lock().unwrap_or_else(|e| e.into_inner());
+        let usage = state
+            .reservations
+            .get_mut(&self.reservation)
+            .expect("live transfer reservation");
+        debug_assert_eq!(usage.transfer_in_flight_bytes, bytes);
+        *usage = CachePoolUsage {
+            host_bytes: bytes,
+            ..Default::default()
+        };
+        state.current.transfer_in_flight_bytes -= bytes;
+        state.current.host_bytes = state
+            .current
+            .host_bytes
+            .checked_add(bytes)
+            .expect("restored host occupancy fits u64");
+        update_peaks(&mut state, pool.limits);
+        self
+    }
+
+    /// Converts the pre-admitted host bound into the completed allocation's exact charge.
+    fn finish_host_allocation(&self, capacity: u64) -> Result<(), CachePoolError> {
+        let mut state = self
+            .pool
+            .state
+            .lock()
+            .map_err(|_| CachePoolError::Poisoned)?;
+        let usage = state
+            .reservations
+            .get_mut(&self.reservation)
+            .expect("live reservation");
+        let released =
+            usage
+                .host_bytes
+                .checked_sub(capacity)
+                .ok_or(CachePoolError::BudgetExceeded {
+                    resource: CachePoolResource::Host,
+                    required: capacity,
+                    budget: usage.host_bytes,
+                })?;
+        usage.host_bytes = capacity;
+        state.current.host_bytes -= released;
+        Ok(())
+    }
 }
 
 impl Drop for CachePoolReservation {
@@ -398,6 +461,67 @@ impl CachePoolMembership {
     /// Pool to which this manager is registered.
     pub const fn pool(&self) -> &CacheResidencyPool {
         &self.pool
+    }
+}
+
+/// The catalog covers these bytes while registered. On manager retirement the pool
+/// atomically retains only the portion still owned by physical worker requests.
+#[derive(Debug)]
+struct CacheWorkerCharge {
+    manager: u64,
+    pool: CacheResidencyPool,
+    usage: CachePoolUsage,
+}
+
+impl CachePoolMembership {
+    fn retain_worker_usage(
+        &self,
+        usage: CachePoolUsage,
+    ) -> Result<CacheWorkerCharge, CachePoolError> {
+        let mut state = self
+            .pool
+            .state
+            .lock()
+            .map_err(|_| CachePoolError::Poisoned)?;
+        let (count, retained) = state.worker_usage.entry(self.manager).or_default();
+        *retained = retained
+            .checked_add(usage)
+            .ok_or(CachePoolError::AccountingOverflow {
+                operation: "worker retention",
+            })?;
+        *count += 1;
+        Ok(CacheWorkerCharge {
+            manager: self.manager,
+            pool: self.pool.clone(),
+            usage,
+        })
+    }
+}
+
+impl Drop for CacheWorkerCharge {
+    fn drop(&mut self) {
+        let mut state = self
+            .pool
+            .state
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        let (count, retained) = state
+            .worker_usage
+            .get_mut(&self.manager)
+            .expect("registered worker usage");
+        *retained = retained
+            .checked_sub(self.usage)
+            .expect("worker charge is owned");
+        *count -= 1;
+        if *count == 0 {
+            state.worker_usage.remove(&self.manager);
+        }
+        if !state.managers.contains_key(&self.manager) {
+            state.current = state
+                .current
+                .checked_sub(self.usage)
+                .expect("retired worker charge is owned");
+        }
     }
 }
 

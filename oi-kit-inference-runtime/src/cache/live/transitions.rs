@@ -107,17 +107,21 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
             .ok_or_else(|| CacheResidencyError::MissingResidentArrays(id.clone()))?
             .clone();
         let host_capacity = block.capacity()?;
-        let pool_admission = state.pool.reserve(CachePoolUsage {
+        let spill_usage = CachePoolUsage {
             transfer_in_flight_bytes: host_capacity,
             disk_bytes: record.bytes,
             ..CachePoolUsage::default()
-        })?;
+        };
+        let pool_admission = state.pool.reserve(spill_usage)?;
         let submission = worker.prepare_write(
             state.generation,
             directory,
             id,
             &block,
             Arc::downgrade(&self.inner.state),
+            self.inner
+                .pool_membership
+                .retain_worker_usage(spill_usage)?,
         )?;
         let ticket = submission.ticket.clone();
         let record_bytes = record.bytes;
@@ -246,9 +250,9 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
                 budget: self.options().host_budget_bytes(),
             });
         }
-        let pool_admission = state.pool.reserve(CachePoolUsage {
+        let pool_admission = state.pool.reserve_transfer(reserved_host_bytes)?;
+        let host_admission = state.pool.reserve(CachePoolUsage {
             host_bytes: reserved_host_bytes,
-            transfer_in_flight_bytes: reserved_host_bytes,
             ..CachePoolUsage::default()
         })?;
         let device = state.transfer_device.clone().unwrap_or_else(M::host_device);
@@ -257,6 +261,14 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
             arrays.clone(),
             device,
             reserved_host_bytes,
+            host_admission,
+            self.inner
+                .pool_membership
+                .retain_worker_usage(CachePoolUsage {
+                    device_bytes: record.bytes,
+                    transfer_in_flight_bytes: reserved_host_bytes,
+                    ..CachePoolUsage::default()
+                })?,
         )?;
         state
             .blocks

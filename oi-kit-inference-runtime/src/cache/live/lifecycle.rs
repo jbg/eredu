@@ -18,8 +18,14 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
         };
         let effective_queue_capacity = queue_capacity.max(1);
         let telemetry = CacheResidencyTelemetry::new(effective_queue_capacity);
-        let disk_worker = Some(Arc::new(DiskWorker::new(effective_queue_capacity)?));
-        let host_demotion_worker = Arc::new(HostDemotionWorker::new()?);
+        let (disk_worker, host_demotion_worker) = match options.worker_context() {
+            Some(context) => context.start(effective_queue_capacity)?,
+            None => {
+                let disk = DiskWorker::new(effective_queue_capacity)?;
+                let (demotion, _thread) = HostDemotionWorker::new()?;
+                (Arc::new(disk), Arc::new(demotion))
+            }
+        };
         let recent_device_blocks = options.recent_device_blocks();
         let eviction_policy = options.eviction_policy();
         let device_budget_bytes = options.device_budget_bytes();
@@ -40,8 +46,8 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
                 options,
                 state: Arc::new(Mutex::new(CacheManagerState {
                     pool,
-                    pool_manager_id: session_id,
                     usage: CachePoolUsage::default(),
+                    pool_membership: Arc::clone(&pool_membership),
                     generation: 0,
                     background_disk_error: None,
                     blocks: PageCatalog::new(eviction_policy),
@@ -57,7 +63,7 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
                     disk_budget_bytes,
                 })),
                 host_demotion_worker,
-                disk_worker,
+                disk_worker: Some(disk_worker),
                 pool_membership,
             }),
         })

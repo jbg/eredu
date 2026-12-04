@@ -33,6 +33,21 @@ pub enum LiveCacheDiskPolicy {
     },
 }
 
+/// Live bindings shared by copies of a paged policy. Only the pool participates
+/// in policy identity. Binding an execution lifetime preserves the selected limits.
+#[derive(Debug, Clone, Default)]
+struct CacheBindings {
+    pool: Option<CacheResidencyPool>,
+    workers: Option<super::live::CacheWorkerRegistration>,
+}
+
+impl PartialEq for CacheBindings {
+    fn eq(&self, other: &Self) -> bool {
+        self.pool == other.pool
+    }
+}
+impl Eq for CacheBindings {}
+
 /// Validated finite limits for block-addressable mutable state.
 #[derive(Debug, Clone, Eq, PartialEq)]
 pub struct PagedCacheOptions {
@@ -45,7 +60,7 @@ pub struct PagedCacheOptions {
     retain_discarded_for_persistence: bool,
     live_disk: LiveCacheDiskPolicy,
     sample_process: bool,
-    pool: Option<Arc<CacheResidencyPool>>,
+    bindings: Arc<CacheBindings>,
 }
 
 impl PagedCacheOptions {
@@ -81,7 +96,7 @@ impl PagedCacheOptions {
             retain_discarded_for_persistence: false,
             live_disk: LiveCacheDiskPolicy::Disabled,
             sample_process: false,
-            pool: None,
+            bindings: Arc::default(),
         })
     }
 
@@ -167,7 +182,7 @@ impl PagedCacheOptions {
                 )));
             }
         }
-        self.pool = Some(Arc::new(pool));
+        Arc::make_mut(&mut self.bindings).pool = Some(pool);
         Ok(self)
     }
 
@@ -218,7 +233,15 @@ impl PagedCacheOptions {
 
     /// Returns the explicitly attached aggregate pool, if any.
     pub fn pool(&self) -> Option<&CacheResidencyPool> {
-        self.pool.as_deref()
+        self.bindings.pool.as_ref()
+    }
+
+    pub(crate) fn bind_workers(&mut self, context: &super::live::CacheExecutionContext) {
+        Arc::make_mut(&mut self.bindings).workers = Some(context.registration());
+    }
+
+    pub(super) fn worker_context(&self) -> Option<&super::live::CacheWorkerRegistration> {
+        self.bindings.workers.as_ref()
     }
 
     /// Creates the default aggregate ownership pool for this policy.

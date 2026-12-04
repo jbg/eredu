@@ -276,12 +276,13 @@ where
     {
         use CompositePartitionPreparationError::{Architecture, Visitor};
 
+        let workers = crate::cache::live::CacheExecutionContext::default();
         let auxiliary = prediction.banks();
         let source = prediction.source().clone();
         let prediction = prediction.materialize::<R::Materializer>(
             &mut self.resources.prediction_context(source),
             |_, state| {
-                    crate::state::allocate_selected_prediction_state::<B, R::Materializer>(state)
+                    crate::state::allocate_selected_prediction_state::<B, R::Materializer>(state, &workers)
                 },
         ).map_err(|error| Visitor(oi_kit_inference_core::BackendFailure::from_error(error)
             .with_operation("composite partition prediction preparation").into()))?;
@@ -301,7 +302,7 @@ where
         let bound = assemble(&self.resources, self.communication, prepared, target_source, mechanisms, crate::ReplicatedWeightOptions { supplementary: residency, ignored_sources }, (provider, banks))
             .map_err(Visitor)?;
         let (selected, capability) = binding.into_parts();
-        let bound = bound.install_prediction::<R::Materializer, _>(
+        let bound = bound.with_prediction_workers(Some(workers)).install_prediction::<R::Materializer, _>(
             SelectedPrediction { extension: prediction, selected }, capability,
         ).map_err(|error| Visitor(oi_kit_inference_core::BackendFailure::from_error(error).into()))?;
         Ok(bound.install())

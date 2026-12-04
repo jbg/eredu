@@ -37,15 +37,19 @@ pub(super) enum DiskTask<M: LiveCacheBackend> {
         directory: PathBuf,
         block: HostCacheBlock<M>,
         commit: DiskWriteCommit<M>,
+        worker_charge: CacheWorkerCharge,
     },
     Read {
         location: DiskLocation,
         representation: CacheRepresentation,
         shapes: [Vec<i32>; 2],
         dtypes: [String; 2],
+        host_admission: CachePoolReservation,
+        transfer: Arc<CachePoolReservation>,
     },
     #[cfg(test)]
     PauseWrite {
+        block: HostCacheBlock<M>,
         started: mpsc::Sender<()>,
         release: mpsc::Receiver<()>,
         commit: DiskWriteCommit<M>,
@@ -264,6 +268,7 @@ impl<M: LiveCacheBackend> DiskWorker<M> {
         id: &CacheBlockId,
         block: &HostCacheBlock<M>,
         state: Weak<Mutex<CacheManagerState<M>>>,
+        worker_charge: CacheWorkerCharge,
     ) -> Result<DiskSubmission<M>, CacheResidencyError> {
         let reservation_id = NEXT_HOST_WRITE_RESERVATION_ID.fetch_add(1, Ordering::Relaxed);
         self.prepare_with_write_reservation(
@@ -275,6 +280,7 @@ impl<M: LiveCacheBackend> DiskWorker<M> {
             DiskTask::Write {
                 directory: directory.to_path_buf(),
                 block: block.clone(),
+                worker_charge,
                 commit: DiskWriteCommit {
                     state,
                     key: CacheIoOperationKey {
@@ -296,6 +302,8 @@ impl<M: LiveCacheBackend> DiskWorker<M> {
         id: &CacheBlockId,
         location: &DiskLocation,
         record: &CacheBlockRecord<M>,
+        host_admission: CachePoolReservation,
+        transfer: Arc<CachePoolReservation>,
     ) -> Result<DiskSubmission<M>, CacheResidencyError> {
         self.prepare(
             CacheIoOperationKey {
@@ -308,6 +316,8 @@ impl<M: LiveCacheBackend> DiskWorker<M> {
                 representation: id.representation,
                 shapes: record.shapes.clone(),
                 dtypes: record.dtypes.clone(),
+                host_admission,
+                transfer,
             },
         )
     }
@@ -325,6 +335,7 @@ pub(super) fn execute_disk_task<M: LiveCacheBackend>(
             directory,
             block,
             commit,
+            worker_charge,
         } => {
             let staged = catch_unwind(AssertUnwindSafe(|| {
                 let views = host_cache_tensors::<M>(&block)?;
@@ -337,18 +348,30 @@ pub(super) fn execute_disk_task<M: LiveCacheBackend>(
                 ))
             });
             drop(block);
-            commit.complete(staged)
+            let result = commit.complete(staged);
+            drop(commit);
+            drop(worker_charge);
+            result
         }
         DiskTask::Read {
             location,
             representation,
             shapes,
             dtypes,
-        } => load_host_cache_block_direct::<M>(&location, representation, &shapes, &dtypes)
-            .map(DiskResult::Read)
-            .map_err(Arc::new),
+            host_admission,
+            transfer,
+        } => {
+            let result =
+                load_host_cache_block_direct::<M>(&location, representation, &shapes, &dtypes)
+                    .and_then(|block| block.charge(host_admission))
+                    .map(DiskResult::Read)
+                    .map_err(Arc::new);
+            drop(transfer);
+            result
+        }
         #[cfg(test)]
         DiskTask::PauseWrite {
+            block,
             started,
             release,
             commit,
@@ -356,6 +379,7 @@ pub(super) fn execute_disk_task<M: LiveCacheBackend>(
         } => {
             let _ = started.send(());
             let _ = release.recv();
+            drop(block);
             commit.complete(Ok(staged))
         }
     };

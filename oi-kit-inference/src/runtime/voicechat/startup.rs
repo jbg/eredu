@@ -151,9 +151,8 @@ impl PreparedVoiceChatSession<'_> {
             })
             .map_err(VoiceChatStartError::Backend)?
             .0;
-        let backbone_cache = selection
-            .backbone
-            .create_live_cache::<M::CacheBackend>()
+        let backbone_cache = execution
+            .open_live_cache::<M::CacheBackend>(selection.backbone)
             .map_err(VoiceChatStartError::Backend)?;
         let backbone = oi_kit_inference_runtime::state::HybridState::allocate_layers(
             &backbone_plan,
@@ -163,9 +162,8 @@ impl PreparedVoiceChatSession<'_> {
         )
         .map_err(BackendFailure::from_error)
         .map_err(VoiceChatStartError::Backend)?;
-        let tts_cache = selection
-            .tts
-            .create_live_cache::<M::CacheBackend>()
+        let tts_cache = execution
+            .open_live_cache::<M::CacheBackend>(selection.tts)
             .map_err(VoiceChatStartError::Backend)?;
         let tts = oi_kit_inference_runtime::state::KeyValueState::allocate_layers(
             &tts_plan, tts_cache, None, 0,

@@ -201,7 +201,6 @@ impl<M: LiveCacheBackend> PageCatalog<M> {
 #[derive(Debug)]
 pub(super) struct CacheManagerState<M: LiveCacheBackend> {
     pub(super) pool: CacheResidencyPool,
-    pub(super) pool_manager_id: u64,
     pub(super) usage: CachePoolUsage,
     pub(super) generation: u64,
     pub(super) background_disk_error: Option<Arc<CacheResidencyError>>,
@@ -216,6 +215,8 @@ pub(super) struct CacheManagerState<M: LiveCacheBackend> {
     pub(super) device_budget_bytes: u64,
     pub(super) host_budget_bytes: u64,
     pub(super) disk_budget_bytes: Option<u64>,
+    // Last so the catalog releases its physical storage before its pool contribution.
+    pub(super) pool_membership: Arc<CachePoolMembership>,
 }
 
 impl<M: LiveCacheBackend> CacheManagerState<M> {

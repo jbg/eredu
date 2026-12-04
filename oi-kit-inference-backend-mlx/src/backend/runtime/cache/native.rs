@@ -171,6 +171,10 @@ impl LiveCacheBackend for MlxCacheBackend {
         tensors: [&Array; N],
         queue: &Stream,
     ) -> Result<[Self::Host; N], BackendFailure> {
+        use oi_kit_inference_core::cache::mechanisms::{
+            CacheReadSubmission, LiveCacheReadSubmissionBackend,
+        };
+        let scope = Self::begin_cache_read(queue, tensors.map(Clone::clone))?;
         let mut transfers = Vec::with_capacity(N);
         let mut failure = None;
         for tensor in tensors {
@@ -191,12 +195,19 @@ impl LiveCacheBackend for MlxCacheBackend {
                 }
             }
         }
-        match failure {
-            Some(error) => Err(BackendFailure::from_error(error)),
-            None => Ok(buffers
-                .try_into()
-                .expect("one host buffer per submitted tensor")),
+        // A synchronized copy's native submission record still owns its
+        // CopyToHostTransfer primitive and therefore the Metal/pinned allocation.
+        // Retire terminal records on their submitting thread before publishing.
+        let settled = scope.settle();
+        let reclaimed = safemlx::reclaim_terminal_submission_resources();
+        if let Some(error) = failure {
+            return Err(BackendFailure::from_error(error));
         }
+        settled?;
+        reclaimed.map_err(BackendFailure::from_error)?;
+        Ok(buffers
+            .try_into()
+            .expect("one host buffer per submitted tensor"))
     }
 
     fn copy_to_device<const N: usize>(

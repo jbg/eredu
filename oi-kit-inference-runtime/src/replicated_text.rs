@@ -3671,6 +3671,15 @@ pub struct SelectedStateRealization {
 }
 
 impl SelectedStateRealization {
+    pub(crate) fn bind_cache_workers(
+        &mut self,
+        context: &crate::cache::live::CacheExecutionContext,
+    ) {
+        if let CacheResidencyPolicy::Paged(options) = &mut self.policy {
+            options.bind_workers(context);
+        }
+    }
+
     /// Complete retained stream bindings; native construction cannot replace them.
     pub fn append_streams(
         &self,
@@ -4214,6 +4223,13 @@ impl SelectedReplicatedTextRealization {
     pub const fn residency(&self) -> LayerWeightResidency {
         self.residency
     }
+    pub(crate) fn bind_cache_workers(
+        &mut self,
+        context: &crate::cache::live::CacheExecutionContext,
+    ) {
+        self.state.bind_cache_workers(context);
+    }
+
     /// Returns the authoritative selected mutable-state realization.
     pub const fn state(&self) -> &SelectedStateRealization {
         &self.state

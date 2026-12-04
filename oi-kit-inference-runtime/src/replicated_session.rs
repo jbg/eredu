@@ -1169,6 +1169,8 @@ where
     A::Error: std::fmt::Display,
     M::PolicyError: std::fmt::Display,
 {
+    // Close admission and join before native execution resources begin retiring.
+    _cache_workers: crate::cache::live::CacheExecutionContext,
     selected: SelectedReplicatedTextRealization,
     selected_state: SessionStateRealization,
     execution: D::Runtime,
@@ -1206,6 +1208,7 @@ pub enum SessionStateRealization {
 /// The shared session consumes this value so partition execution reuses the ordinary
 /// checkpoint, rollback, reset, observation, publication, and reporting lifecycle.
 pub struct PreparedPartitionedSessionRuntime<R, S> {
+    cache_workers: crate::cache::live::CacheExecutionContext,
     selected: SelectedReplicatedTextRealization,
     parameters: std::sync::Arc<crate::ArchitectureParameterDescription>,
     parameter_metadata: Option<ReplicatedParameterMetadata>,
@@ -1566,7 +1569,7 @@ where
 #[allow(clippy::too_many_arguments)]
 pub fn prepare_partitioned_session_runtime_with_exclusions<A, B, R, S, G, W, E, F>(
     architecture: A,
-    selected: SelectedReplicatedTextRealization,
+    mut selected: SelectedReplicatedTextRealization,
     partition: ArchitecturePartition<G, W>,
     communication: CommunicationManifest,
     expected_tasks: Option<&[ReplicatedTextMaterializationTask]>,
@@ -1587,6 +1590,8 @@ where
         &<B::Tensor as Tensor>::Context,
     ) -> Result<(R, S), E>,
 {
+    let cache_workers = crate::cache::live::CacheExecutionContext::default();
+    selected.bind_cache_workers(&cache_workers);
     partition
         .validate_architecture::<B, S, A>(&architecture)
         .map_err(|error| PartitionedSessionPreparationError::Contract(error.to_string()))?;
@@ -1680,6 +1685,7 @@ where
         _ => {}
     }
     Ok(PreparedPartitionedSessionRuntime {
+        cache_workers,
         selected,
         parameters: std::sync::Arc::new(parameters),
         parameter_metadata,
@@ -2353,8 +2359,10 @@ where
     M::PolicyError: std::fmt::Display,
     M::Error: std::fmt::Display,
 {
-    let (selected, tasks, addressable_parameters, prompt_cache_identity, output_selection) =
+    let (mut selected, tasks, addressable_parameters, prompt_cache_identity, output_selection) =
         prepared.into_parts();
+    let cache_workers = crate::cache::live::CacheExecutionContext::default();
+    selected.bind_cache_workers(&cache_workers);
     let invocations = architecture
         .execution_unit_storage_map()
         .map_err(|error| ReplicatedTextSessionError::Contract(error.to_string()))?;
@@ -2458,6 +2466,7 @@ where
         }
     };
     Ok(ReplicatedTextSession {
+        _cache_workers: cache_workers,
         selected,
         selected_state,
         execution,
@@ -2506,6 +2515,7 @@ where
     M::Error: std::fmt::Display,
 {
     let PreparedPartitionedSessionRuntime {
+        cache_workers,
         selected,
         parameters,
         parameter_metadata,
@@ -2579,6 +2589,7 @@ where
         },
     };
     Ok(ReplicatedTextSession {
+        _cache_workers: cache_workers,
         selected,
         selected_state,
         execution: runtime,
