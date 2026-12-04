@@ -206,7 +206,7 @@ pub(crate) fn project_decoded_tiles(
     mut decode: impl FnMut(std::ops::Range<usize>) -> candle_core::Result<NativeTensor>,
 ) -> candle_core::Result<NativeTensor> {
     project_row_tiles(input, rows, columns, |flat, range| {
-        flat.matmul(&decode(range)?.t()?)
+        crate::matmul::native_projection(flat, &decode(range)?)
     })
 }
 
@@ -519,11 +519,12 @@ impl PackedMatrix {
             GgmlType::Q4K | GgmlType::Q5K | GgmlType::Q6K => arm_k,
             _ => false,
         };
+        let scalar = crate::float_cpu::scalar_projections();
         if ordered_dot {
-            self.packed_matmul(input, weight, matrix_tiles)
-        } else {
-            input.apply_op1_no_bwd(&self.native_weights(weight, self.rows)?)
+            return self.packed_matmul(input, weight, matrix_tiles && !scalar);
         }
+        let weights = self.native_weights(weight, self.rows)?;
+        crate::matmul::project_native_rows(input, self.rows, |rows| rows.apply_op1_no_bwd(&weights))
     }
 
     fn reference_packed_matmul(

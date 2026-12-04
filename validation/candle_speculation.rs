@@ -1,23 +1,26 @@
 //! Released Candle acceptance for one tokenizer-compatible target and draft.
 use oi_kit_inference::api::{
-    inspect_artifact, ArtifactSource, GenerationControlOptions, GenerationRequest, OutputMode,
-    PreparedChatGenerationSettings, PreparedChatInput, PreparedTextModel, TextModelOptions,
+    inspect_artifact, ArtifactSource, GenerationControlOptions, GenerationRequest, GenerationStep,
+    ObservedGenerationEvent, OutputMode, PreparedChatGenerationSettings, PreparedChatInput,
+    PreparedTextModel, TextModelOptions,
 };
 use oi_kit_inference::runtime::chat::ChatTemplateRequest;
 use oi_kit_inference_backend_candle::CandleBackendFactory;
 use oi_kit_inference_core::{
     capture::{
-        CaptureLimitPolicy, CaptureLimits, CaptureOutcome, CapturePlan, CaptureProvenance,
-        CaptureSelection, CaptureTransform, CaptureUsage, CAPTURE_SCHEMA_VERSION,
+        CaptureLimitPolicy, CaptureLimits, CaptureOutcome, CapturePayload, CapturePlan,
+        CaptureProvenance, CaptureSelection, CaptureTransform, CaptureUsage, CapturedStep,
+        CAPTURE_SCHEMA_VERSION,
     },
     decoding::{DecodingMode, SpeculationOptions, SpeculationOptionsRequest},
     execution_control::SnapshotLimits,
+    speculative::SpeculativeCaptureRole,
     DevicePlan, DraftPlacementPlan, DraftingPlan, ExecutionPlan, GenerationConfigOverrides,
     ResidencyPlan, SpeculativeDraft,
 };
 use std::num::NonZeroUsize;
 
-fn capture_plan() -> CapturePlan {
+fn capture_plan(token_ids: &[u32]) -> CapturePlan {
     let per_step = CaptureUsage {
         captures: 16,
         retained_bytes: 16 << 20,
@@ -42,7 +45,7 @@ fn capture_plan() -> CapturePlan {
                 slices: vec![],
                 transform: CaptureTransform::TokenScores {
                     position: None,
-                    token_ids: vec![6403],
+                    token_ids: token_ids.to_vec(),
                 },
             },
         ],
@@ -60,15 +63,34 @@ fn capture_plan() -> CapturePlan {
     }
 }
 
+fn scores(step: &CapturedStep) -> Vec<CapturePayload> {
+    assert_eq!(step.records.len(), 2);
+    step.records
+        .iter()
+        .map(|record| {
+            record
+                .payload
+                .clone()
+                .expect("expected captured target scores")
+        })
+        .collect()
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let mut paths = std::env::args_os().skip(1);
-    let target = inspect_artifact(&ArtifactSource::new(paths.next().unwrap()))?;
-    let draft_path = paths
+    let mut paths = std::env::args_os().skip(1).peekable();
+    let qwen_self = paths.next_if(|arg| arg == "--qwen-self").is_some();
+    let target_path = paths.next().expect("target artifact path");
+    let target = inspect_artifact(&ArtifactSource::new(&target_path))?;
+    let draft_path = if qwen_self {
+        target_path
+    } else {
+        paths.next().expect("draft artifact path")
+    }
+    .into_string()
+    .expect("draft path is UTF-8");
+    let target_device = paths
         .next()
-        .unwrap()
-        .into_string()
-        .expect("draft path is UTF-8");
-    let target_device = paths.next().map(|device| device.into_string().expect("UTF-8 device"));
+        .map(|device| device.into_string().expect("UTF-8 device"));
     let device = DevicePlan::new("candle", target_device.as_deref().unwrap_or("cpu:0"))?;
     let placement = match paths.next() {
         Some(draft_device) => DraftPlacementPlan::Device {
@@ -103,7 +125,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         ..Default::default()
     }
     .try_into()?;
-    for (do_sample, seed) in [(false, 12), (true, 12), (true, 949)] {
+    let (max_tokens, selected_ids, runs): (_, &[u32], &[_]) = if qwen_self {
+        (40, &[279, 358], &[(false, 12)])
+    } else {
+        (10, &[6403], &[(false, 12), (true, 12), (true, 949)])
+    };
+    let retained_bytes = if qwen_self { 1 << 30 } else { 128 << 20 };
+    for &(do_sample, seed) in runs {
         let settings = PreparedChatGenerationSettings {
             seed,
             overrides: GenerationConfigOverrides {
@@ -112,7 +140,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 top_k: Some(32),
                 top_p: Some(0.91),
                 min_p: Some(0.05),
-                max_new_tokens: Some(10),
+                max_new_tokens: Some(max_tokens),
                 ..Default::default()
             },
             ..Default::default()
@@ -128,6 +156,39 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         };
         target.reset()?;
         let baseline = target.session().generate(request(settings))?;
+        let mut baseline_scores = Vec::new();
+        if qwen_self {
+            target.reset()?;
+            let observed = target.session().generate_observed(
+                request(settings),
+                GenerationControlOptions {
+                    capture: capture_plan(selected_ids),
+                    ..Default::default()
+                },
+                |step| {
+                    let GenerationStep::Ordinary(records) = step else {
+                        panic!("expected target-only decode")
+                    };
+                    for record in records {
+                        match record.generation.event {
+                            ObservedGenerationEvent::Token {
+                                captures: Some(c), ..
+                            }
+                            | ObservedGenerationEvent::Progress {
+                                captures: Some(c), ..
+                            } => {
+                                assert_eq!(c.prediction_index as usize, baseline_scores.len());
+                                baseline_scores.push(scores(&c));
+                            }
+                            _ => {}
+                        }
+                    }
+                    std::ops::ControlFlow::Continue(())
+                },
+            )?;
+            assert_eq!(observed.token_ids, baseline.token_ids);
+            assert_eq!(baseline_scores.len(), max_tokens);
+        }
         let settings = PreparedChatGenerationSettings {
             decoding_mode: Some(DecodingMode::SelfSpeculation(spec)),
             ..settings
@@ -138,8 +199,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .generate(request(settings))?;
         let mut captures = 0;
         let charge = std::cell::Cell::new(0);
-        let record = |step: oi_kit_inference::api::ControlledSpeculativeStep| {
+        let mut score_rows = 0;
+        let mut record = |step: oi_kit_inference::api::ControlledSpeculativeStep,
+                          first_pass: bool| {
             for capture in step.captures {
+                if qwen_self && first_pass && capture.role == SpeculativeCaptureRole::Target {
+                    assert_eq!(capture.position as usize, score_rows);
+                    assert_eq!(
+                        scores(&capture.capture),
+                        baseline_scores[score_rows],
+                        "target prediction {score_rows}"
+                    );
+                    score_rows += 1;
+                }
                 assert!(capture.capture.cumulative_usage.captures >= charge.get());
                 charge.set(capture.capture.cumulative_usage.captures);
                 assert!(capture.capture.records.iter().all(|record| {
@@ -157,12 +229,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .with_controlled(
                 request(settings),
                 GenerationControlOptions {
-                    capture: capture_plan(),
+                    capture: capture_plan(selected_ids),
                     speculative_snapshots: Some(SnapshotLimits {
                         max_snapshots: 2,
                         max_branches: 1,
-                        retained_bytes: 128 << 20,
-                        cumulative_copy_bytes: 512 << 20,
+                        retained_bytes,
+                        cumulative_copy_bytes: 4 * retained_bytes,
                     }),
                     ..Default::default()
                 },
@@ -171,17 +243,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     let step = session.step()?.unwrap();
                     assert!(!step.committed_token_ids.is_empty());
                     assert!(!step.captures.is_empty());
-                    captures = record(step);
+                    captures = record(step, true);
                     assert!(session.can_snapshot(), "{:?}", session.snapshot_support());
                     let saved = session.snapshot()?;
                     while let Some(step) = session.step()? {
-                        captures = record(step);
+                        captures = record(step, true);
                     }
                     let tokens = session.token_ids().to_vec();
                     let charge = session.snapshot_usage().cumulative_copy_bytes;
                     session.restore(&saved)?;
                     while let Some(step) = session.step()? {
-                        captures = record(step);
+                        captures = record(step, false);
                     }
                     assert_eq!(session.token_ids(), tokens);
                     assert!(session.snapshot_usage().cumulative_copy_bytes > charge);
@@ -193,7 +265,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     let token = if tokens[next] == 504 { 2644 } else { 504 };
                     session.force_next_token(token)?;
                     while let Some(step) = session.step()? {
-                        captures = record(step);
+                        captures = record(step, false);
                     }
                     assert_eq!(session.token_ids()[next], token);
                     session.exchange(&branch)?;
@@ -202,7 +274,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 },
             )?;
         assert_eq!(ordinary.token_ids, controlled.token_ids);
-        assert_eq!(ordinary.token_ids.len(), 10);
+        assert_eq!(ordinary.token_ids.len(), max_tokens);
         if !do_sample {
             assert_eq!(ordinary.token_ids, baseline.token_ids);
         }
@@ -214,10 +286,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .expect("drafting metrics");
         assert_eq!(stats.execution_topology(), topology);
         assert_eq!(
-            controlled.stats().drafting.as_ref().unwrap().execution_topology(),
+            controlled
+                .stats()
+                .drafting
+                .as_ref()
+                .unwrap()
+                .execution_topology(),
             topology,
         );
-        if !do_sample {
+        if qwen_self {
+            assert_eq!(score_rows, max_tokens);
+            assert!(stats.accept_lens().contains(&3));
+            assert_eq!(stats.accepted_tokens(), stats.draft_tokens());
+        } else if !do_sample {
             assert!(stats.accepted_tokens() > 0 && stats.accepted_tokens() < stats.draft_tokens());
         }
         if !do_sample {

@@ -23,6 +23,7 @@ impl OrderedCpuMode {
 #[derive(Default)]
 pub(super) struct OrderedCpuAttention {
     mode: OrderedCpuMode,
+    scalar_projections: bool,
     end: usize,
     pass: usize,
     frontier: i64,
@@ -37,6 +38,7 @@ impl OrderedCpuAttention {
     pub(super) fn new(mode: OrderedCpuMode, end: usize) -> Self {
         Self {
             mode,
+            scalar_projections: crate::float_cpu::scalar_projections(),
             end,
             ..Default::default()
         }
@@ -62,7 +64,7 @@ impl OrderedCpuAttention {
 
     fn lanes(&self) -> usize {
         match self.mode {
-            OrderedCpuMode::ArmFloat if self.shape[2] < 4 => 16,
+            OrderedCpuMode::ArmFloat if self.scalar_projections || self.shape[2] < 4 => 16,
             OrderedCpuMode::ArmFloat => 4,
             OrderedCpuMode::Bfloat16 => self.value_reduction().lanes(),
         }
