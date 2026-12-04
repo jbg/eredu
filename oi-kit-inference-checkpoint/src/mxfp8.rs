@@ -4,6 +4,19 @@ use std::ops::Range;
 
 const BLOCK_COLUMNS: usize = 32;
 
+// Nonfinite encodings propagate through scaling to the same per-column check as overflow.
+const E4M3FN: [f32; 256] = {
+    let mut values = [f32::NAN; 256];
+    let mut i = 0;
+    while i < values.len() {
+        if let Some(value) = decode_e4m3fn(i as u8) {
+            values[i] = value;
+        }
+        i += 1;
+    }
+    values
+};
+
 /// A row-major E4M3FN matrix with one E8M0 scale byte per 32 columns.
 ///
 /// For a bank of experts, each expert is an independent matrix with the same
@@ -109,7 +122,7 @@ impl MxFp8MatrixFormat {
                         row,
                         column: column + offset,
                     };
-                    let value = decode_e4m3fn(bits).ok_or_else(error)? * multiplier;
+                    let value = E4M3FN[usize::from(bits)] * multiplier;
                     if !value.is_finite() {
                         return Err(error());
                     }
@@ -122,17 +135,17 @@ impl MxFp8MatrixFormat {
 }
 
 /// Decodes a finite E4M3FN scalar, preserving its sign including signed zero.
-pub(crate) fn decode_e4m3fn(bits: u8) -> Option<f32> {
+pub(crate) const fn decode_e4m3fn(bits: u8) -> Option<f32> {
     let magnitude = bits & 0x7f;
     if magnitude == 0x7f {
         return None;
     }
     let exponent = magnitude >> 3;
-    let fraction = f32::from(magnitude & 7);
+    let fraction = (magnitude & 7) as f32;
     let value = if exponent == 0 {
         fraction * (1.0 / 512.0)
     } else {
-        (1.0 + fraction / 8.0) * f32::from_bits((u32::from(exponent) + 120) << 23)
+        (1.0 + fraction / 8.0) * f32::from_bits((exponent as u32 + 120) << 23)
     };
     Some(if bits & 0x80 == 0 { value } else { -value })
 }
