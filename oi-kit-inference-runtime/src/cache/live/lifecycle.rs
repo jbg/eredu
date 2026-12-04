@@ -388,12 +388,39 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
         prefix_tokens: i64,
     ) -> Result<Vec<CacheBlockId>, CacheResidencyError> {
         let state = self.lock()?;
-        Ok(state
-            .blocks
-            .stream_before(self.session_id, layer, representation, visible_end)
-            .filter(|(id, _)| id.end > visible_start || id.start < prefix_tokens)
-            .map(|(id, _)| id.clone())
-            .collect())
+        let catalog = &state.blocks;
+        if visible_start <= prefix_tokens.max(0) {
+            return Ok(catalog
+                .stream_before(self.session_id, layer, representation, visible_end)
+                .map(|(id, _)| id.clone())
+                .collect());
+        }
+        let mut ids = Vec::new();
+        if prefix_tokens > 0 {
+            ids.extend(
+                catalog
+                    .stream_before(
+                        self.session_id,
+                        layer,
+                        representation,
+                        prefix_tokens.min(visible_end),
+                    )
+                    .map(|(id, _)| id.clone()),
+            );
+        }
+        ids.extend(
+            catalog
+                .stream_overlapping(
+                    self.session_id,
+                    layer,
+                    representation,
+                    visible_start,
+                    visible_end,
+                )
+                .filter(|(id, _)| id.start >= prefix_tokens)
+                .map(|(id, _)| id.clone()),
+        );
+        Ok(ids)
     }
 
     /// Catalogs only blocks intersecting sorted selected positions. The returned
@@ -407,10 +434,11 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
         let state = self.lock()?;
         Ok(state
             .blocks
-            .stream_before(
+            .stream_overlapping(
                 self.session_id,
                 layer,
                 representation,
+                positions.first().copied().map_or(0, i64::from),
                 positions.last().map_or(0, |p| i64::from(*p) + 1),
             )
             .filter(|(id, _)| {

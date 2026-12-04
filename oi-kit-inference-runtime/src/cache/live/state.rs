@@ -76,6 +76,8 @@ impl<M: LiveCacheBackend> CacheBlockRecord<M> {
 #[derive(Debug)]
 pub(super) struct PageCatalog<M: LiveCacheBackend> {
     records: BTreeMap<CacheBlockId, CacheBlockRecord<M>>,
+    // Upper bound on the length of any retained interval, including imported pages.
+    max_span: i64,
     pub(super) lifecycle: CacheBlockLifecycle,
     demotions: BTreeSet<CacheBlockId>,
     disk_io: BTreeSet<CacheBlockId>,
@@ -94,6 +96,7 @@ impl<M: LiveCacheBackend> PageCatalog<M> {
     pub(super) fn new(policy: CacheEvictionPolicy) -> Self {
         Self {
             records: BTreeMap::new(),
+            max_span: 1,
             lifecycle: CacheBlockLifecycle::with_eviction_policy(policy),
             demotions: BTreeSet::new(),
             disk_io: BTreeSet::new(),
@@ -109,19 +112,45 @@ impl<M: LiveCacheBackend> PageCatalog<M> {
         representation: CacheRepresentation,
         end: i64,
     ) -> impl Iterator<Item = (&CacheBlockId, &CacheBlockRecord<M>)> {
+        self.stream_starting_in(session_id, layer, representation, 0, end)
+    }
+
+    fn stream_starting_in(
+        &self,
+        session_id: u64,
+        layer: usize,
+        representation: CacheRepresentation,
+        start: i64,
+        end: i64,
+    ) -> impl Iterator<Item = (&CacheBlockId, &CacheBlockRecord<M>)> {
+        let end = end.max(0);
         let first = CacheBlockId {
             session_id,
             global_layer: layer,
             representation,
-            start: 0,
+            start: start.clamp(0, end),
             end: 0,
             rank: None,
         };
         let limit = CacheBlockId {
-            start: end.max(0),
+            start: end,
             ..first.clone()
         };
         self.records.range(first..limit)
+    }
+
+    /// Ordered pages ending after `start` and starting before `end`.
+    pub(super) fn stream_overlapping(
+        &self,
+        session_id: u64,
+        layer: usize,
+        representation: CacheRepresentation,
+        start: i64,
+        end: i64,
+    ) -> impl Iterator<Item = (&CacheBlockId, &CacheBlockRecord<M>)> {
+        let earliest = start.saturating_sub(self.max_span - 1);
+        self.stream_starting_in(session_id, layer, representation, earliest, end)
+            .filter(move |(id, _)| id.end > start)
     }
 
     pub(super) fn charge(&self) -> ResidencyBytes {
@@ -190,6 +219,7 @@ impl<M: LiveCacheBackend> PageCatalog<M> {
     ) -> Option<CacheBlockRecord<M>> {
         let next = record.physical.phase();
         let charge = record.observation().charge();
+        self.max_span = self.max_span.max(id.end - id.start);
         let old = self.records.insert(id.clone(), record);
         if let Some(record) = &old {
             self.bytes.subtract(record.observation().charge());
@@ -215,6 +245,7 @@ impl<M: LiveCacheBackend> PageCatalog<M> {
             self.lifecycle.set_eviction_tier(id, None);
         }
         self.records.clear();
+        self.max_span = 1;
         self.demotions.clear();
         self.disk_io.clear();
         self.bytes = ResidencyBytes::default();
