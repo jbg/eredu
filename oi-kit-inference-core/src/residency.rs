@@ -9,7 +9,7 @@
 use serde::{de::Error as _, Deserialize, Deserializer, Serialize};
 use std::{
     borrow::Cow,
-    collections::{BTreeMap, BTreeSet},
+    collections::{BTreeMap, BTreeSet, BinaryHeap},
     fmt,
     time::Duration,
 };
@@ -1578,35 +1578,17 @@ impl ResidencyLedger {
                 },
             )?;
             let required_release = needed.saturating_sub(budget);
-            let mut releasable = 0u64;
             if required_release != 0 {
-                for victim in self.eviction_candidates(tier, protected) {
-                    let bytes = self
-                        .units
-                        .get(&victim)
-                        .and_then(|unit| unit.copy(tier))
-                        .ok_or_else(|| inconsistent(&victim, tier, "capacity eviction planning"))?
-                        .bytes;
-                    releasable = releasable.checked_add(bytes).ok_or(
-                        ResidencyLedgerError::ArithmeticOverflow {
-                            context: "eviction capacity planning",
-                        },
-                    )?;
-                    victims.push(victim);
-                    if releasable >= required_release {
-                        break;
-                    }
-                }
-                if releasable < required_release {
-                    return Err(ResidencyLedgerError::BudgetExhausted {
+                victims = self
+                    .eviction_victims(tier, protected, required_release)
+                    .ok_or_else(|| ResidencyLedgerError::BudgetExhausted {
                         requested: requests[0].0.clone(),
                         tier,
                         required_bytes: total_required,
                         budget_bytes: budget,
                         resident_bytes: self.tier_bytes(tier),
                         blocking_units: self.blockers(tier, protected),
-                    });
-                }
+                    })?;
             }
         }
 
@@ -1989,41 +1971,59 @@ impl ResidencyLedger {
         self.telemetry.resident_bytes.get(tier)
     }
 
-    fn eviction_candidates(
+    fn eviction_victims(
         &self,
         tier: MemoryTier,
         protected: &BTreeSet<OffloadUnitId>,
-    ) -> Vec<OffloadUnitId> {
-        let mut candidates = self
-            .units
-            .values()
-            .filter_map(|unit| {
-                let copy = unit.copy(tier)?;
-                if copy.lifecycle != CopyLifecycle::Resident
-                    || unit.spec.policy() == ResidencyPolicy::Pinned
-                    || copy.pins != 0
-                    || protected.contains(unit.spec.id())
-                    || self
-                        .active_windows
-                        .get(&tier)
-                        .is_some_and(|window| window.contains(unit.spec.id()))
-                {
-                    return None;
+        required: u64,
+    ) -> Option<Vec<OffloadUnitId>> {
+        let active = self.active_windows.get(&tier);
+        let mut victims = BinaryHeap::new();
+        let mut bytes = 0;
+        for unit in self.units.values() {
+            let Some(copy) = unit.copy(tier) else {
+                continue;
+            };
+            let id = unit.spec.id();
+            if copy.lifecycle != CopyLifecycle::Resident
+                || copy.pins != 0
+                || protected.contains(id)
+                || active.is_some_and(|window| window.contains(id))
+            {
+                continue;
+            }
+            let priority = match unit.spec.policy() {
+                ResidencyPolicy::Windowed => 0u8,
+                ResidencyPolicy::Cacheable => 1,
+                ResidencyPolicy::Pinned => continue,
+            };
+            let frequency = match self.plan.config().eviction_policy() {
+                CacheEvictionPolicy::LeastRecentlyUsed => 0,
+                CacheEvictionPolicy::LeastFrequentlyUsed => copy.frequency,
+            };
+            let candidate = (priority, frequency, copy.last_used, id, copy.bytes);
+            // Keep the shortest prefix of eviction order that covers the deficit.
+            // The heap exposes the least preferred victim for pruning.
+            if bytes >= required && victims.peek().is_some_and(|last| candidate >= *last) {
+                continue;
+            }
+            victims.push(candidate);
+            bytes += copy.bytes;
+            while let Some(&(_, _, _, _, last_bytes)) = victims.peek() {
+                if bytes - last_bytes < required {
+                    break;
                 }
-                let priority = match unit.spec.policy() {
-                    ResidencyPolicy::Windowed => 0u8,
-                    ResidencyPolicy::Cacheable => 1u8,
-                    ResidencyPolicy::Pinned => return None,
-                };
-                let frequency = match self.plan.config().eviction_policy() {
-                    CacheEvictionPolicy::LeastRecentlyUsed => 0,
-                    CacheEvictionPolicy::LeastFrequentlyUsed => copy.frequency,
-                };
-                Some((priority, frequency, copy.last_used, unit.spec.id().clone()))
-            })
-            .collect::<Vec<_>>();
-        candidates.sort();
-        candidates.into_iter().map(|(_, _, _, id)| id).collect()
+                victims.pop();
+                bytes -= last_bytes;
+            }
+        }
+        (bytes >= required).then(|| {
+            victims
+                .into_sorted_vec()
+                .into_iter()
+                .map(|(_, _, _, id, _)| id.clone())
+                .collect()
+        })
     }
 
     fn blockers(
