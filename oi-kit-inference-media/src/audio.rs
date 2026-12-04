@@ -303,7 +303,13 @@ fn extract_log_mel_enabled(
         ));
     }
     let window = periodic_hann(config.frame_length);
-    let mel_filters = htk_mel_filters(config, clamped);
+    let weights = htk_mel_filters(config, clamped);
+    let frequency_bins = config.fft_length / 2 + 1;
+    let mel_filters = if clamped {
+        mel_filters::MelFilters::from_groups_of_four(weights, frequency_bins)
+    } else {
+        mel_filters::MelFilters::from_dense(weights, frequency_bins)
+    };
     let twiddles = clamped.then(|| {
         (0..config.fft_length / 2)
             .map(|bin| {
@@ -312,7 +318,6 @@ fn extract_log_mel_enabled(
             })
             .collect::<Vec<_>>()
     });
-    let frequency_bins = config.fft_length / 2 + 1;
     let mut planner = FftPlanner::<f32>::new();
     let fft = planner.plan_fft_forward(config.fft_length);
     let mut spectrum = vec![Complex32::default(); config.fft_length];
@@ -347,24 +352,18 @@ fn extract_log_mel_enabled(
                 value.norm()
             }
         }));
-        for (mel, filter) in mel_filters.chunks_exact(frequency_bins).enumerate() {
-            let weighted = magnitudes
-                .iter()
-                .zip(filter)
-                .map(|(value, weight)| value * weight);
-            values[frame * config.mel_bins + mel] = if clamped {
-                let mut weighted = weighted;
-                let mut total = 0.0f64;
-                for _ in 0..frequency_bins / 4 {
-                    let group =
-                        std::array::from_fn::<_, 4, _>(|_| weighted.next().unwrap_or_default());
-                    total += f64::from(((group[0] + group[1]) + group[2]) + group[3]);
-                }
-                total += weighted.map(f64::from).sum::<f64>();
-                total.max(f64::from(config.mel_floor)).ln() as f32
-            } else {
-                (weighted.sum::<f32>() + config.mel_floor).ln()
-            };
+        let row = &mut values[frame * config.mel_bins..(frame + 1) * config.mel_bins];
+        if clamped {
+            for (value, total) in row
+                .iter_mut()
+                .zip(mel_filters.grouped_energies(&magnitudes))
+            {
+                *value = total.max(f64::from(config.mel_floor)).ln() as f32;
+            }
+        } else {
+            for (value, energy) in row.iter_mut().zip(mel_filters.energies(&magnitudes)) {
+                *value = (energy + config.mel_floor).ln();
+            }
         }
         let endpoint = start + frame_span - 1;
         mask[frame] = endpoint >= left_padding && endpoint < left_padding + real_samples;
