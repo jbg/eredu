@@ -67,13 +67,21 @@ pub fn page_visibility(
     let mut output = Vec::new();
     output.try_reserve_exact(elements).map_err(Error::from)?;
     for query in query_start..query_end {
-        for key in page.clone() {
-            output.push(
-                key <= query
-                    && sliding_window.is_none_or(|window| {
-                        key < prefix_tokens || key >= query.saturating_sub(i64::from(window - 1))
-                    }),
-            );
+        let visible_end = (query + 1).clamp(page.start, page.end);
+        let prefix_end = prefix_tokens.clamp(page.start, visible_end);
+        let window_start = sliding_window.map_or(prefix_end, |window| {
+            query
+                .saturating_sub(i64::from(window - 1))
+                .clamp(prefix_end, visible_end)
+        });
+        // The row consists of a permanent prefix, a gap, a visible suffix and future keys.
+        for (start, end, visible) in [
+            (page.start, prefix_end, true),
+            (prefix_end, window_start, false),
+            (window_start, visible_end, true),
+            (visible_end, page.end, false),
+        ] {
+            output.resize(output.len() + (end - start) as usize, visible);
         }
     }
     Ok(output)
