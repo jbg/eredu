@@ -326,6 +326,9 @@ impl<T: Tensor> AppendOnlyStream<T> for ResidentAppendStream<T> {
     fn len(&self) -> usize {
         self.entries
     }
+    fn read_limit(&self) -> usize {
+        self.limits.read_entries
+    }
     fn append(
         &mut self,
         frontier: usize,

@@ -167,6 +167,9 @@ impl<M: CacheTensorStorage + LiveCacheSelectedReadBackend<Event: 'static>>
     fn len(&self) -> usize {
         self.cursor.offset as usize
     }
+    fn read_limit(&self) -> usize {
+        self.limits.read_entries
+    }
 
     fn append(
         &mut self,
