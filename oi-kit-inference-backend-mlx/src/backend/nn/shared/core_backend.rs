@@ -803,31 +803,10 @@ impl NeuralBackend for MlxNeuralBackend {
                 return Ok(output);
             }
         }
-        let query_positions = compute(arange::<i32, i32>(
-            input.query_offset,
-            input.query_offset + query_len,
-            1,
-            context,
-        ))?;
-        let query_positions = compute(query_positions.try_index_device((.., NewAxis), context))?;
-        let key_positions = compute(arange::<i32, i32>(
-            input.key_offset,
-            input.key_offset + key_len,
-            1,
-            context,
-        ))?;
-        let key_positions = compute(key_positions.try_index_device((NewAxis, ..), context))?;
-        let distances = compute(query_positions.subtract(key_positions, context))?;
-        let mut valid = compute(distances.ge(Array::from_int(0), context))?;
-        if let Some(window) = input.window {
-            valid = compute(valid.logical_and(
-                &compute(distances.lt(Array::from_int(window), context))?,
-                context,
-            ))?;
-        }
-        let bias = compute(relative.bias(
+        let (bias, valid) = compute(relative.bias_and_mask(
             i64::from(input.key_offset),
             i64::from(input.key_offset) + i64::from(key_len),
+            input.window,
             context,
         ))?;
         if let Some(sinks) = ordered_sink {

@@ -384,6 +384,19 @@ impl RelativeAttentionKernel {
     /// Materializes only the current block's score bias. Historical keys remain
     /// cache-owned and no complete-context profile tensor is constructed.
     pub fn bias(&self, start: i64, end: i64, stream: &Stream) -> Result<Array, Exception> {
+        self.bias_and_mask(start, end, None, stream)
+            .map(|(bias, _)| bias)
+    }
+
+    /// Gathers profile bias and computes causal visibility from the same
+    /// query-by-key distances. The attention window may exceed the profile.
+    pub(super) fn bias_and_mask(
+        &self,
+        start: i64,
+        end: i64,
+        window: Option<i32>,
+        stream: &Stream,
+    ) -> Result<(Array, Array), Exception> {
         use safemlx::ops::indexing::NewAxis;
         let start = i32::try_from(start)
             .map_err(|_| Exception::custom("relative block position overflow"))?;
@@ -413,14 +426,21 @@ impl RelativeAttentionKernel {
             stream,
         )?;
         let bias = take_along_axis(&self.profiles, &gather, -1, stream)?;
-        let valid = distances
-            .ge(Array::from_int(0), stream)?
-            .logical_and(&distances.lt(Array::from_int(extent), stream)?, stream)?;
-        let bias = r#where(&valid, bias, Array::from_f32(0.0), stream)?;
-        match &self.scaling {
-            Some(scale) => bias.multiply(scale, stream),
-            None => Ok(bias),
-        }
+        let causal = distances.ge(Array::from_int(0), stream)?;
+        let within =
+            |width| causal.logical_and(&distances.lt(Array::from_int(width), stream)?, stream);
+        let in_profile = within(extent)?;
+        let bias = r#where(&in_profile, bias, Array::from_f32(0.0), stream)?;
+        let bias = match &self.scaling {
+            Some(scale) => bias.multiply(scale, stream)?,
+            None => bias,
+        };
+        let visible = match window {
+            Some(width) if width == extent => in_profile,
+            Some(width) => within(width)?,
+            None => causal,
+        };
+        Ok((bias, visible))
     }
 
     pub fn prepared_bytes(&self) -> u64 {

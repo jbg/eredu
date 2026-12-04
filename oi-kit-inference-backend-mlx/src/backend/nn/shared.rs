@@ -31,8 +31,8 @@ use oi_kit_inference_nn::{
 
 use ref_cast::RefCast;
 use safemlx::ops::{
-    arange, argpartition_axis, broadcast_to, concatenate_axis, einsum,
-    indexing::{take_along_axis, NewAxis, TryIndexOp},
+    argpartition_axis, broadcast_to, concatenate_axis, einsum,
+    indexing::{take_along_axis, TryIndexOp},
     matmul, maximum, r#where, sigmoid, softmax_axis, zeros_dtype,
 };
 use safemlx::{
