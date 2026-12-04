@@ -376,7 +376,7 @@ pub fn expert_residency_catalog<C: RecipeCatalog + ?Sized>(
         .map_err(|error| error.to_string())
 }
 
-/// Decode output projections whose packed blocks span permuted value heads.
+/// Decode output projections whose packed blocks span independently shardable value heads.
 pub(crate) fn prepare_grouped_heads(
     config: &HybridConfig,
     checkpoint: &oi_kit_inference_gguf::Checkpoint,
@@ -585,9 +585,6 @@ fn add_gguf_unit_transforms(
         "linear_attn.in_proj_b.biases",
         "linear_attn.dt_bias",
         "linear_attn.A_log",
-        "linear_attn.out_proj.weight",
-        "linear_attn.out_proj.scales",
-        "linear_attn.out_proj.biases",
     ] {
         let name = format!("{root}.{suffix}");
         let (base, shape) = if let Some(recipe) = recipes.remove(&name) {
@@ -605,7 +602,6 @@ fn add_gguf_unit_transforms(
         } else {
             continue;
         };
-        let axis = usize::from(suffix.starts_with("linear_attn.out_proj."));
         let prefix = if suffix.starts_with("linear_attn.in_proj_qkv.") {
             2 * config.linear_num_key_heads as usize * config.linear_key_head_dim as usize
         } else {
@@ -616,7 +612,7 @@ fn add_gguf_unit_transforms(
             crate::gated_delta::checkpoint::grouped_value_heads(
                 base,
                 &shape,
-                axis,
+                0,
                 prefix,
                 config.linear_num_key_heads as usize,
                 config.linear_num_value_heads as usize,

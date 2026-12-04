@@ -193,6 +193,13 @@ impl HybridPolicy {
         )
     }
 
+    pub(super) fn tiled_recurrent_output(&self) -> bool {
+        self.recurrent_arithmetic == crate::gated_delta::GatedDeltaArithmetic::NegativeTransition
+            && self.variant != HybridVariant::Qwen3Next
+            && self.linear_num_key_heads > 1
+            && self.linear_num_key_heads != self.linear_num_value_heads
+    }
+
     /// Whether this policy selects routed plus shared experts.
     pub const fn is_moe(&self) -> bool {
         self.num_experts > 0
@@ -1082,6 +1089,11 @@ pub fn prompt_cache_architecture_fingerprint(config: &HybridPolicy) -> String {
             ),
         ]
         .into_iter()
+        .chain(
+            config
+                .tiled_recurrent_output()
+                .then(|| ("recurrent_output", "tiled_heads".into())),
+        )
         .chain(
             (config.recurrent_arithmetic
                 == crate::gated_delta::GatedDeltaArithmetic::NegativeTransition)

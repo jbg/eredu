@@ -71,6 +71,8 @@ pub struct GatedDeltaMixerSpec {
     pub normalization_weight: ParameterSpec,
     /// Projection from value heads back to the residual width.
     pub output: LinearSpec,
+    /// The output projection stores columns in [repeat, key head, value dimension] order.
+    pub tiled_output_heads: bool,
     /// Epsilon for query/key L2 normalization.
     pub l2_epsilon: f32,
     /// Transition storage and recurrent activation arithmetic.
@@ -202,6 +204,8 @@ pub struct GatedDeltaMixer<B: NeuralBackend> {
     key_width: i32,
     #[parameter(skip)]
     value_width: i32,
+    #[parameter(skip)]
+    tiled_output_heads: bool,
     input_qkv: B::Linear,
     input_gate: B::Linear,
     input_beta: B::Linear,
@@ -235,6 +239,7 @@ impl<B: NeuralBackend> GatedDeltaMixer<B> {
             value_head_dim: spec.geometry.value_dimensions(),
             key_width: spec.geometry.key_width(),
             value_width: spec.geometry.value_width(),
+            tiled_output_heads: spec.tiled_output_heads,
             l2_epsilon: spec.l2_epsilon,
             output_epsilon: spec.output_epsilon,
             output_gate: spec.output_gate,
@@ -474,6 +479,24 @@ impl<B: NeuralBackend> GatedDeltaMixer<B> {
         )?
         .reshape(&[batch, sequence, self.value_width], context)?;
         let channels = instrumentation.apply("mixer.channels", normalized)?;
+        // Contract in the projection's stored column order, including on each TP rank.
+        let channels = if self.tiled_output_heads {
+            channels
+                .reshape(
+                    &[
+                        batch,
+                        sequence,
+                        self.key_heads,
+                        self.value_heads / self.key_heads,
+                        self.value_head_dim,
+                    ],
+                    context,
+                )?
+                .transpose_axes(&[0, 1, 3, 2, 4], context)?
+                .reshape(&[batch, sequence, self.value_width], context)?
+        } else {
+            channels
+        };
         instrumentation.project::<B>(
             "mixer.write_input",
             &mut self.output,
