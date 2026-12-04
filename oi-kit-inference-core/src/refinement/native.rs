@@ -151,7 +151,7 @@ pub trait RefinementBackend {
 
     /// Fixed positions have one-hot conditioning: zero at their seed and negative infinity elsewhere.
     fn pin_scores(
-        scores: &Self::Logits,
+        scores: Self::Logits,
         tokens: &Self::Token,
         pins: &Self::Mask,
         context: &Self::Context,
