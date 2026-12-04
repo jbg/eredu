@@ -168,7 +168,7 @@ impl NeuralBackend for CandleNeuralBackend {
                     *x = if scaled > 20. {
                         *x
                     } else {
-                        (1. + scaled.exp()).ln() / beta
+                        scaled.exp().ln_1p() / beta
                     };
                 }
             })?

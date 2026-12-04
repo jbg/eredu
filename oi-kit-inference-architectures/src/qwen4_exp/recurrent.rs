@@ -63,6 +63,7 @@ pub fn recurrent_spec(
         transition: parameter("A_log")?,
         normalization_weight: parameter("norm.weight")?,
         output: linear("out_proj", value, config.hidden_size)?,
+        tiled_output_heads: false,
         arithmetic: crate::gated_delta::GatedDeltaArithmetic::LogTransition,
         l2_epsilon: 1e-6,
         output_epsilon: config.norm_epsilon,

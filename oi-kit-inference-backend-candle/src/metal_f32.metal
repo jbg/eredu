@@ -284,7 +284,15 @@ kernel void f32_softplus(device const float* input [[buffer(0)]],
     float beta = as_type<float>(beta_bits);
     float value = input[i];
     float scaled = value * beta;
-    out[i] = scaled > 20.f ? value : precise::divide(precise::log(1.f + precise::exp(scaled)), beta);
+    if (scaled > 20.f) {
+        out[i] = value;
+        return;
+    }
+    // Compensate for rounding in 1 + x when evaluating log1p(x).
+    float x = precise::exp(scaled);
+    float sum = 1.f + x;
+    float log1p_x = sum == 1.f ? x : precise::log(sum) * precise::divide(x, sum - 1.f);
+    out[i] = precise::divide(log1p_x, beta);
 }
 
 kernel void ordered_l2_norm(device const float* input [[buffer(0)]],

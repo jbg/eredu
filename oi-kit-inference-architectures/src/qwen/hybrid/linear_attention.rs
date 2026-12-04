@@ -69,6 +69,7 @@ pub(super) fn recurrent_spec(
         transition: parameter("A_log")?,
         normalization_weight: parameter("norm.weight")?,
         output: linear("out_proj", value_width, config.hidden_size, false)?,
+        tiled_output_heads: config.tiled_recurrent_output(),
         arithmetic: config.recurrent_arithmetic,
         l2_epsilon: epsilon,
         output_epsilon: epsilon,
