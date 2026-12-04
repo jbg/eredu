@@ -1430,7 +1430,7 @@ impl Tensor for MlxTensor {
         weight: &Self,
         context: &Self::Context,
     ) -> Result<Self, Error> {
-        #[cfg(all(feature = "metal", not(feature = "cuda")))]
+        #[cfg(not(feature = "cuda"))]
         if let Some(output) = crate::backend::nn::arithmetic::binary16_projection(
             input.as_array(),
             weight.as_array(),
