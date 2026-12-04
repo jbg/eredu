@@ -3031,12 +3031,18 @@ pub fn selected_materialization_task_bytes(
 pub fn replicated_text_materialization_tasks(
     selected: &SelectedReplicatedTextRealization,
 ) -> Result<Vec<ReplicatedTextMaterializationTask>, ReplicatedTextContractError> {
+    Ok(checked_materialization_tasks(selected)?.to_vec())
+}
+
+fn checked_materialization_tasks(
+    selected: &SelectedReplicatedTextRealization,
+) -> Result<&[ReplicatedTextMaterializationTask], ReplicatedTextContractError> {
     if selected.materialization_tasks.is_empty() && !selected.parameters.is_empty() {
         return Err(ReplicatedTextContractError::invalid(
             "selected realization omitted its authoritative materialization tasks",
         ));
     }
-    Ok(selected.materialization_tasks.clone())
+    Ok(selected.materialization_tasks())
 }
 
 fn build_replicated_text_materialization_tasks(
@@ -3245,8 +3251,8 @@ pub fn partitioned_replicated_text_materialization_tasks<G, A>(
     parameters: &ArchitectureParameterDescription,
     partition: &ArchitecturePartition<G, A>,
 ) -> Result<Vec<ReplicatedTextMaterializationTask>, ReplicatedTextContractError> {
-    let tasks = replicated_text_materialization_tasks(selected)?;
-    partition_selected_replicated_text_materialization_tasks(&tasks, parameters, partition)
+    let tasks = checked_materialization_tasks(selected)?;
+    partition_selected_replicated_text_materialization_tasks(tasks, parameters, partition)
 }
 
 /// Completes rank projection for physical tasks selected before backend resources exist.
@@ -3259,8 +3265,7 @@ pub fn partition_selected_replicated_text_materialization_tasks<G, A>(
     parameters: &ArchitectureParameterDescription,
     partition: &ArchitecturePartition<G, A>,
 ) -> Result<Vec<ReplicatedTextMaterializationTask>, ReplicatedTextContractError> {
-    let mut tasks = tasks.to_vec();
-    let mut companions = BTreeMap::<String, Vec<ReplicatedTextOutputCompanion>>::new();
+    let mut companions = BTreeMap::<&str, Vec<ReplicatedTextOutputCompanion>>::new();
     let mut all_targets = BTreeSet::new();
     let mut owned_targets = BTreeSet::new();
     for tagged in parameters.groups() {
@@ -3269,36 +3274,35 @@ pub fn partition_selected_replicated_text_materialization_tasks<G, A>(
                 && parameter_groups_have_same_members(binding.group(), tagged.group())
         });
         for member in tagged.members() {
-            if !all_targets.insert(member.target().to_owned()) {
+            if !all_targets.insert(member.target()) {
                 return Err(ReplicatedTextContractError::invalid(format!(
                     "architecture parameter target {:?} appears more than once",
                     member.target()
                 )));
             }
             if local {
-                owned_targets.insert(member.target().to_owned());
+                owned_targets.insert(member.target());
             }
             if let (Some(role), Some(primary)) =
                 (member.linear_companion(), member.linear_companion_of())
             {
                 if local {
-                    companions
-                        .entry(primary.as_str().to_owned())
-                        .or_default()
-                        .push(ReplicatedTextOutputCompanion::new(
+                    companions.entry(primary.as_str()).or_default().push(
+                        ReplicatedTextOutputCompanion::new(
                             member.target(),
                             role,
                             member.global_shape().to_vec(),
                             tagged.owner().clone(),
-                        )?);
+                        )?,
+                    );
                 }
             }
         }
     }
 
-    let mut topology_targets = BTreeMap::<String, String>::new();
-    let mut target_claims = BTreeMap::<String, String>::new();
-    for task in &tasks {
+    let mut topology_targets = BTreeMap::new();
+    let mut target_claims = BTreeMap::new();
+    for task in tasks {
         let matches = std::iter::once(task.name())
             .chain(task.aliases().iter().map(String::as_str))
             .filter(|candidate| all_targets.contains(*candidate))
@@ -3311,17 +3315,17 @@ pub fn partition_selected_replicated_text_materialization_tasks<G, A>(
                 matches
             )));
         }
-        let target = matches.first().expect("one topology target was validated");
-        if let Some(previous) = target_claims.insert((*target).to_owned(), task.name().to_owned()) {
+        let &target = matches.first().expect("one topology target was validated");
+        if let Some(previous) = target_claims.insert(target, task.name()) {
             return Err(ReplicatedTextContractError::invalid(format!(
                 "selected materialization outputs {previous:?} and {:?} ambiguously resolve to architecture target {target:?}",
                 task.name()
             )));
         }
-        topology_targets.insert(task.name().to_owned(), (*target).to_owned());
+        topology_targets.insert(task.name(), target);
     }
-    for task in &mut tasks {
-        let topology_target = topology_targets
+    for task in tasks {
+        let &topology_target = topology_targets
             .get(task.name())
             .expect("every task has one validated topology target");
         if !owned_targets.contains(topology_target) {
@@ -3358,28 +3362,26 @@ pub fn partition_selected_replicated_text_materialization_tasks<G, A>(
     }
     let mut projected = Vec::new();
     for task in tasks {
-        let topology_target = topology_targets
+        let &topology_target = topology_targets
             .get(task.name())
             .expect("every task has one validated topology target");
-        let emitted = std::iter::once(topology_target.as_str())
+        let local = std::iter::once(topology_target)
             .chain(
                 task.output_companions()
                     .iter()
                     .map(ReplicatedTextOutputCompanion::name),
             )
-            .collect::<Vec<_>>();
-        let local = emitted
-            .iter()
-            .filter(|target| owned_targets.contains(**target))
+            .filter(|target| owned_targets.contains(target))
             .count();
+        let outputs = 1 + task.output_companions().len();
         match local {
             0 => {}
-            count if count == emitted.len() => projected.push(task),
+            count if count == outputs => projected.push(task.clone()),
             count => {
                 return Err(ReplicatedTextContractError::invalid(format!(
                     "materialization task {:?} would emit {count} of {} outputs into this partition",
                     task.name(),
-                    emitted.len()
+                    outputs
                 )));
             }
         }
