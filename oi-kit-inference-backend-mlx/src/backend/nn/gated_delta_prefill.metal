@@ -10,7 +10,7 @@ constexpr bool keep_local = KD > 0 && KD <= 256;
 float memory[keep_local ? KD : 1];
 if constexpr (keep_local) {
     for (uint kd = 0; kd < KD; ++kd) {
-        memory[kd] = state[state_base + kd * VD];
+        memory[kd] = float(state[state_base + kd * VD]);
     }
 }
 for (uint t = 0; t < L; ++t) {
@@ -19,26 +19,26 @@ for (uint t = 0; t < L; ++t) {
     uint value_base = gh * VD;
     float kv_mem = 0.0f;
     for (uint kd = 0; kd < KD; ++kd) {
-        float gate = metal::exp(g[VECTOR_DECAY ? vec_base + kd : gh]);
+        float gate = metal::exp(float(g[VECTOR_DECAY ? vec_base + kd : gh]));
         uint index = state_base + kd * VD;
-        float prev = keep_local ? memory[kd] : (t == 0 ? state[index] : state_out[index]);
-        kv_mem += prev * gate * key[vec_base + kd];
+        float prev = keep_local ? memory[kd] : (t == 0 ? float(state[index]) : state_out[index]);
+        kv_mem += prev * gate * float(key[vec_base + kd]);
     }
-    float delta = (value[value_base + vd] - kv_mem) * beta[gh];
+    float delta = (float(value[value_base + vd]) - kv_mem) * float(beta[gh]);
     float acc = 0.0f;
     for (uint kd = 0; kd < KD; ++kd) {
-        float gate = metal::exp(g[VECTOR_DECAY ? vec_base + kd : gh]);
+        float gate = metal::exp(float(g[VECTOR_DECAY ? vec_base + kd : gh]));
         uint index = state_base + kd * VD;
-        float prev = keep_local ? memory[kd] : (t == 0 ? state[index] : state_out[index]);
-        float updated = prev * gate + key[vec_base + kd] * delta;
+        float prev = keep_local ? memory[kd] : (t == 0 ? float(state[index]) : state_out[index]);
+        float updated = prev * gate + float(key[vec_base + kd]) * delta;
         if constexpr (keep_local) {
             memory[kd] = updated;
         } else {
             state_out[index] = updated;
         }
-        acc += updated * query[vec_base + kd];
+        acc += updated * float(query[vec_base + kd]);
     }
-    out[value_base + vd] = acc;
+    out[value_base + vd] = OutT(acc);
 }
 if constexpr (keep_local) {
     for (uint kd = 0; kd < KD; ++kd) {
