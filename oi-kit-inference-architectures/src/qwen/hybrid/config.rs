@@ -1085,7 +1085,15 @@ pub fn prompt_cache_architecture_fingerprint(config: &HybridPolicy) -> String {
         .chain(
             (config.recurrent_arithmetic
                 == crate::gated_delta::GatedDeltaArithmetic::NegativeTransition)
-                .then(|| ("recurrent_arithmetic", "negative_transition".into())),
+                .then(|| {
+                    (
+                        "recurrent_arithmetic",
+                        format!(
+                            "negative_transition_l2_add_eps:{:08x}",
+                            config.rms_norm_eps.to_bits()
+                        ),
+                    )
+                }),
         ),
     )
 }

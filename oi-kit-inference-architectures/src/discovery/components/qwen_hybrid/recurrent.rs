@@ -33,12 +33,7 @@ pub(super) fn declare(
             head_width: key_dim,
             independent_gains: false,
             normalization: ComponentNormalization {
-                kind: match declaration.arithmetic {
-                    GatedDeltaArithmetic::LogTransition => ComponentNormalizationKind::L2,
-                    GatedDeltaArithmetic::NegativeTransition => {
-                        ComponentNormalizationKind::L2WithFloor
-                    }
-                },
+                kind: ComponentNormalizationKind::L2,
                 epsilon: ComponentScalar::new(declaration.l2_epsilon),
                 gain: None,
                 gain_offset: ComponentScalar::new(0.0),

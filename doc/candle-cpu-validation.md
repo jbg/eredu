@@ -294,9 +294,8 @@ QWEN_OCEAN=151644,872,198,7985,825,2805,11652,911,279,17951,13,151645,198,151644
 The [published 24-layer Qwen3.5-0.8B text GGUF](https://huggingface.co/bartowski/Qwen_Qwen3.5-0.8B-GGUF/blob/e0e7548404a0735ae4d78b07305ff8a595cdf60b/Qwen_Qwen3.5-0.8B-Q4_K_M.gguf)
 has SHA-256 `9d8472987aed5b36a0d167543a695bcbf349939445ca5382a4245219829f4581`.
 The shared resident driver loads its F32, Q8_0, Q4_K, and Q6_K tensors through
-`ArtifactSource::new`. The llama.cpp CPU runner uses the same file and build
-as above on Apple M3 Ultra. Its context uses F32 KV storage, disables flash
-attention, and selects the fused gated-delta kernel for prefill and decode.
+`ArtifactSource::new`. The llama.cpp CPU runner uses the same file and the
+[ARM CPU reference configuration](#arm-cpu-reference-configuration).
 
 Both prompts use the released chat template with thinking disabled. Ordinary
 generation and controlled generation that steps once and resumes match all
@@ -304,20 +303,23 @@ four reference greedy decisions per prompt. Each comparison covers all
 248,320 vocabulary scores at the final prefill position and after each of
 three cached inputs.
 
-| User message | Greedy tokens in both Candle modes and llama.cpp | Final prefill relative L2 | Three cached rows, maximum relative L2 |
+| User message | Greedy tokens in both Candle modes and llama.cpp | Final prefill relative L2 | Relative L2, three cached rows |
 | --- | --- | ---: | ---: |
-| What is the capital of France? | `[760, 6511, 314, 9338]` | 0 | 0 |
-| Write one short sentence about the ocean. | `[760, 17415, 369, 264]` | `5.30e-8` | 0 |
+| What is the capital of France? | `[760, 6511, 314, 9338]` | 0.0675 | 0.0314, 0.0374, 0.0286 |
+| Write one short sentence about the ocean. | `[760, 17415, 369, 264]` | 0.0481 | 0.0299, 0.0282, 0.0289 |
 
-All eight rows pass the shared `oi-kit-inference-parity` profile with 5/5 top-five
-overlap against the `0.02` relative L2 limit. Validation covers single-device
-resident text generation on this revision's backbone. The measured artifact
-contains no prediction layers or vision projector.
+All eight rows exceed the shared `0.02` relative L2 limit. The top-five overlap
+is at least 4/5 on every row. The `llama-cpp-sys-2` `0.1.146` reference also
+exceeds the limit on all eight rows (relative L2 0.0261–0.0625). Candle
+controlled and resident execution produce bit-identical rows on both prompts.
+The measured artifact is the text backbone without prediction layers or a vision
+projector.
 
 ### Reproduce
 
-Use the same llama.cpp build, Candle facade, and score-observation procedure
-as above. Set `ChatTemplateRequest::enable_thinking` to `Some(false)` for both
+Use the [ARM CPU reference configuration](#arm-cpu-reference-configuration)
+and the Candle score-observation procedure above. Set
+`ChatTemplateRequest::enable_thinking` to `Some(false)` for both
 prompts. Compare with the shared `oi-kit-inference-parity` GGUF profile.
 
 ```sh
@@ -340,27 +342,42 @@ as consecutive rows of one matrix. The fused order is QKV followed by Z for
 `attn_qkv_gate`, and beta followed by alpha for `ssm_beta_alpha`. A target
 session excludes physical blocks in the declared `nextn_predict_layers` tail.
 
-The following comparisons use the released files on Candle CPU and llama.cpp
-at [441d04598](https://github.com/ggml-org/llama.cpp/commit/441d0459869d534e94919e61c2193b4b7e8ef4a4).
+GGUF recurrent queries and keys use additive L2 normalization. For head width
+`d`, execution applies weightless RMS normalization with `epsilon / d`, then
+multiplies by `1 / sqrt(d)` in FP32 before expanding the heads.
+
+The comparisons use Candle CPU and llama.cpp built at
+[441d04598](https://github.com/ggml-org/llama.cpp/commit/441d0459869d534e94919e61c2193b4b7e8ef4a4).
 They measure the full vocabulary at the final prompt position and at three
 cached decode steps.
 
 | Released artifact | Projections | Target + prediction blocks | Greedy IDs (both engines) | Relative L2, prefill | Relative L2, three cached rows |
 | --- | --- | ---: | --- | ---: | --- |
-| [Qwen3.5-0.8B Q8_0](https://huggingface.co/ggml-org/Qwen3.5-0.8B-GGUF/blob/1c0b5292de5ccd62235595d1557c0d70d46c3d9d/Qwen3.5-0.8B-Q8_0.gguf) | Fused | 24 + 1 | 11751, 13, 198, 760 | 0.0144 | 0.0169, 0.0151, 0.0242 |
-| [Qwen3.5-2B Q4_K_M](https://huggingface.co/bartowski/Qwen_Qwen3.5-2B-GGUF/blob/7d26695454df6de5fbcce2e58681e62dae06ce43/Qwen_Qwen3.5-2B-Q4_K_M.gguf) | Split | 24 + 1 | 11751, 13, 198, 32 | 0.0669 | 0.0479, 0.0465, 0.0547 |
-| [Qwen3.8-27B Q4_K_M](https://huggingface.co/ggml-org/Qwen3.8-27B-GGUF/blob/04022f64f79dd60cc01a1916a0021683f6bf5a06/Qwen3.8-27B-Q4_K_M.gguf) | Fused | 64 + 0 | 11751, 13, 198, 760 | 0.0206 | 0.0318, 0.0161, 0.0145 |
+| [Qwen3.5-0.8B Q8_0](https://huggingface.co/ggml-org/Qwen3.5-0.8B-GGUF/blob/1c0b5292de5ccd62235595d1557c0d70d46c3d9d/Qwen3.5-0.8B-Q8_0.gguf) | Fused | 24 + 1 | 11751, 13, 198, 760 | 0 | 0, 0, 0 |
+| [Qwen3.5-2B Q4_K_M](https://huggingface.co/bartowski/Qwen_Qwen3.5-2B-GGUF/blob/7d26695454df6de5fbcce2e58681e62dae06ce43/Qwen_Qwen3.5-2B-Q4_K_M.gguf) | Split | 24 + 1 | 11751, 13, 198, 32 | 0.0526 | 0.0519, 0.0443, 0.0834 |
+| [Qwen3.8-27B Q4_K_M](https://huggingface.co/ggml-org/Qwen3.8-27B-GGUF/blob/04022f64f79dd60cc01a1916a0021683f6bf5a06/Qwen3.8-27B-Q4_K_M.gguf) | Fused | 64 + 0 | 11751, 13, 198, 760 | 0.0247 | 0.0315, 0.0147, 0.0157 |
 
-Seven of the twelve rows exceed the shared 0.02 relative L2 limit. Candle
-produces bit-identical rows on split-layout controls that expose the same
-encoded target bytes and omit any prediction descriptors. The 27B case exercises
-16 key heads and 48 value heads. On the released 0.8B file, Candle controlled,
-host-layerwise (one resident layer), and disk-streamed generation also produce
-the same rows as resident generation.
+All four 0.8B Q8_0 rows match bit for bit. All four 2B rows and the first
+two 27B rows exceed the shared 0.02 relative L2 limit. The 27B case exercises
+16 key heads and 48 value heads. On the released 0.8B file, controlled
+step/resume, host-layerwise (one resident layer), and disk-streamed generation
+produce the same rows as resident generation.
 
-To reproduce the released-file comparison, build `validation/gguf_reference.cpp`
-as above with llama.cpp at the linked revision, Metal off, native CPU and BLAS
-on. Use the Candle score-observation procedure above with raw prompt IDs
+### ARM CPU reference configuration
+
+Candle CPU uses its packed integer-dot path for Q8_0 and for these K-quant
+matrices with output row counts divisible by eight. The independent llama.cpp
+reference runs on Apple M3 Ultra (arm64) with eight threads, F32 KV storage
+and flash attention disabled. Build `validation/gguf_reference.cpp` as above
+using the linked llama.cpp revision with `GGML_NATIVE=ON`, `GGML_CPU_REPACK=ON`,
+`GGML_BLAS=ON`, `GGML_BLAS_VENDOR=Apple`, and `GGML_METAL=OFF`. The CPU
+target flags include `-mcpu=native+dotprod+i8mm+nosve+nosme`. The llama.cpp
+load logs report `q8_0_4x8` for eligible Q8_0 matrices and `q4_K_8x8`,
+`q5_K_8x8`, and `q6_K_8x8` for the corresponding K-quants. Selecting
+8×4 K-quant kernels in the same revision changes the four 2B reference rows
+by 4.46–7.36% relative L2 on this prompt.
+
+Use the Candle score-observation procedure above with raw prompt IDs
 `760,6511,314,9338,369` and four greedy decisions. Pass the first three
 decisions as cached inputs to the reference.
 

@@ -33,7 +33,7 @@ pub const REQUIRED_OPERATORS: oi_kit_inference_nn::NeuralOperatorCapabilities = 
 pub enum GatedDeltaArithmetic {
     /// Store log transition magnitude, add epsilon to the squared norm, and scale the query.
     LogTransition,
-    /// Store negative transition directly, floor the norm, and scale the scan output.
+    /// Store negative transition directly, evaluate L2 via RMS, and scale the scan output.
     NegativeTransition,
 }
 
@@ -42,9 +42,8 @@ impl GatedDeltaArithmetic {
     pub const fn required_operators(self) -> oi_kit_inference_nn::NeuralOperatorCapabilities {
         match self {
             Self::LogTransition => REQUIRED_OPERATORS,
-            Self::NegativeTransition => {
-                COMMON_OPERATORS.union(oi_kit_inference_nn::NeuralOperatorCapabilities::SQRT)
-            }
+            Self::NegativeTransition => COMMON_OPERATORS
+                .union(oi_kit_inference_nn::NeuralOperatorCapabilities::RMS_NORM_WITHOUT_WEIGHT),
         }
     }
 }
@@ -381,13 +380,16 @@ impl<B: NeuralBackend> GatedDeltaMixer<B> {
             source_heads: self.key_heads,
             target_heads: self.value_heads,
         };
+        let head_dim = self.key_head_dim as f32;
+        let scale = head_dim.sqrt().recip();
         let normalize = |value| match self.arithmetic {
             GatedDeltaArithmetic::LogTransition => B::l2_normalize(value, self.l2_epsilon, context),
             GatedDeltaArithmetic::NegativeTransition => {
-                B::l2_normalize_with_floor(value, self.l2_epsilon, context)
+                // GGUF evaluates x / sqrt(sum(x²) + epsilon) in two FP32 steps.
+                B::rms_norm_without_weight(value, self.l2_epsilon / head_dim, context)?
+                    .multiply_scalar(scale, context)
             }
         };
-        let scale = (self.key_head_dim as f32).sqrt().recip();
         let query = B::expand_heads(&normalize(&query)?, expansion, context)?;
         let query = match self.arithmetic {
             GatedDeltaArithmetic::LogTransition => query.multiply_scalar(scale, context)?,
