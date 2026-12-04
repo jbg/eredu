@@ -1663,19 +1663,17 @@ pub enum StoreError {
 
 impl oi_kit_inference_failure::ClassifiedError for StoreError {
     fn failure_kind(&self) -> oi_kit_inference_failure::BackendFailureKind {
+        use crate::safetensors::SafetensorsShardError;
         use oi_kit_inference_failure::BackendFailureKind;
         match self {
             StoreError::PreparedCacheCapacity { .. } | StoreError::CapacityExhausted { .. } => {
                 BackendFailureKind::ResourceExhausted
             }
-            StoreError::Io { .. } | StoreError::MissingShard { .. } => BackendFailureKind::Io,
-            StoreError::SafetensorsShards(e) => match e {
-                crate::safetensors::SafetensorsShardError::Io { .. }
-                | crate::safetensors::SafetensorsShardError::MissingShard { .. } => {
-                    BackendFailureKind::Io
-                }
-                _ => BackendFailureKind::InvalidInput,
-            },
+            StoreError::Io { .. }
+            | StoreError::MissingShard { .. }
+            | StoreError::SafetensorsShards(
+                SafetensorsShardError::Io { .. } | SafetensorsShardError::MissingShard { .. },
+            ) => BackendFailureKind::Io,
             StoreError::BoundedSelectionUnavailable { .. } => BackendFailureKind::Unsupported,
             StoreError::Internal(_) | StoreError::Gguf { .. } => BackendFailureKind::Other,
             _ => BackendFailureKind::InvalidInput,
