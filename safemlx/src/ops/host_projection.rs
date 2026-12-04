@@ -17,6 +17,30 @@ fn aligned(values: &[f32]) -> Vec<Line> {
         .collect()
 }
 
+#[cfg(target_vendor = "apple")]
+enum AlignedOperand<'a> {
+    Borrowed(&'a [f32]),
+    Packed(Vec<Line>),
+}
+
+#[cfg(target_vendor = "apple")]
+impl<'a> AlignedOperand<'a> {
+    fn contiguous(values: &'a [f32]) -> Self {
+        if (values.as_ptr() as usize).is_multiple_of(align_of::<Line>()) {
+            Self::Borrowed(values)
+        } else {
+            Self::Packed(aligned(values))
+        }
+    }
+
+    fn as_ptr(&self) -> *const f32 {
+        match self {
+            Self::Borrowed(values) => values.as_ptr(),
+            Self::Packed(lines) => lines.as_ptr().cast(),
+        }
+    }
+}
+
 /// FP32 matrix projection with 64-byte-aligned BLAS operands.
 ///
 /// Accelerate's one-row dot reduction depends on the input address alignment.
@@ -50,12 +74,12 @@ pub fn aligned_f32_projection(
     } else {
         width_usize
     };
-    let left = if input_stride == width_usize {
-        aligned(input)
+    let left = if input_stride == width_usize || rows == 1 {
+        AlignedOperand::contiguous(input)
     } else {
-        input.chunks_exact(width_usize).flat_map(aligned).collect()
+        AlignedOperand::Packed(input.chunks_exact(width_usize).flat_map(aligned).collect())
     };
-    let right = aligned(weight);
+    let right = AlignedOperand::contiguous(weight);
     let mut output = vec![0.0; count];
     #[link(name = "Accelerate", kind = "framework")]
     unsafe extern "C" {
@@ -78,7 +102,7 @@ pub fn aligned_f32_projection(
     }
     let rows_per_product = if independent_rows { 1 } else { rows };
     for row in (0..rows as usize).step_by(rows_per_product as usize) {
-        // SAFETY: Each checked row range lies within the aligned, owned input
+        // SAFETY: Each checked row range lies within the aligned input
         // and disjoint output buffers. SGEMM is synchronous.
         unsafe {
             cblas_sgemm(
@@ -89,9 +113,9 @@ pub fn aligned_f32_projection(
                 outputs,
                 width,
                 1.0,
-                left.as_ptr().cast::<f32>().add(row * input_stride),
+                left.as_ptr().add(row * input_stride),
                 width,
-                right.as_ptr().cast(),
+                right.as_ptr(),
                 width,
                 0.0,
                 output.as_mut_ptr().add(row * outputs as usize),
@@ -130,8 +154,8 @@ pub fn aligned_f32_query_scores(
     let m = i32::try_from(key_rows).map_err(|_| invalid())?;
     let n = i32::try_from(query_rows).map_err(|_| invalid())?;
     let k = i32::try_from(width).map_err(|_| invalid())?;
-    let queries = aligned(queries);
-    let keys = aligned(keys);
+    let queries = AlignedOperand::contiguous(queries);
+    let keys = AlignedOperand::contiguous(keys);
     let mut out = vec![Line([0.0; 16]); count.div_ceil(16)];
     #[link(name = "Accelerate", kind = "framework")]
     unsafe extern "C" {
@@ -155,7 +179,7 @@ pub fn aligned_f32_query_scores(
         let key_offset = batch * key_span;
         let output_offset = batch * query_rows * key_rows;
         // SAFETY: The checked geometry bounds all three column-major views
-        // within aligned, disjoint owned buffers. SGEMM is synchronous.
+        // within the aligned inputs and disjoint output. SGEMM is synchronous.
         unsafe {
             sgemm_(
                 &b'T',
@@ -164,9 +188,9 @@ pub fn aligned_f32_query_scores(
                 &n,
                 &k,
                 &1.0,
-                keys.as_ptr().cast::<f32>().add(key_offset),
+                keys.as_ptr().add(key_offset),
                 &k,
-                queries.as_ptr().cast(),
+                queries.as_ptr(),
                 &k,
                 &0.0,
                 out.as_mut_ptr().cast::<f32>().add(output_offset),
