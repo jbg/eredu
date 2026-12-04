@@ -6,15 +6,12 @@ use crate::error::{Exception, Result};
 #[derive(Clone, Copy)]
 struct Line([f32; 16]);
 #[cfg(target_vendor = "apple")]
-fn aligned(values: &[f32]) -> Vec<Line> {
-    values
-        .chunks(16)
-        .map(|chunk| {
-            let mut line = Line([0.0; 16]);
-            line.0[..chunk.len()].copy_from_slice(chunk);
-            line
-        })
-        .collect()
+fn padded_lines(values: &[f32]) -> impl Iterator<Item = Line> + '_ {
+    values.chunks(16).map(|chunk| {
+        let mut line = Line([0.0; 16]);
+        line.0[..chunk.len()].copy_from_slice(chunk);
+        line
+    })
 }
 
 #[cfg(target_vendor = "apple")]
@@ -29,7 +26,7 @@ impl<'a> AlignedOperand<'a> {
         if (values.as_ptr() as usize).is_multiple_of(align_of::<Line>()) {
             Self::Borrowed(values)
         } else {
-            Self::Packed(aligned(values))
+            Self::Packed(padded_lines(values).collect())
         }
     }
 
@@ -77,7 +74,11 @@ pub fn aligned_f32_projection(
     let left = if input_stride == width_usize || rows == 1 {
         AlignedOperand::contiguous(input)
     } else {
-        AlignedOperand::Packed(input.chunks_exact(width_usize).flat_map(aligned).collect())
+        let mut lines = Vec::with_capacity(rows as usize * width_usize.div_ceil(16));
+        for row in input.chunks_exact(width_usize) {
+            lines.extend(padded_lines(row));
+        }
+        AlignedOperand::Packed(lines)
     };
     let right = AlignedOperand::contiguous(weight);
     let mut output = vec![0.0; count];
