@@ -3,7 +3,9 @@
 mod copy_scope;
 mod paged_attention;
 mod pooling_masks;
+mod streams;
 
+use crate::backend::ordinary_retirement::{self, OrdinaryRetirement};
 use oi_kit_inference_checkpoint::StoredDtype;
 use oi_kit_inference_core::{
     cache::mechanisms::{
@@ -18,8 +20,6 @@ use safemlx::{
     ImmutableHostTransferBuffer, Stream,
 };
 use std::sync::{Arc, Mutex};
-
-mod streams;
 
 /// MLX tensor and transfer types used by the portable live cache.
 #[derive(Debug, Clone)]
@@ -303,7 +303,11 @@ impl oi_kit_inference_core::cache::mechanisms::LiveCacheAppendBackend for MlxCac
     }
 }
 
-pub(super) struct CacheReadRetention<R>(pub(super) R);
+struct CacheReadRetention<R: 'static> {
+    // Dropping a page lease can lock the catalog and start another transfer.
+    // Native recovery only queues its destructor while holding the runtime lock.
+    _owner: OrdinaryRetirement<R>,
+}
 
 impl<R: 'static> crate::backend::submission_recovery::Retention for CacheReadRetention<R> {
     fn observe(&self, _: crate::backend::submission_recovery::Status) {}
@@ -315,6 +319,7 @@ impl<R: 'static> oi_kit_inference_core::cache::mechanisms::CacheReadSubmission
     fn settle(mut self) -> Result<(), BackendFailure> {
         self.seal();
         let status = self.finish();
+        ordinary_retirement::reclaim();
         if status.failed || status.blocked {
             return Err(BackendFailure::from_error(
                 safemlx::error::Exception::custom(
@@ -332,8 +337,10 @@ impl oi_kit_inference_core::cache::mechanisms::LiveCacheReadSubmissionBackend fo
         retention: impl Sized + 'static,
     ) -> Result<impl oi_kit_inference_core::cache::mechanisms::CacheReadSubmission, BackendFailure>
     {
-        crate::backend::submission_recovery::Recovery::begin(CacheReadRetention(retention))
-            .map_err(BackendFailure::from_error)
+        crate::backend::submission_recovery::Recovery::begin(CacheReadRetention {
+            _owner: OrdinaryRetirement::new(retention),
+        })
+        .map_err(BackendFailure::from_error)
     }
 }
 
