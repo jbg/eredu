@@ -203,7 +203,7 @@ where
         let input =
             validate_restore_input(requirement, D::PARTITIONED_SESSION, expected, prefix, input)?;
         self.restore_prompt_cache(read, expected, prefix, input, context)
-            .map_err(|error| BackendFailure::from_error(error).with_model_state_preserved(true))
+            .map_err(|error| BackendFailure::from(error).with_model_state_preserved(true))
     }
 
     fn persist_prefix(
@@ -238,7 +238,7 @@ where
                     input.as_ref(),
                     context,
                 )
-                .map_err(BackendFailure::from_error)?
+                .map_err(BackendFailure::from)?
                 .ok_or_else(|| BackendFailure::from_error(PromptCacheError::StatelessPartition));
         }
         match input.as_ref() {
@@ -247,7 +247,7 @@ where
             ),
             None => self.save_prompt_cache(store, descriptor, prefix, &options, context),
         }
-        .map_err(BackendFailure::from_error)
+        .map_err(BackendFailure::from)
     }
 }
 

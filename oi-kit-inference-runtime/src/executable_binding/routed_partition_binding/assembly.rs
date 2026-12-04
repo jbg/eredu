@@ -253,7 +253,7 @@ where
             .map_err(oi_kit_inference_core::BackendFailure::from_error)?;
         return Ok(BoundRoutedPartition::Pipeline(
             rank.finish(binding, PartitionedTextExecution::new())
-                .map_err(oi_kit_inference_core::BackendFailure::from_error)?,
+                .map_err(oi_kit_inference_core::BackendFailure::from)?,
         ));
     }
 
@@ -291,6 +291,6 @@ where
         .map_err(oi_kit_inference_core::BackendFailure::from_error)?;
     Ok(BoundRoutedPartition::Local(
         rank.finish(binding, PartitionedTextExecution::new())
-            .map_err(oi_kit_inference_core::BackendFailure::from_error)?,
+            .map_err(oi_kit_inference_core::BackendFailure::from)?,
     ))
 }

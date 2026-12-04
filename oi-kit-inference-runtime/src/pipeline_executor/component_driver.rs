@@ -196,7 +196,7 @@ where
             descriptor,
             stream,
         )
-        .map_err(BackendFailure::from_error)?
+        .map_err(BackendFailure::from)?
         {
             return Err(contract("component pipeline invocation descriptors differ"));
         }
@@ -220,7 +220,7 @@ where
             executed.is_ok(),
             stream,
         );
-        let (output, _) = executed.map_err(BackendFailure::from_error)?;
+        let (output, _) = executed.map_err(BackendFailure::from)?;
         agreement?;
         let published = <Strategy<A, B, S, P, F, G, R, I> as ReplicatedTextExecutionStrategy<
             A,
@@ -234,7 +234,7 @@ where
             published.is_ok(),
             stream,
         );
-        let output = published.map_err(BackendFailure::from_error)?;
+        let output = published.map_err(BackendFailure::from)?;
         agreement?;
         let prepared = prepare_output(output.clone());
         let agreement = self.agree(
@@ -287,7 +287,7 @@ where
             P,
             P,
         >>::agree_distributed_phase(&mut self.runtime, phase, success, stream)
-        .map_err(BackendFailure::from_error)?;
+        .map_err(BackendFailure::from)?;
         if !agreed {
             return Err(contract(
                 "component pipeline rank rejected the component transition",
@@ -361,7 +361,7 @@ where
             descriptor,
             context,
         )
-        .map_err(BackendFailure::from_error)
+        .map_err(BackendFailure::from)
     }
 
     fn invoke<T>(
@@ -434,7 +434,7 @@ where
                 P,
                 P,
             >>::publish_observed_output(&mut self.runtime, local, stream)
-            .map_err(BackendFailure::from_error);
+            .map_err(BackendFailure::from);
             let agreement = self.agree(
                 DistributedExecutionPhase::OutputPublication,
                 output.is_ok(),

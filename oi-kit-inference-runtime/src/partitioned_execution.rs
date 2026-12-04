@@ -3864,10 +3864,10 @@ pub enum PartitionExecutionError {
     CommunicationPolicyMismatch,
 }
 
-impl From<PartitionExecutionError> for oi_kit_inference_nn::Error {
-    fn from(error: PartitionExecutionError) -> Self {
+impl oi_kit_inference_nn::ClassifiedError for PartitionExecutionError {
+    fn failure_kind(&self) -> oi_kit_inference_nn::BackendFailureKind {
         use oi_kit_inference_nn::BackendFailureKind;
-        let kind = match &error {
+        match self {
             PartitionExecutionError::OutputPreparationFailed(source)
             | PartitionExecutionError::CommunicationSubmissionFailed {
                 source: Some(source),
@@ -3881,8 +3881,13 @@ impl From<PartitionExecutionError> for oi_kit_inference_nn::Error {
                 BackendFailureKind::InvalidSession
             }
             _ => BackendFailureKind::Other,
-        };
-        Self::backend_source(kind, error)
+        }
+    }
+}
+
+impl From<PartitionExecutionError> for oi_kit_inference_nn::Error {
+    fn from(error: PartitionExecutionError) -> Self {
+        Self::classified(error)
     }
 }
 

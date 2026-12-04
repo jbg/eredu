@@ -247,16 +247,54 @@ where
     where
         O: ActivationObserver<B::Tensor, A::Error> + ?Sized,
     {
+        self.session
+            .execute_text_invocation(invocation, context, observer)
+    }
+}
+
+impl<A, B, M, D> ReplicatedTextSession<A, B, M, D>
+where
+    B: SubmissionBackend<Executor = <<B as NeuralBackend>::Tensor as Tensor>::Context>,
+    M: ReplicatedTextSessionMechanisms<A, B>,
+    A: ReplicatedTextArchitecture<B, M::State, Error = oi_kit_inference_nn::Error>,
+    D: ReplicatedTextExecutionStrategy<A, B, M::State, M::ResidentPolicy, M::BoundedPolicy>,
+    M::PolicyError: std::fmt::Display,
+    M::Error: std::fmt::Display,
+{
+    /// Runs a prepared text invocation and retains the session's failure classification and rollback evidence.
+    pub fn invoke_text<O>(
+        &mut self,
+        invocation: ReplicatedTextInvocation<B::Tensor, oi_kit_inference_nn::Error>,
+        context: &<B::Tensor as Tensor>::Context,
+        observer: &mut O,
+    ) -> Result<B::Tensor, oi_kit_inference_core::BackendFailure>
+    where
+        M::Error: std::error::Error + Send + Sync + 'static,
+        M::PolicyError: std::error::Error + Send + Sync + 'static,
+        O: ActivationObserver<B::Tensor, A::Error> + ?Sized,
+    {
+        self.execute_text_invocation(invocation, context, observer)
+            .map_err(Into::into)
+    }
+
+    fn execute_text_invocation<O>(
+        &mut self,
+        invocation: ReplicatedTextInvocation<B::Tensor, oi_kit_inference_nn::Error>,
+        context: &<B::Tensor as Tensor>::Context,
+        observer: &mut O,
+    ) -> Result<B::Tensor, ReplicatedTextSessionError<A::Error, M::PolicyError, M::Error>>
+    where
+        O: ActivationObserver<B::Tensor, A::Error> + ?Sized,
+    {
         match invocation {
-            ReplicatedTextInvocation::FinalPositionPrefill(tokens) => {
-                self.session.prefill_input_final_position(
+            ReplicatedTextInvocation::FinalPositionPrefill(tokens) => self
+                .prefill_input_final_position(
                     match tokens {
                         Ok(ref tokens) => Ok(A::text_input(tokens, None)),
                         Err(error) => Err(error),
                     },
                     context,
-                )
-            }
+                ),
             ReplicatedTextInvocation::Prefill {
                 tokens,
                 mask,
@@ -285,19 +323,16 @@ where
                     }
                     Ok(A::text_input(tokens, mask.as_ref()))
                 });
-                self.session
-                    .prefill_input_result_with_observer(input, None, context, observer)
+                self.prefill_input_result_with_observer(input, None, context, observer)
             }
-            ReplicatedTextInvocation::Decode(tokens) => {
-                self.session.decode_input_result_with_observer(
-                    match tokens {
-                        Ok(ref tokens) => Ok(A::text_input(tokens, None)),
-                        Err(error) => Err(error),
-                    },
-                    context,
-                    observer,
-                )
-            }
+            ReplicatedTextInvocation::Decode(tokens) => self.decode_input_result_with_observer(
+                match tokens {
+                    Ok(ref tokens) => Ok(A::text_input(tokens, None)),
+                    Err(error) => Err(error),
+                },
+                context,
+                observer,
+            ),
         }
     }
 }

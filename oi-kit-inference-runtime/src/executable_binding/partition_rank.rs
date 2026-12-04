@@ -397,13 +397,18 @@ where
 {
     /// Failure shared by construction and publication.
     type Error: std::error::Error
+        + oi_kit_inference_nn::ClassifiedError
         + Send
         + Sync
         + 'static
         + From<oi_kit_inference_core::parameters::ParameterError>
         + From<oi_kit_inference_core::BackendFailure>;
     /// Failure in native parameter and state operations.
-    type MechanismError: std::error::Error + Send + Sync + 'static;
+    type MechanismError: std::error::Error
+        + oi_kit_inference_nn::ClassifiedError
+        + Send
+        + Sync
+        + 'static;
     /// Realized rank communication.
     type Communication: RankCommunication<
         Backend = B,

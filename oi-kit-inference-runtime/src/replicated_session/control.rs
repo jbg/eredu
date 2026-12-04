@@ -386,7 +386,7 @@ where
         match saved {
             Some(saved) => self
                 .estimate_control_state_copy(saved.typed()?)
-                .map_err(BackendFailure::from_error),
+                .map_err(BackendFailure::from),
             None => Ok(self.estimate_control_state()),
         }
     }
@@ -397,7 +397,7 @@ where
         additional: u64,
     ) -> Result<Option<u64>, BackendFailure> {
         self.estimate_control_state_growth(saved.typed()?, additional)
-            .map_err(BackendFailure::from_error)
+            .map_err(BackendFailure::from)
     }
 
     fn estimate_installed_growth(&self, additional: u64) -> Option<u64> {
@@ -410,7 +410,7 @@ where
     ) -> Result<ErasedTextState, BackendFailure> {
         self.capture_control_state(context)
             .map(ErasedTextState::new)
-            .map_err(BackendFailure::from_error)
+            .map_err(BackendFailure::from)
     }
 
     fn copy(
@@ -420,12 +420,12 @@ where
     ) -> Result<ErasedTextState, BackendFailure> {
         self.copy_control_state(saved.typed()?, context)
             .map(ErasedTextState::new)
-            .map_err(BackendFailure::from_error)
+            .map_err(BackendFailure::from)
     }
 
     fn validate(&self, saved: &ErasedTextState) -> Result<(), BackendFailure> {
         self.validate_control_state(saved.typed()?)
-            .map_err(BackendFailure::from_error)
+            .map_err(BackendFailure::from)
     }
 
     fn exchange(
@@ -434,7 +434,7 @@ where
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<(), BackendFailure> {
         self.exchange_control_state(saved.typed_mut()?, context)
-            .map_err(BackendFailure::from_error)
+            .map_err(BackendFailure::from)
     }
     fn estimate_parameter_reset(&self) -> Option<SnapshotEstimate> {
         self.estimate_parameter_reset_state()
@@ -447,7 +447,7 @@ where
     ) -> Result<ErasedTextState, BackendFailure> {
         self.prepare_parameter_reset_state(context)
             .map(ErasedTextState::new)
-            .map_err(BackendFailure::from_error)
+            .map_err(BackendFailure::from)
     }
 
     fn exchange_parameter_reset(
@@ -455,7 +455,7 @@ where
         saved: &mut ErasedTextState,
     ) -> Result<(), BackendFailure> {
         self.exchange_parameter_reset_state(saved.typed_mut()?)
-            .map_err(BackendFailure::from_error)
+            .map_err(BackendFailure::from)
     }
 
     fn invalidate_parameter_snapshots(&mut self) {

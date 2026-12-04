@@ -1117,9 +1117,15 @@ pub enum StateError {
     #[error("invalid fixed-state advance: {0}")]
     InvalidAdvance(String),
 }
+impl oi_kit_inference_nn::ClassifiedError for StateError {
+    fn failure_kind(&self) -> oi_kit_inference_nn::BackendFailureKind {
+        oi_kit_inference_nn::BackendFailureKind::InvalidInput
+    }
+}
+
 impl From<StateError> for oi_kit_inference_nn::Error {
     fn from(error: StateError) -> Self {
-        Self::invalid_input_source(error)
+        Self::classified(error)
     }
 }
 

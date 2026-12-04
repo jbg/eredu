@@ -18,7 +18,7 @@ use crate::{
     },
     text_session_driver::{TextExecutable, TextPromptView},
     ReplicatedTextArchitecture, ReplicatedTextExecutionStrategy, ReplicatedTextInvocation,
-    ReplicatedTextSession, ReplicatedTextSessionError, ReplicatedTextSessionMechanisms,
+    ReplicatedTextSession, ReplicatedTextSessionMechanisms,
 };
 
 use super::{
@@ -173,23 +173,6 @@ pub(super) fn text_tokens<M: TextInvocationMechanisms>(
     M::concatenate_token_parts(&parts, context)
 }
 
-fn session_failure<M, P, E>(
-    error: ReplicatedTextSessionError<oi_kit_inference_nn::Error, P, E>,
-) -> M::Error
-where
-    M: TextTensorMechanisms,
-    P: std::error::Error + Send + Sync + 'static,
-    E: std::error::Error + Send + Sync + 'static,
-{
-    let preserved = error.state_preserved();
-    let failure = BackendFailure::from_error(error);
-    if preserved {
-        failure.with_model_state_preserved(true).into()
-    } else {
-        failure.into()
-    }
-}
-
 fn publish<M: TextInvocationMechanisms>(scores: M::Tensor) -> M::Scores {
     M::scores(scores)
 }
@@ -281,7 +264,7 @@ where
         self.session
             .prepare_prediction_target_state(self.native.context())
             .map(M::PredictionState::from_state)
-            .map_err(|error| BackendFailure::from_error(error).into())
+            .map_err(|error| BackendFailure::from(error).into())
     }
 
     fn exchange_causal_state<M>(
@@ -297,7 +280,7 @@ where
         let result = self
             .session
             .exchange_prediction_target_state(&mut state, context)
-            .map_err(|error| BackendFailure::from_error(error).into());
+            .map_err(|error| BackendFailure::from(error).into());
         cache.restore_state(state);
         result
     }
@@ -379,13 +362,11 @@ where
                 .ok()
                 .and_then(|tokens| M::decoder_token_ids(tokens).ok())
         });
-        let output = self
-            .execute_text(
-                ReplicatedTextInvocation::FinalPositionPrefill(tokens),
-                stream,
-                &mut crate::NoopObserver,
-            )
-            .map_err(session_failure::<M, _, _>)?;
+        let output = self.session.invoke_text(
+            ReplicatedTextInvocation::FinalPositionPrefill(tokens),
+            stream,
+            &mut crate::NoopObserver,
+        )?;
         if let Some(committed) = committed {
             self.session.record_local_tokens(committed.as_deref());
         }
@@ -465,6 +446,7 @@ where
             crate::inspection::MappedActivationObserver::<_, M::TensorObserver>::new(observer);
         if let Some(cache) = cache {
             let mut lane = cache.take_state()?;
+            // A lane restoration does not establish rollback of the enclosing invocation.
             let output = self.session.with_prediction_target_state::<_, M::Error>(
                 &mut lane,
                 stream,
@@ -478,9 +460,9 @@ where
                             stream,
                             &mut observer,
                         )
-                        .map_err(|error| BackendFailure::from_error(error).into())
+                        .map_err(|error| BackendFailure::classified(error).into())
                 },
-                |error| BackendFailure::from_error(error).into(),
+                |error| BackendFailure::classified(error).into(),
             );
             cache.restore_state(lane);
             let output = output?;
@@ -496,7 +478,7 @@ where
                     &mut observer,
                 )
                 .map(M::scores)
-                .map_err(session_failure::<M, _, _>)
+                .map_err(|error| BackendFailure::from(error).into())
         }
     }
 
@@ -554,13 +536,13 @@ where
     fn reset_local(&mut self) -> Result<(), M::Error> {
         self.session
             .reset(self.native.context())
-            .map_err(|error| BackendFailure::from_error(error).into())
+            .map_err(|error| BackendFailure::from(error).into())
     }
 
     fn reset_partitioned(&mut self) -> Result<(), M::Error> {
         self.session
             .reset_distributed(self.native.context())
-            .map_err(|error| BackendFailure::from_error(error).into())
+            .map_err(|error| BackendFailure::from(error).into())
     }
 
     fn prefill_result_with_observer(
@@ -583,17 +565,15 @@ where
         let mask = mask.map(invocation_tensor::<M>);
         let mut observer =
             crate::inspection::MappedActivationObserver::<_, M::TensorObserver>::new(observer);
-        let output = self
-            .execute_text(
-                ReplicatedTextInvocation::Prefill {
-                    tokens,
-                    mask,
-                    capture: capture_geometry,
-                },
-                stream,
-                &mut observer,
-            )
-            .map_err(session_failure::<M, _, _>)?;
+        let output = self.session.invoke_text(
+            ReplicatedTextInvocation::Prefill {
+                tokens,
+                mask,
+                capture: capture_geometry,
+            },
+            stream,
+            &mut observer,
+        )?;
         if let Some(committed) = committed {
             self.session.record_local_tokens(committed.as_deref());
         }
@@ -619,13 +599,11 @@ where
         });
         let mut observer =
             crate::inspection::MappedActivationObserver::<_, M::TensorObserver>::new(observer);
-        let output = self
-            .execute_text(
-                ReplicatedTextInvocation::Decode(tokens.map_err(Into::into)),
-                stream,
-                &mut observer,
-            )
-            .map_err(session_failure::<M, _, _>)?;
+        let output = self.session.invoke_text(
+            ReplicatedTextInvocation::Decode(tokens.map_err(Into::into)),
+            stream,
+            &mut observer,
+        )?;
         if let Some(committed) = committed {
             self.session.record_local_tokens(committed.as_deref());
         }
@@ -739,7 +717,7 @@ where
                 stream,
                 &mut crate::NoopObserver,
             )
-            .map_err(session_failure::<M, _, _>)?;
+            .map_err(BackendFailure::from)?;
         Ok(publish::<M>(output))
     }
 
@@ -765,7 +743,7 @@ where
             )
             .map(Some)
             .map_err(|error| {
-                M::Error::from(BackendFailure::from_error(error).with_model_state_preserved(true))
+                M::Error::from(BackendFailure::from(error).with_model_state_preserved(true))
             })
     }
 
@@ -780,7 +758,7 @@ where
         let output = self
             .session
             .advance_composite_prefill(cursor, stream, &mut observer)
-            .map_err(session_failure::<M, _, _>)?;
+            .map_err(BackendFailure::from)?;
         Ok(publish::<M>(output))
     }
 
@@ -821,8 +799,8 @@ where
                 &prepared,
                 context,
                 &mut crate::inspection::MappedActivationObserver::<_, M::TensorObserver>::new(observer),
-            ).map_err(|error| BackendFailure::from_error(error).into()),
-            |error| BackendFailure::from_error(error).into(),
+            ).map_err(|error| BackendFailure::from(error).into()),
+            |error| BackendFailure::from(error).into(),
         );
         cache.restore_state(lane);
         let (output, count) = result?;
@@ -873,7 +851,7 @@ where
                     stream,
                     &mut observer,
                 )
-                .map_err(session_failure::<M, _, _>)
+                .map_err(|error| BackendFailure::from(error).into())
         };
         let output = match cache {
             Some(cache) => {
@@ -882,7 +860,7 @@ where
                     &mut lane,
                     self.native.context(),
                     |session| execute(session, &self.ingress.admission),
-                    |error| BackendFailure::from_error(error).into(),
+                    |error| BackendFailure::from(error).into(),
                 );
                 cache.restore_state(lane);
                 result?
@@ -931,13 +909,13 @@ where
     fn reset_local(&mut self) -> Result<(), M::Error> {
         self.session
             .reset(self.native.context())
-            .map_err(|error| BackendFailure::from_error(error).into())
+            .map_err(|error| BackendFailure::from(error).into())
     }
 
     fn reset_partitioned(&mut self) -> Result<(), M::Error> {
         self.session
             .reset_distributed(self.native.context())
-            .map_err(|error| BackendFailure::from_error(error).into())
+            .map_err(|error| BackendFailure::from(error).into())
     }
 
     fn prefill_result_with_observer(
@@ -977,7 +955,7 @@ where
                 stream,
                 &mut observer,
             )
-            .map_err(session_failure::<M, _, _>)?;
+            .map_err(BackendFailure::from)?;
         Ok(publish::<M>(output))
     }
 
@@ -1003,7 +981,7 @@ where
                 stream,
                 &mut observer,
             )
-            .map_err(session_failure::<M, _, _>)?;
+            .map_err(BackendFailure::from)?;
         Ok(publish::<M>(output))
     }
 }

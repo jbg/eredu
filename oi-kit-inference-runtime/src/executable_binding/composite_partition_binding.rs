@@ -504,7 +504,7 @@ where
         .map_err(oi_kit_inference_core::BackendFailure::from_error)?;
     let bound = rank
         .finish(binding, crate::PartitionedTextExecution::new())
-        .map_err(oi_kit_inference_core::BackendFailure::from_error)?;
+        .map_err(oi_kit_inference_core::BackendFailure::from)?;
     Ok(super::partition_rank::BoundPartitionSession {
         session: bound.session,
         facts: PreparedCompositeSessionFacts::new(bound.facts, processor, admission),
