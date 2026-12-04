@@ -102,11 +102,6 @@ fn metal_kernels(vector_decay: bool) -> Result<RecurrentScanKernel, Exception> {
     } else {
         "float gate = metal::exp(g[group]);"
     };
-    let prefill_decay_index = if vector_decay {
-        "float gate = metal::exp(g[gh_idx * KD + kd]);"
-    } else {
-        "float gate = metal::exp(g[gh_idx]);"
-    };
     let decode_source = format!(
         concat!(
             "uint elem = thread_position_in_grid.x;",
@@ -134,40 +129,6 @@ fn metal_kernels(vector_decay: bool) -> Result<RecurrentScanKernel, Exception> {
         ),
         decay_index = decay_index
     );
-    let prefill_source = format!(
-        concat!(
-            "uint elem = thread_position_in_grid.x;",
-            "uint vd = elem % VD;",
-            "uint group = elem / VD;",
-            "uint h = group % H;",
-            "uint b = group / H;",
-            "uint state_base = group * KD * VD;",
-            "for (uint t = 0; t < L; ++t) {{",
-            "  uint gh_idx = (b * L + t) * H + h;",
-            "  uint vec_base = gh_idx * KD;",
-            "  uint value_base = gh_idx * VD;",
-            "  float kv_mem = 0.0f;",
-            "  for (uint kd = 0; kd < KD; ++kd) {{",
-            "    uint state_idx = state_base + kd * VD + vd;",
-            "    float prev = (t == 0) ? float(state[state_idx]) : float(state_out[state_idx]);",
-            "    {prefill_decay_index}",
-            "    kv_mem += prev * gate * float(key[vec_base + kd]);",
-            "  }}",
-            "  float delta = (float(value[value_base + vd]) - kv_mem) * float(beta[gh_idx]);",
-            "  float acc = 0.0f;",
-            "  for (uint kd = 0; kd < KD; ++kd) {{",
-            "    uint state_idx = state_base + kd * VD + vd;",
-            "    float prev = (t == 0) ? float(state[state_idx]) : float(state_out[state_idx]);",
-            "    {prefill_decay_index}",
-            "    float updated = prev * gate + float(key[vec_base + kd]) * delta;",
-            "    state_out[state_idx] = updated;",
-            "    acc += updated * float(query[vec_base + kd]);",
-            "  }}",
-            "  out[value_base + vd] = acc;",
-            "}}"
-        ),
-        prefill_decay_index = prefill_decay_index
-    );
     let suffix = if vector_decay { "vector" } else { "scalar" };
     Ok(RecurrentScanKernel {
         decode: MetalKernel::new(
@@ -183,7 +144,7 @@ fn metal_kernels(vector_decay: bool) -> Result<RecurrentScanKernel, Exception> {
             format!("gated_delta_prefill_{suffix}"),
             ["state", "query", "key", "value", "g", "beta"],
             ["out", "state_out"],
-            &prefill_source,
+            include_str!("gated_delta_prefill.metal"),
             "",
             true,
             false,
@@ -272,7 +233,7 @@ fn metal_scan_chunk(
             .with_template_arg_int("KD", key_dim)
             .with_template_arg_int("VD", value_dim)
             .with_grid([batch * heads * value_dim, 1, 1])
-            .with_thread_group([256, 1, 1])
+            .with_thread_group([if decode { 256 } else { 32 }, 1, 1])
             .with_output_arg([batch, sequence, heads, value_dim], Dtype::Float32)
             .with_output_arg([batch, heads, key_dim, value_dim], Dtype::Float32);
         let kernel = cell.borrow();
@@ -285,6 +246,7 @@ fn metal_scan_chunk(
             )
         } else {
             let config = config
+                .with_template_arg_bool("VECTOR_DECAY", vector_decay)
                 .with_template_arg_int("L", sequence)
                 .with_template_arg_int("H", heads);
             kernel.prefill(
