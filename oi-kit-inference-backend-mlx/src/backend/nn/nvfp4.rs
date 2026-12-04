@@ -1,6 +1,6 @@
 //! NVFP4 projection from packed expert banks, with bounded host tile conversion.
 
-use std::collections::BTreeMap;
+use std::{borrow::Cow, collections::BTreeMap};
 
 use super::grouped::selection::RoutedColumnSum;
 use oi_kit_inference_checkpoint::nvfp4::NvFp4MatrixFormat;
@@ -36,14 +36,14 @@ fn decode_tile(
     let scales_view = scales.try_index_device((start..end, ..), stream)?;
     let scales = scales_view.evaluated()?;
     let global = global.evaluated()?;
-    let bytes = packed
-        .try_to_vec::<u32>()
-        .map_err(error)?
-        .into_iter()
-        .flat_map(u32::to_le_bytes)
-        .collect::<Vec<_>>();
-    let block_scales = scales.try_to_vec::<u8>().map_err(error)?;
-    let global = global.try_to_vec::<f32>().map_err(error)?;
+    let words = packed.try_as_cow::<u32>().map_err(error)?;
+    let bytes = if cfg!(target_endian = "little") {
+        Cow::Borrowed(bytemuck::cast_slice::<u32, u8>(&words))
+    } else {
+        Cow::Owned(words.iter().flat_map(|w| w.to_le_bytes()).collect())
+    };
+    let block_scales = scales.try_as_cow::<u8>().map_err(error)?;
+    let global = global.try_as_cow::<f32>().map_err(error)?;
     let format = NvFp4MatrixFormat::new(rows.len(), columns, 1).map_err(error)?;
     let limit = rows
         .len()
