@@ -595,19 +595,33 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
                 "paged transaction checkpoint does not belong to this cache layer".into(),
             ));
         }
-        let current =
-            self.layer_block_ids(stream.global_layer, stream.representation, 0, i64::MAX, 0)?;
-        if checkpoint.blocks.iter().any(|id| !current.contains(id)) {
-            return Err(CacheResidencyError::Runtime(
-                "paged transaction removed canonical immutable blocks".into(),
-            ));
-        }
+        let added = {
+            let state = self.lock()?;
+            let mut saved = checkpoint.blocks.as_slice();
+            let mut added = Vec::new();
+            for (id, _) in state.blocks.stream_before(
+                self.session_id(),
+                stream.global_layer,
+                stream.representation,
+                i64::MAX,
+            ) {
+                // Both catalogs have the same ordering. A saved page that sorts
+                // before the current one is missing from this transaction.
+                match saved.split_first() {
+                    Some((first, rest)) if first == id => saved = rest,
+                    Some((first, _)) if first < id => break,
+                    _ => added.push(id.clone()),
+                }
+            }
+            if !saved.is_empty() {
+                return Err(CacheResidencyError::Runtime(
+                    "paged transaction removed canonical immutable blocks".into(),
+                ));
+            }
+            added
+        };
         let mut failure = None;
-        for id in current
-            .into_iter()
-            .rev()
-            .filter(|id| !checkpoint.blocks.contains(id))
-        {
+        for id in added.into_iter().rev() {
             if let Err(error) = self.remove_block(&id) {
                 failure.get_or_insert(error);
             }
