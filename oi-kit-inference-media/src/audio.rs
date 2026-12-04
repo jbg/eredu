@@ -2,6 +2,8 @@
 
 pub mod admission;
 #[cfg(feature = "audio")]
+mod mel_filters;
+#[cfg(feature = "audio")]
 pub mod power_mel;
 
 #[cfg(feature = "audio-processing")]
@@ -452,6 +454,7 @@ fn extract_leading_slaney_log_mel_enabled(
         config.max_frequency,
     );
     let frequency_bins = config.fft_length / 2 + 1;
+    let filters = mel_filters::MelFilters::from_dense(filters, frequency_bins);
     let mut planner = FftPlanner::<f32>::new();
     let fft = planner.plan_fft_forward(config.fft_length);
     let mut spectrum = vec![Complex32::default(); config.fft_length];
@@ -472,8 +475,7 @@ fn extract_leading_slaney_log_mel_enabled(
         for (magnitude, bin) in magnitudes.iter_mut().zip(&spectrum) {
             *magnitude = bin.norm();
         }
-        for (mel, filter) in filters.chunks_exact(frequency_bins).enumerate() {
-            let energy: f32 = magnitudes.iter().zip(filter).map(|(m, w)| m * w).sum();
+        for (mel, energy) in filters.energies(&magnitudes).enumerate() {
             values[frame * config.mel_bins + mel] = energy.max(config.energy_floor).log10();
         }
     }

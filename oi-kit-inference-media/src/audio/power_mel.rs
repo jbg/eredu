@@ -1,6 +1,6 @@
 //! Uncentered periodic-Hann power-mel analysis with bounded sample overlap.
 
-use super::{slaney_mel_filters, AudioWaveform, LogMelFeatures};
+use super::{mel_filters::MelFilters, slaney_mel_filters, AudioWaveform, LogMelFeatures};
 use crate::MediaError;
 use rustfft::{num_complex::Complex32, Fft, FftPlanner};
 use std::{borrow::Cow, sync::Arc};
@@ -29,7 +29,7 @@ pub struct PowerMelConfig {
 pub struct PowerMel {
     config: PowerMelConfig,
     window: Arc<[f32]>,
-    filters: Arc<[f32]>,
+    filters: Arc<MelFilters>,
     fft: Arc<dyn Fft<f32>>,
 }
 
@@ -93,7 +93,7 @@ impl PowerMel {
         Ok(Self {
             config,
             window,
-            filters: filters.into(),
+            filters: Arc::new(MelFilters::from_dense(filters, bins)),
             fft,
         })
     }
@@ -241,8 +241,7 @@ impl PowerMel {
                 for (energy, bin) in power.iter_mut().zip(&spectrum) {
                     *energy = bin.norm_sqr();
                 }
-                for filter in transform.filters.chunks_exact(bins) {
-                    let energy = filter.iter().zip(&power).map(|(w, p)| w * p).sum::<f32>();
+                for energy in transform.filters.energies(&power) {
                     let value = (energy.log10().max(config.log_floor)
                         + config.normalization_offset)
                         / config.normalization_divisor;

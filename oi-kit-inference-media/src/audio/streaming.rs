@@ -439,7 +439,7 @@ pub struct StreamingLogMelWindow {
 #[cfg(feature = "audio")]
 struct MelTables {
     window: Vec<f32>,
-    filters: Vec<f32>,
+    filters: super::mel_filters::MelFilters,
     fft: Arc<dyn Fft<f32>>,
 }
 impl std::fmt::Debug for StreamingLogMelWindow {
@@ -559,6 +559,8 @@ impl StreamingLogMelWindow {
             let offset = (config.fft_length - config.window_length) / 2;
             padded_window[offset..offset + window.len()].copy_from_slice(&window);
             let fft = FftPlanner::<f32>::new().plan_fft_forward(config.fft_length);
+            let filters =
+                super::mel_filters::MelFilters::from_dense(filters, config.fft_length / 2 + 1);
             Ok(Self {
                 config,
                 samples: VecDeque::new(),
@@ -708,12 +710,8 @@ impl StreamingLogMelWindow {
             let row: Vec<_> = self
                 .tables
                 .filters
-                .chunks_exact(frequency_bins)
-                .map(|filter| {
-                    (filter.iter().zip(&powers).map(|(w, p)| w * p).sum::<f32>()
-                        + self.config.log_floor)
-                        .ln()
-                })
+                .energies(&powers)
+                .map(|energy| (energy + self.config.log_floor).ln())
                 .collect();
             values.extend_from_slice(&row);
             // Interior rows have neither reflected samples nor a reset pre-emphasis edge.
