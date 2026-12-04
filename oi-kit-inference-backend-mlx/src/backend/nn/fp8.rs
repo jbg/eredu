@@ -872,19 +872,11 @@ pub fn grouped_linear_with_row_layout(
             stream,
         );
     }
-    let scale = decode_scale(scale, stream)?;
     if is_cpu_stream(stream)? {
-        let weight = dequantize_with_row_layout(weight, &scale, layout, stream)?;
-        let input = activation_reference(input, routes, in_dim, stream)?;
-        let output = grouped_matmul(
-            &input,
-            &weight.swap_axes(-1, -2, stream)?,
-            group_ids,
-            true,
-            stream,
-        )?;
+        let output = grouped_reference(input, weight, scale, group_ids, layout, stream)?;
         return restore_activation_dtype(output, output_dtype, stream);
     }
+    let scale = decode_scale(scale, stream)?;
     let input = quantize_activations(input, routes, in_dim, stream)?;
 
     #[cfg(feature = "cuda")]
@@ -934,6 +926,45 @@ pub fn grouped_linear_with_row_layout(
     };
 
     restore_activation_dtype(out, output_dtype, stream)
+}
+
+fn grouped_reference(
+    input: &Array,
+    weight: &Array,
+    scale: &Array,
+    group_ids: &Array,
+    layout: oi_kit_inference_nn::LinearRowLayout,
+    stream: &Stream,
+) -> Result<Array, Exception> {
+    let routes = input.dim(0);
+    let groups = weight.dim(0);
+    // Gather the packed matrices when even one matrix per route uses at most
+    // half the bank. Dense batches share a single expansion of each expert.
+    let (weight, scale, indices) = if routes <= groups / 2 {
+        let ids = match group_ids.dtype() {
+            Dtype::Int8 | Dtype::Uint8 | Dtype::Int16 | Dtype::Uint16 => {
+                group_ids.as_dtype(Dtype::Int32, stream)?
+            }
+            _ => group_ids.clone(),
+        };
+        let ids = super::matrix::validate_projection_groups(&ids, routes, groups, stream)?;
+        (
+            weight.take_axis(&ids, 0, stream)?,
+            scale.take_axis(&ids, 0, stream)?,
+            Array::arange::<i32, i32>(None, routes, None, stream)?,
+        )
+    } else {
+        (weight.clone(), scale.clone(), group_ids.clone())
+    };
+    let weight = dequantize_with_row_layout(&weight, &scale, layout, stream)?;
+    let input = activation_reference(input, routes, input.dim(1), stream)?;
+    grouped_matmul(
+        &input,
+        &weight.swap_axes(-1, -2, stream)?,
+        &indices,
+        true,
+        stream,
+    )
 }
 
 #[allow(clippy::too_many_arguments)]
