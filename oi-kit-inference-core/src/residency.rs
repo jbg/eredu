@@ -1386,7 +1386,6 @@ pub struct ResidencyLedger {
     group_windows: BTreeMap<(String, MemoryTier), BTreeSet<OffloadUnitId>>,
     active_windows: BTreeMap<MemoryTier, BTreeSet<OffloadUnitId>>,
     telemetry: OffloadTelemetry,
-    resident_bytes: TierByteTotals,
     tick: u64,
     next_transfer_generation: u64,
     initialized: bool,
@@ -1417,7 +1416,6 @@ impl ResidencyLedger {
             group_windows: BTreeMap::new(),
             active_windows: BTreeMap::new(),
             telemetry,
-            resident_bytes: TierByteTotals::default(),
             tick: 0,
             next_transfer_generation: 1,
             initialized: false,
@@ -1622,7 +1620,7 @@ impl ResidencyLedger {
                 context: "resident byte reservation",
             },
         )?;
-        self.set_tier_bytes(tier, charged);
+        self.telemetry.set_resident_bytes(tier, charged);
         for (id, required_bytes) in requests {
             let tick = self.next_tick();
             if !self.units.contains_key(id) {
@@ -1650,7 +1648,6 @@ impl ResidencyLedger {
                     in_flight: None,
                 });
         }
-        self.update_resident_telemetry(tier);
         Ok(evicted)
     }
 
@@ -1690,7 +1687,6 @@ impl ResidencyLedger {
             .checked_sub(reserved.bytes)
             .and_then(|bytes| bytes.checked_add(actual_bytes))
             .ok_or_else(|| inconsistent(id, tier, "publication accounting"))?;
-        self.set_tier_bytes(tier, adjusted);
         let tick = self.next_tick();
         let copy = self
             .units
@@ -1705,7 +1701,9 @@ impl ResidencyLedger {
             frequency: 0,
             in_flight,
         };
-        self.update_resident_telemetry(tier);
+        self.telemetry.set_resident_bytes(tier, adjusted);
+        let count = self.telemetry.resident_units.get(tier);
+        self.telemetry.set_resident_units(tier, count + 1);
         Ok(())
     }
 
@@ -1988,11 +1986,7 @@ impl ResidencyLedger {
     }
 
     fn tier_bytes(&self, tier: MemoryTier) -> u64 {
-        self.resident_bytes.get(tier)
-    }
-
-    fn set_tier_bytes(&mut self, tier: MemoryTier, bytes: u64) {
-        self.resident_bytes.set(tier, bytes);
+        self.telemetry.resident_bytes.get(tier)
     }
 
     fn eviction_candidates(
@@ -2079,7 +2073,7 @@ impl ResidencyLedger {
             .tier_bytes(tier)
             .checked_sub(copy.bytes)
             .ok_or_else(|| inconsistent(id, tier, "copy removal accounting"))?;
-        self.set_tier_bytes(tier, bytes);
+        self.telemetry.set_resident_bytes(tier, bytes);
         if !self.plan.is_explicit(id)
             && self
                 .units
@@ -2088,7 +2082,10 @@ impl ResidencyLedger {
         {
             self.units.remove(id);
         }
-        self.update_resident_telemetry(tier);
+        if copy.lifecycle == CopyLifecycle::Resident {
+            let count = self.telemetry.resident_units.get(tier);
+            self.telemetry.set_resident_units(tier, count - 1);
+        }
         if record_eviction {
             self.telemetry.record_tier_eviction(tier, copy.bytes);
         }
@@ -2097,17 +2094,6 @@ impl ResidencyLedger {
             tier,
             bytes: copy.bytes,
         })
-    }
-
-    fn update_resident_telemetry(&mut self, tier: MemoryTier) {
-        let units = self
-            .units
-            .values()
-            .filter(|unit| unit.copy(tier).and_then(|copy| copy.status()).is_some())
-            .count();
-        self.telemetry
-            .set_resident_bytes(tier, self.tier_bytes(tier));
-        self.telemetry.set_resident_units(tier, units);
     }
 
     fn next_tick(&mut self) -> u64 {
