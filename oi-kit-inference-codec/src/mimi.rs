@@ -1680,10 +1680,16 @@ impl<T: Tensor> ResidualVectorQuantization<T> {
         }
         let mut residual = latent.clone();
         let mut codes = Vec::with_capacity(self.layers.len());
-        for layer in &mut self.layers {
-            let indices = layer.encode(&residual, context)?;
-            let quantized = layer.decode_one(&indices, context)?;
-            residual = residual.subtract(&quantized, context)?;
+        for (index, layer) in self.layers.iter().enumerate() {
+            let (indices, embedding) = layer
+                ._codebook
+                .encode(&residual.swap_axes(1, 2, context)?, context)?;
+            if index + 1 < self.layers.len() {
+                let selected = embedding
+                    .take_axis(&indices, 0, context)?
+                    .swap_axes(1, 2, context)?;
+                residual = residual.subtract(&selected, context)?;
+            }
             codes.push(indices);
         }
         Ok(T::stack(&codes, 1, context)?)
@@ -1728,11 +1734,6 @@ impl<T: Tensor> VectorQuantization<T> {
         })
     }
 
-    fn encode(&mut self, latent: &T, context: &T::Context) -> Result<T, Error> {
-        let latent = latent.swap_axes(1, 2, context)?;
-        self._codebook.encode(&latent, context)
-    }
-
     fn decode_one(&mut self, codes: &T, context: &T::Context) -> Result<T, Error> {
         self._codebook
             .decode(codes, context)?
@@ -1771,7 +1772,8 @@ impl<T: Tensor> EuclideanCodebook<T> {
         Ok(self.embedding_sum.as_ref().divide(&usage, context)?)
     }
 
-    fn encode(&self, latent_btd: &T, context: &T::Context) -> Result<T, Error> {
+    /// Returns the nearest codes and the same normalized table for the residual update.
+    fn encode(&self, latent_btd: &T, context: &T::Context) -> Result<(T, T), Error> {
         if latent_btd.shape().len() != 3 {
             return Err(Error::InvalidShape(format!(
                 "Mimi codebook encode expects [batch, frames, dim], got {:?}",
@@ -1790,7 +1792,9 @@ impl<T: Tensor> EuclideanCodebook<T> {
         let dists = x2
             .add(&e2, context)?
             .subtract(&dot.multiply_scalar(2.0, context)?, context)?;
-        Ok(T::argmin_axis(&dists, -1, false, context)?.reshape(&[batch, frames], context)?)
+        let codes =
+            T::argmin_axis(&dists, -1, false, context)?.reshape(&[batch, frames], context)?;
+        Ok((codes, embedding))
     }
 
     fn decode(&self, codes: &T, context: &T::Context) -> Result<T, Error> {
