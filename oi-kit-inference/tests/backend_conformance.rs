@@ -1399,6 +1399,7 @@ struct MockSpeculativeExecutor {
     >,
     retention: oi_kit_inference_core::residency::ExecutionConversionRetentionReport,
     embedded: bool,
+    shared_backbone: bool,
     reject_second: bool,
     #[cfg(feature = "tensor-capture")]
     activations: Option<observed_mock::InternalCapture>,
@@ -1406,6 +1407,17 @@ struct MockSpeculativeExecutor {
 const CONTROL_REJECTION_PROMPT_TOKEN: u32 = u32::MAX - 32;
 
 impl SpeculativeExecutor for MockSpeculativeExecutor {
+    fn verification_policy(
+        &self,
+    ) -> oi_kit_inference_core::speculative::SpeculativeVerificationPolicy {
+        use oi_kit_inference_core::speculative::SpeculativeVerificationPolicy;
+        if self.shared_backbone {
+            SpeculativeVerificationPolicy::TargetMatching
+        } else {
+            SpeculativeVerificationPolicy::LikelihoodRatio
+        }
+    }
+
     fn logits_snapshot_estimate(
         &self,
         _: &Self::Logits,
@@ -1633,7 +1645,7 @@ impl SpeculativeExecutor for MockSpeculativeExecutor {
     type Error = MockError;
 
     fn max_proposals(&self) -> usize {
-        if self.reject_second {
+        if self.reject_second || self.shared_backbone {
             3
         } else {
             1
@@ -1716,11 +1728,13 @@ impl SpeculativeExecutor for MockSpeculativeExecutor {
             .unwrap_or(1.0);
         #[cfg(not(feature = "tensor-capture"))]
         let scale = 1.0;
-        Ok(
-            oi_kit_inference_core::speculative::SpeculativeProposalStep::CausalLogits(
-                (11.0 * scale) as u32,
-            ),
-        )
+        use oi_kit_inference_core::speculative::SpeculativeProposalStep;
+        let token = (11.0 * scale) as u32;
+        Ok(if self.shared_backbone {
+            SpeculativeProposalStep::TargetMatchingToken(token)
+        } else {
+            SpeculativeProposalStep::CausalLogits(token)
+        })
     }
 
     fn checkpoint(&self, cache: &Self::Cache) -> Result<Self::CacheCheckpoint, Self::Error> {
@@ -1767,7 +1781,12 @@ impl SpeculativeExecutor for MockSpeculativeExecutor {
         #[cfg(not(feature = "tensor-capture"))]
         let scale = 1.0;
         Ok(Submission {
-            output: if self.reject_second {
+            output: if self.shared_backbone {
+                input_tokens
+                    .iter()
+                    .map(|&last| if last == 12 { 17 } else { 11 })
+                    .collect()
+            } else if self.reject_second {
                 vec![11, 12, 17, 17]
             } else {
                 vec![11, 17]
@@ -1842,6 +1861,25 @@ impl SpeculativeSampling for MockSpeculativeSampling {
         }
         self.forced = Some((token, position));
         Ok(())
+    }
+    fn allows_target_matching_token(
+        &self,
+        history: &[u32],
+        token: u32,
+    ) -> Result<bool, Self::Error> {
+        Ok(self
+            .forced
+            .is_none_or(|(forced, position)| position != history.len() || token == forced))
+    }
+    fn prefix_is_complete(&self, history: &[u32]) -> Result<bool, Self::Error> {
+        if let Some((forced, position)) = self.forced {
+            if let Some(&actual) = history.get(position) {
+                if actual != forced {
+                    return Err(MockError::Token(actual));
+                }
+            }
+        }
+        Ok(false)
     }
     fn control_clear_forced(&mut self) -> bool {
         self.forced.take().is_some()
@@ -2085,6 +2123,7 @@ impl MockBackend {
         V: SpeculativeGenerationVisitor,
     {
         let embedded = matches!(drafting, SpeculativeDraft::Embedded);
+        let shared_backbone = matches!(drafting, SpeculativeDraft::SharedBackbone);
         let retention = oi_kit_inference_core::residency::ExecutionConversionRetentionReport {
             target: Observed::exact(vec![runtime.session().retention.report()], "mock execution ledger"),
             external_drafter: match drafting {
@@ -2130,6 +2169,7 @@ impl MockBackend {
                     target_claims: std::sync::Arc::clone(&runtime.session().retention_claims),
                     retention,
                     embedded,
+                    shared_backbone,
                     reject_second: result_cardinality == Some(CONTROL_REJECTION_PROMPT_TOKEN),
                     #[cfg(feature = "tensor-capture")]
                     activations: None,

@@ -217,6 +217,14 @@ where
         SpeculativeSampler::<M::Backend>::grammar_is_complete(&mut self.inner)
     }
 
+    fn allows_target_matching_token(
+        &self,
+        history: &[u32],
+        token: u32,
+    ) -> Result<bool, Self::Error> {
+        SpeculativeSampler::<M::Backend>::allows_target_matching_token(&self.inner, history, token)
+    }
+
     fn prefix_is_complete(&self, history: &[u32]) -> Result<bool, Self::Error> {
         SpeculativeSampler::<M::Backend>::prefix_is_complete(&self.inner, history)
     }
