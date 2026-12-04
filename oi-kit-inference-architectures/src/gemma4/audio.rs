@@ -817,25 +817,8 @@ impl<B: NeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> AudioAtte
                 B::Tensor::matmul(&query_chunk, &key_chunk.swap_axes(2, 3, context)?, context)?;
             let relative_logits = B::Tensor::matmul(&query_chunk, &relative, context)?;
             let key_count = key_end - key_start;
-            let mut rows = Vec::with_capacity(self.chunk_size as usize);
-            for query_index in 0..self.chunk_size {
-                let absolute_query = start + query_index;
-                let mut columns = Vec::with_capacity(key_count as usize);
-                for key_index in key_start..key_end {
-                    let distance = (absolute_query - key_index).clamp(0, self.past - 1);
-                    columns.push(relative_logits.index(
-                        &[
-                            Index::Full,
-                            Index::Full,
-                            Index::At(query_index),
-                            Index::At(self.past - distance),
-                        ],
-                        context,
-                    )?);
-                }
-                rows.push(B::Tensor::stack(&columns, -1, context)?);
-            }
-            logits = logits.add(&B::Tensor::stack(&rows, 2, context)?, context)?;
+            let aligned = align_relative_scores(&relative_logits, key_count, context)?;
+            logits = logits.add(&aligned, context)?;
             let masks = valid
                 .iter()
                 .map(|valid| {
@@ -1088,6 +1071,38 @@ fn relative_embedding_values(hidden_size: i32, past: i32) -> Vec<f32> {
         }
     }
     values
+}
+
+fn align_relative_scores<T: Tensor>(
+    scores: &T,
+    keys: i32,
+    context: &T::Context,
+) -> Result<T, Error> {
+    use Index::{Full, Range};
+
+    let [batch, heads, queries, positions] = <[i32; 4]>::try_from(scores.shape())
+        .map_err(|_| Error::backend("invalid audio relative score shape"))?;
+    let past = positions - 1;
+    let width = keys
+        .checked_add(queries)
+        .ok_or_else(|| Error::backend("audio relative score width overflows"))?;
+    // Column k of query q reads relative position past - (keys - queries) - q + k,
+    // clamped to 1..=past. Extend the reachable suffix with its two edge values.
+    let first = past - keys;
+    let suffix = scores.index(&[Full, Full, Full, Range(first.max(1), positions)], context)?;
+    let extended = T::pad(
+        &suffix,
+        &[(0, 0), (0, 0), (0, 0), ((1 - first).max(0), queries - 1)],
+        PadMode::Edge,
+        context,
+    )?;
+    // Dropping the first `queries` contiguous elements, then taking rows one
+    // element shorter, starts query `q` at column `queries - q` of its extended row.
+    extended
+        .reshape(&[batch, heads, width, queries], context)?
+        .index(&[Full, Full, Range(1, width), Full], context)?
+        .reshape(&[batch, heads, queries, width - 1], context)?
+        .index(&[Full, Full, Full, Range(0, keys)], context)
 }
 
 fn audio_attention_mask_value(query: i32, key: i32, valid: i32, past: i32, invalid: f32) -> f32 {
