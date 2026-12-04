@@ -372,19 +372,15 @@ impl NativeQuantizedTensor {
         let count = (self.matrix_count as usize)
             .checked_mul(matrix_len)
             .ok_or_else(|| Exception::custom("native decoded view size overflows"))?;
-        let mut values = vec![0.0; count];
-        for (matrix, output) in values.chunks_exact_mut(matrix_len).enumerate() {
-            let start = self.physical_row(matrix as i32, 0)?;
-            packed
-                .decode_rows(start..start + self.rows as usize, output)
-                .map_err(block_decode_error)?;
-        }
-        let shape = if self.matrix_count == 1 {
-            vec![self.rows, self.columns]
-        } else {
-            vec![self.matrix_count, self.rows, self.columns]
-        };
-        let dense = Array::from_slice(&values, &shape).copy(stream)?;
+        let dense = decoded_array(&self.shape(), count, stream, |values| {
+            for (matrix, output) in values.chunks_exact_mut(matrix_len).enumerate() {
+                let start = self.physical_row(matrix as i32, 0)?;
+                packed
+                    .decode_rows(start..start + self.rows as usize, output)
+                    .map_err(block_decode_error)?;
+            }
+            Ok(())
+        })?;
         eval([&dense])?;
         Ok(dense)
     }
@@ -468,7 +464,9 @@ impl NativeQuantizedTensor {
         let indices = indices.as_dtype(Dtype::Int32, stream)?;
         eval([&indices, self.storage.bytes()])?;
         let evaluated_indices = indices.evaluated()?;
-        let index_values = evaluated_indices.as_slice::<i32>();
+        let index_values = evaluated_indices
+            .try_as_cow::<i32>()
+            .map_err(|error| Exception::custom(error.to_string()))?;
         let evaluated_storage = self.storage.bytes.evaluated()?;
         let raw = evaluated_storage.as_slice::<u8>();
         let packed = self.packed_rows(raw)?;
@@ -477,18 +475,41 @@ impl NativeQuantizedTensor {
             .len()
             .checked_mul(columns)
             .ok_or_else(|| Exception::custom("native decoded embedding size overflows"))?;
-        let mut output = vec![0.0; count];
-        for (&index, row) in index_values.iter().zip(output.chunks_exact_mut(columns)) {
-            if index < 0 || index >= self.rows {
-                return Err(Exception::custom(format!(
-                    "native embedding index {index} is outside 0..{}",
-                    self.rows
-                )));
-            }
-            self.decode_row(&packed, 0, index, row)?;
-        }
         let mut shape = indices.shape().to_vec();
         shape.push(self.columns);
-        Array::from_slice(&output, &shape).copy(stream)
+        decoded_array(&shape, count, stream, |output| {
+            for (&index, row) in index_values.iter().zip(output.chunks_exact_mut(columns)) {
+                if index < 0 || index >= self.rows {
+                    return Err(Exception::custom(format!(
+                        "native embedding index {index} is outside 0..{}",
+                        self.rows
+                    )));
+                }
+                self.decode_row(&packed, 0, index, row)?;
+            }
+            Ok(())
+        })
     }
+}
+
+// On Apple targets both CPU and Metal arrays have host-writable storage.
+fn decoded_array(
+    shape: &[i32],
+    count: usize,
+    stream: &Stream,
+    decode: impl FnOnce(&mut [f32]) -> Result<(), Exception>,
+) -> Result<Array, Exception> {
+    if !cfg!(target_vendor = "apple") {
+        let mut values = vec![0.0; count];
+        decode(&mut values)?;
+        return Array::from_slice(&values, shape).copy(stream);
+    }
+    Array::try_init_with(shape, Dtype::Float32, |bytes| {
+        if bytes.is_empty() {
+            return decode(&mut []);
+        }
+        let values = bytemuck::try_cast_slice_mut(bytes)
+            .map_err(|error| Exception::custom(error.to_string()))?;
+        decode(values)
+    })
 }
