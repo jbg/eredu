@@ -127,15 +127,28 @@ pub fn aligned_f32_projection(
     Ok(output)
 }
 
+#[cfg(target_vendor = "apple")]
+struct AlignedScores {
+    storage: Vec<f32>,
+    start: usize,
+}
+
+#[cfg(target_vendor = "apple")]
+impl AsRef<[f32]> for AlignedScores {
+    fn as_ref(&self) -> &[f32] {
+        &self.storage[self.start..]
+    }
+}
+
 /// Forms FP32 scores between a shared set of queries and batches of key rows.
-/// Uses Accelerate's column-major SGEMM ABI with aligned backing buffers.
+/// The returned slice is the aligned SGEMM destination, in batch, query, key order.
 #[cfg(target_vendor = "apple")]
 pub fn aligned_f32_query_scores(
     queries: &[f32],
     keys: &[f32],
     width: usize,
     key_rows: usize,
-) -> Result<Vec<f32>> {
+) -> Result<impl AsRef<[f32]>> {
     let invalid = || Exception::custom("invalid aligned FP32 query score geometry");
     let key_span = width
         .checked_mul(key_rows)
@@ -157,7 +170,12 @@ pub fn aligned_f32_query_scores(
     let k = i32::try_from(width).map_err(|_| invalid())?;
     let queries = AlignedOperand::contiguous(queries);
     let keys = AlignedOperand::contiguous(keys);
-    let mut out = vec![Line([0.0; 16]); count.div_ceil(16)];
+    // Keep the aligned BLAS destination as the returned score storage.
+    let padding = align_of::<Line>() / size_of::<f32>() - 1;
+    let mut storage = vec![0.0f32; count.checked_add(padding).ok_or_else(invalid)?];
+    let start = storage.as_ptr().align_offset(align_of::<Line>());
+    storage.truncate(start + count);
+    let out = &mut storage[start..];
     #[link(name = "Accelerate", kind = "framework")]
     unsafe extern "C" {
         fn sgemm_(
@@ -194,14 +212,10 @@ pub fn aligned_f32_query_scores(
                 queries.as_ptr(),
                 &k,
                 &0.0,
-                out.as_mut_ptr().cast::<f32>().add(output_offset),
+                out.as_mut_ptr().add(output_offset),
                 &m,
             );
         }
     }
-    Ok(out
-        .into_iter()
-        .flat_map(|line| line.0)
-        .take(count)
-        .collect())
+    Ok(AlignedScores { storage, start })
 }
