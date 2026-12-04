@@ -281,6 +281,18 @@ impl Tensor for MlxTensor {
         tensor(Array::from_slice(values, shape).copy(context))
     }
 
+    #[cfg(target_vendor = "apple")]
+    fn init_f32(
+        shape: &[i32],
+        _context: &Self::Context,
+        initialize: impl FnOnce(&mut [f32]),
+    ) -> Result<Self, Error> {
+        tensor(crate::backend::nn::tensor::init_host_f32(shape, |values| {
+            initialize(values);
+            Ok(())
+        }))
+    }
+
     fn from_i32_slice(
         values: &[i32],
         shape: &[i32],

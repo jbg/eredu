@@ -504,12 +504,5 @@ fn decoded_array(
         decode(&mut values)?;
         return Array::from_slice(&values, shape).copy(stream);
     }
-    Array::try_init_with(shape, Dtype::Float32, |bytes| {
-        if bytes.is_empty() {
-            return decode(&mut []);
-        }
-        let values = bytemuck::try_cast_slice_mut(bytes)
-            .map_err(|error| Exception::custom(error.to_string()))?;
-        decode(values)
-    })
+    crate::backend::nn::tensor::init_host_f32(shape, decode)
 }
