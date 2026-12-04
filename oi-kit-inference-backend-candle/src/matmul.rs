@@ -17,7 +17,35 @@ pub(crate) fn project(input: &Tensor, weights: &Tensor) -> Result<Tensor> {
     if needs_bf16_dot(input, weights) {
         return bf16_product(input, weights, true, None);
     }
-    input.matmul(&weights.t()?)
+    native_projection(input, weights)
+}
+
+pub(crate) fn native_projection(input: &Tensor, weights: &Tensor) -> Result<Tensor> {
+    let transposed = weights.t()?;
+    project_native_rows(input, weights.dim(0)?, |rows| rows.matmul(&transposed))
+}
+
+/// Keep the native GEMV dispatch for each CPU decode row. Ordered kernels
+/// implement the same reduction directly across a batch.
+pub(crate) fn project_native_rows(
+    input: &Tensor,
+    outputs: usize,
+    project: impl Fn(&Tensor) -> Result<Tensor>,
+) -> Result<Tensor> {
+    if input.device().is_cpu() && crate::float_cpu::scalar_projections() {
+        let width = input.dim(candle_core::D::Minus1)?;
+        if width != 0 && input.elem_count() > width {
+            let rows = input.elem_count() / width;
+            let flat = input.reshape((rows, width))?;
+            let projected = (0..rows)
+                .map(|row| project(&flat.narrow(0, row, 1)?))
+                .collect::<Result<Vec<_>>>()?;
+            let mut shape = input.dims().to_vec();
+            *shape.last_mut().expect("projection has a feature axis") = outputs;
+            return Tensor::cat(&projected, 0)?.reshape(shape);
+        }
+    }
+    project(input)
 }
 
 /// Projects narrowed operands using a wide sum and an FP32 result.

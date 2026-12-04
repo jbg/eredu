@@ -3,6 +3,21 @@
 use candle_core::{CpuStorage, DType, Result, Storage, Tensor};
 use rayon::prelude::*;
 
+thread_local! {
+    static SCALAR_PROJECTIONS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// A cached causal append keeps decode reductions while evaluating several rows.
+/// Select the arithmetic on the invocation thread before dispatching Rayon work.
+pub(crate) fn scope_scalar_projections() -> oi_kit_inference_nn::ScalarProjectionScope {
+    let previous = SCALAR_PROJECTIONS.replace(true);
+    oi_kit_inference_nn::ScalarProjectionScope::new(move || SCALAR_PROJECTIONS.set(previous))
+}
+
+pub(crate) fn scalar_projections() -> bool {
+    SCALAR_PROJECTIONS.get()
+}
+
 /// Match the ARM kernels compiled into the reference CPU target.
 pub(crate) const ARM_I8MM: bool = cfg!(all(target_arch = "aarch64", target_feature = "i8mm"));
 
@@ -265,7 +280,7 @@ pub(crate) fn attention_product(lhs: &Tensor, rhs: &Tensor, rhs_rows: bool) -> R
     // sixteen lanes on both targets. Missing value positions contribute zero.
     let dot = match (
         rhs_rows,
-        !ARM_I8MM && attention_value_lanes(rows as u64) == 4,
+        !ARM_I8MM && !scalar_projections() && attention_value_lanes(rows as u64) == 4,
     ) {
         (true, _) => |a: &[f32], b: &[f32]| dot::<16>(a, b, false),
         (false, true) => |a: &[f32], b: &[f32]| dot::<4>(a, b, true),
@@ -297,6 +312,7 @@ pub(crate) fn dense_projection(input: &Tensor, weight: &Tensor) -> Result<Tensor
         .checked_mul(columns)
         .ok_or_else(|| candle_core::Error::Msg("projection output geometry overflows".into()))?;
     let mut output = vec![0.; length];
+    let four_lanes = !ARM_I8MM && rows >= 4 && !scalar_projections();
     output
         .par_iter_mut()
         .with_min_len(64)
@@ -307,7 +323,7 @@ pub(crate) fn dense_projection(input: &Tensor, weight: &Tensor) -> Result<Tensor
             let left = &input_rows[row * width..][..width];
             let right = &weight_rows[column * width..][..width];
             // The i8mm reference disables the four-lane llamafile SGEMM.
-            *result = if !ARM_I8MM && rows >= 4 {
+            *result = if four_lanes {
                 dot::<4>(left, right, false)
             } else {
                 unpacked_dot(left, right)

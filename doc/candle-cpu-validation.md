@@ -952,6 +952,23 @@ cargo run --manifest-path "$mlx_probe/Cargo.toml" -- "$BF16_DIR" "$GGUF_FILE" me
 cargo run --manifest-path "$mlx_probe/Cargo.toml" -- "$BF16_DIR" "$GGUF_FILE" cpu:0
 ```
 
+## Qwen3-0.6B Q4_K_M self-drafting
+
+On Apple M3 Ultra with the default ARM64 CPU build, the pinned Qwen3-0.6B
+Q4_K_M GGUF serves as both target and external draft. The user message is
+“Write a short story about a cat who finds a key.” Target-only generation and
+both ordinary and controlled drafting emit the same 40 greedy tokens with
+either a shared CPU context or separate target and draft CPU contexts.
+Verification accepts all 30 proposals in ten four-row forwards.
+At each of the 40 prediction positions the controlled
+target's top eight candidates and selected-token score records match ordinary
+target-only decode exactly. Run the same driver with the Qwen artifact from
+the [Qwen3 GGUF acceptance](#qwen3-06b-q4_k_m-gguf).
+
+```sh
+cargo run --release --manifest-path "$probe/Cargo.toml" -- --qwen-self "$GGUF_ROOT/Qwen_Qwen3-0.6B-Q4_K_M.gguf"
+```
+
 ## Embedded prediction and conditioned assistants
 
 The embedded case uses [Qwen3.5-0.8B SafeTensors](https://huggingface.co/Qwen/Qwen3.5-0.8B/tree/2fc06364715b967f1860aea9cf38778875588b17).

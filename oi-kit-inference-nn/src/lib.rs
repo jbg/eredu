@@ -6500,9 +6500,9 @@ pub trait Tensor: Clone + Debug + Sized + 'static {
     /// Backend execution context, such as a stream or command queue.
     type Context: ?Sized;
 
-    /// Requests scalar-row projection arithmetic for a causal append with
-    /// several rows. A backend may decline. This scope selects lazy operators
-    /// for the current invocation and does not submit or own session state.
+    /// Requests single-token reduction order for the projections and attention
+    /// products of a multi-row causal append. A backend may decline. The scope
+    /// selects operators for this invocation and does not own session state.
     fn scope_scalar_projections(
         _context: &Self::Context,
         _rows: i32,

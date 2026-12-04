@@ -259,6 +259,13 @@ fn apply_to_integer_views(
 impl Tensor for CandleTensor {
     type Context = CandleContext;
 
+    fn scope_scalar_projections(
+        context: &CandleContext,
+        rows: i32,
+    ) -> Option<oi_kit_inference_nn::ScalarProjectionScope> {
+        (context.device.is_cpu() && rows > 1).then(crate::float_cpu::scope_scalar_projections)
+    }
+
     fn shape(&self) -> &[i32] {
         &self.shape
     }
@@ -1618,113 +1625,191 @@ pub(crate) fn attention(
         if !ordinary_float(dtype) || keys.dtype() != dtype || values.dtype() != dtype {
             candle_core::bail!("attention requires matching floating tensor dtypes");
         }
-        use oi_kit_inference_nn::AttentionArithmetic;
-        let compute = if matches!(dtype, DType::F16 | DType::BF16)
-            || arithmetic == AttentionArithmetic::Float32
+        // A generic CPU GEMM or softmax can choose a different reduction for a
+        // four-row query or a longer key axis, even when future keys are masked.
+        if query_len > 1
+            && query_len <= key_len
+            && queries.value.device().is_cpu()
+            && !crate::float_cpu::applies(&queries.value)
+            && dtype == DType::F32
+            && crate::float_cpu::scalar_projections()
+            && adjustments
+                .sinks
+                .is_none_or(|sinks| sinks.shape().len() == 1)
+            && is_causal_triangle(&adjustments.mask, query_len, key_len)?
+        {
+            let mut output = Vec::with_capacity(query_len);
+            for row in 0..query_len {
+                let visible = key_len - query_len + row + 1;
+                output.push(attend_expanded(
+                    &queries.value.narrow(2, row, 1)?,
+                    &keys.narrow(2, 0, visible)?,
+                    &values.narrow(2, 0, visible)?,
+                    scale,
+                    ScoreAdjustments {
+                        mask: AttentionMask::None,
+                        ..adjustments
+                    },
+                    arithmetic,
+                    context,
+                )?);
+            }
+            return NativeTensor::cat(&output, 2);
+        }
+        attend_expanded(
+            &queries.value,
+            &keys,
+            &values,
+            scale,
+            adjustments,
+            arithmetic,
+            context,
+        )
+    })())
+}
+
+fn is_causal_triangle(
+    mask: &AttentionMask<'_, CandleTensor>,
+    rows: usize,
+    keys: usize,
+) -> candle_core::Result<bool> {
+    match mask {
+        AttentionMask::Causal => Ok(true),
+        AttentionMask::Tensor(mask)
+            if mask.value.dtype() == DType::U8
+                && mask.value.device().is_cpu()
+                && mask.value.dims() == [rows, keys] =>
+        {
+            let mask = mask.value.to_vec2::<u8>()?;
+            Ok(mask.iter().enumerate().all(|(row, values)| {
+                values
+                    .iter()
+                    .enumerate()
+                    .all(|(key, &value)| (value != 0) == (key <= keys - rows + row))
+            }))
+        }
+        _ => Ok(false),
+    }
+}
+
+fn attend_expanded(
+    queries: &NativeTensor,
+    keys: &NativeTensor,
+    values: &NativeTensor,
+    scale: f32,
+    adjustments: ScoreAdjustments<'_>,
+    arithmetic: oi_kit_inference_nn::AttentionArithmetic,
+    context: &CandleContext,
+) -> candle_core::Result<NativeTensor> {
+    let (batch, heads, query_len, _) = queries.dims4()?;
+    let key_len = keys.dim(2)?;
+    let dtype = queries.dtype();
+    use oi_kit_inference_nn::AttentionArithmetic;
+    let compute = if matches!(dtype, DType::F16 | DType::BF16)
+        || arithmetic == AttentionArithmetic::Float32
+    {
+        DType::F32
+    } else {
+        dtype
+    };
+    let bf16_cpu = dtype == DType::BF16
+        && queries.device().is_cpu()
+        && arithmetic != AttentionArithmetic::Float32;
+    let ordered_bf16 = bf16_cpu
+        || (dtype == DType::BF16
+            && arithmetic == AttentionArithmetic::InputScores
+            && crate::matmul::supports_ordered_metal(queries));
+    let input_scores = ordered_bf16 || arithmetic == AttentionArithmetic::InputScores;
+    let arm_f32 = crate::float_cpu::applies(queries);
+    let product: fn(&NativeTensor, &NativeTensor, bool) -> candle_core::Result<NativeTensor> =
+        if arm_f32 {
+            crate::float_cpu::attention_product
+        } else {
+            crate::matmul::attention_product
+        };
+    #[cfg(all(feature = "metal", target_os = "macos"))]
+    let product = if crate::metal_f32::applies(queries) {
+        crate::metal_f32::attention_product
+    } else {
+        product
+    };
+    let score_dtype = if input_scores { dtype } else { compute };
+    let product_dtype = if ordered_bf16 { dtype } else { compute };
+    let scores = product(
+        &queries.to_dtype(product_dtype)?,
+        &keys.to_dtype(product_dtype)?,
+        true,
+    )?
+    .to_dtype(score_dtype)?
+    .to_dtype(compute)?
+    .affine(scale.into(), 0.)?
+    .to_dtype(score_dtype)?;
+    let scores = if let Some(cap) = adjustments.softcap {
+        softcap_scores(scores, cap, context).map_err(candle_core::Error::wrap)?
+    } else {
+        scores
+    };
+    let mut scores = match adjustments.mask {
+        AttentionMask::None => scores,
+        AttentionMask::Tensor(mask) if mask.value.dtype() == DType::U8 => {
+            let visible = mask.value.broadcast_as(scores.shape())?;
+            let hidden = NativeTensor::full(f32::NEG_INFINITY, (), scores.device())?
+                .to_dtype(score_dtype)?
+                .broadcast_as(scores.shape())?;
+            visible.where_cond(&scores, &hidden)?
+        }
+        AttentionMask::Tensor(mask) => rounded_bf16_binary(
+            &scores,
+            &mask.value.to_dtype(score_dtype)?,
+            NativeTensor::broadcast_add,
+        )?,
+        AttentionMask::Causal => {
+            if query_len > key_len {
+                candle_core::bail!("causal attention has more queries than keys");
+            }
+            let device = scores.device();
+            let queries = i32::try_from(query_len)?;
+            let offset = i32::try_from(key_len - query_len)?;
+            let geometry = oi_kit_inference_nn::operation_geometry::CausalMaskGeometry::new(
+                queries, offset, None,
+            )
+            .map_err(|error| candle_core::Error::Msg(error.to_string()))?;
+            let visible = crate::operators::causal_visibility(geometry, None, device)?
+                .broadcast_as(scores.shape())?;
+            let masked = NativeTensor::full(f32::NEG_INFINITY, (), device)?
+                .to_dtype(score_dtype)?
+                .broadcast_as(scores.shape())?;
+            visible.where_cond(&scores, &masked)?
+        }
+    };
+    if let Some(sinks) = adjustments.sinks {
+        let sinks = sink_scores(sinks, (batch, heads, query_len, 1), score_dtype)?;
+        scores = NativeTensor::cat(&[&scores, &sinks], 3)?;
+    }
+    let probabilities = if ordered_bf16 {
+        crate::operators::bf16_softmax(&scores)?
+    } else if arm_f32 {
+        crate::float_cpu::softmax(&scores)?
+    } else {
+        let softmax_dtype = if dtype == DType::F64 && arithmetic == AttentionArithmetic::InputScores
         {
             DType::F32
         } else {
-            dtype
+            compute
         };
-        let bf16_cpu = dtype == DType::BF16
-            && queries.value.device().is_cpu()
-            && arithmetic != AttentionArithmetic::Float32;
-        let ordered_bf16 = bf16_cpu
-            || (dtype == DType::BF16
-                && arithmetic == AttentionArithmetic::InputScores
-                && crate::matmul::supports_ordered_metal(&queries.value));
-        let input_scores = ordered_bf16 || arithmetic == AttentionArithmetic::InputScores;
-        let arm_f32 = crate::float_cpu::applies(&queries.value);
-        let product: fn(&NativeTensor, &NativeTensor, bool) -> candle_core::Result<NativeTensor> =
-            if arm_f32 {
-                crate::float_cpu::attention_product
-            } else {
-                crate::matmul::attention_product
-            };
-        #[cfg(all(feature = "metal", target_os = "macos"))]
-        let product = if crate::metal_f32::applies(&queries.value) {
-            crate::metal_f32::attention_product
-        } else {
-            product
-        };
-        let score_dtype = if input_scores { dtype } else { compute };
-        let product_dtype = if ordered_bf16 { dtype } else { compute };
-        let scores = product(
-            &queries.value.to_dtype(product_dtype)?,
-            &keys.to_dtype(product_dtype)?,
-            true,
-        )?
-        .to_dtype(score_dtype)?
-        .to_dtype(compute)?
-        .affine(scale.into(), 0.)?
-        .to_dtype(score_dtype)?;
-        let scores = if let Some(cap) = adjustments.softcap {
-            softcap_scores(scores, cap, context).map_err(candle_core::Error::wrap)?
-        } else {
-            scores
-        };
-        let mut scores = match adjustments.mask {
-            AttentionMask::None => scores,
-            AttentionMask::Tensor(mask) if mask.value.dtype() == DType::U8 => {
-                let visible = mask.value.broadcast_as(scores.shape())?;
-                let hidden = NativeTensor::full(f32::NEG_INFINITY, (), scores.device())?
-                    .to_dtype(score_dtype)?
-                    .broadcast_as(scores.shape())?;
-                visible.where_cond(&scores, &hidden)?
-            }
-            AttentionMask::Tensor(mask) => rounded_bf16_binary(
-                &scores,
-                &mask.value.to_dtype(score_dtype)?,
-                NativeTensor::broadcast_add,
-            )?,
-            AttentionMask::Causal => {
-                if query_len > key_len {
-                    candle_core::bail!("causal attention has more queries than keys");
-                }
-                let device = scores.device();
-                let queries = i32::try_from(query_len)?;
-                let offset = i32::try_from(key_len - query_len)?;
-                let geometry = oi_kit_inference_nn::operation_geometry::CausalMaskGeometry::new(
-                    queries, offset, None,
-                )
-                .map_err(|error| candle_core::Error::Msg(error.to_string()))?;
-                let visible = crate::operators::causal_visibility(geometry, None, device)?
-                    .broadcast_as(scores.shape())?;
-                let masked = NativeTensor::full(f32::NEG_INFINITY, (), device)?
-                    .to_dtype(score_dtype)?
-                    .broadcast_as(scores.shape())?;
-                visible.where_cond(&scores, &masked)?
-            }
-        };
-        if let Some(sinks) = adjustments.sinks {
-            let sinks = sink_scores(sinks, (batch, heads, query_len, 1), score_dtype)?;
-            scores = NativeTensor::cat(&[&scores, &sinks], 3)?;
-        }
-        let probabilities = if ordered_bf16 {
-            crate::operators::bf16_softmax(&scores)?
-        } else if arm_f32 {
-            crate::float_cpu::softmax(&scores)?
-        } else {
-            let softmax_dtype =
-                if dtype == DType::F64 && arithmetic == AttentionArithmetic::InputScores {
-                    DType::F32
-                } else {
-                    compute
-                };
-            attention_softmax(&scores, dtype, softmax_dtype)?.to_dtype(score_dtype)?
-        };
-        let probabilities = if adjustments.sinks.is_some() {
-            probabilities.narrow(3, 0, key_len)?
-        } else {
-            probabilities
-        };
-        product(
-            &probabilities.to_dtype(product_dtype)?,
-            &values.to_dtype(product_dtype)?,
-            false,
-        )?
-        .to_dtype(dtype)
-    })())
+        attention_softmax(&scores, dtype, softmax_dtype)?.to_dtype(score_dtype)?
+    };
+    let probabilities = if adjustments.sinks.is_some() {
+        probabilities.narrow(3, 0, key_len)?
+    } else {
+        probabilities
+    };
+    product(
+        &probabilities.to_dtype(product_dtype)?,
+        &values.to_dtype(product_dtype)?,
+        false,
+    )?
+    .to_dtype(dtype)
 }
 
 pub(crate) fn sink_scores(
