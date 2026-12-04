@@ -10,7 +10,7 @@ use candle_core::{
     CpuStorage, DType, Device, Storage, Tensor as NativeTensor,
 };
 use oi_kit_inference_checkpoint::{Endian, GgmlType, LinearFormat};
-use oi_kit_inference_gguf::packed_dot::PackedDotActivations;
+use oi_kit_inference_gguf::packed_dot::{ArmKQuantReduction, PackedDotActivations};
 use oi_kit_inference_nn::{Error, LinearFormatSpec, Tensor};
 use rayon::prelude::*;
 
@@ -575,6 +575,11 @@ impl PackedMatrix {
         let activations =
             PackedDotActivations::new(self.ggml_type, self.columns, &values[start..end])
                 .map_err(candle_core::Error::wrap)?
+                .with_arm_k_quant_reduction(if crate::float_cpu::ARM_I8MM {
+                    ArmKQuantReduction::I8mm8x8
+                } else {
+                    ArmKQuantReduction::DotProd8x4
+                })
                 .with_q8_block_pairs(
                     self.q8_reduction == Some(oi_kit_inference_nn::Q8BlockReduction::Pairs),
                 );

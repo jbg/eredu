@@ -3,6 +3,9 @@
 use candle_core::{CpuStorage, DType, Result, Storage, Tensor};
 use rayon::prelude::*;
 
+/// Match the ARM kernels compiled into the reference CPU target.
+pub(crate) const ARM_I8MM: bool = cfg!(all(target_arch = "aarch64", target_feature = "i8mm"));
+
 pub(crate) fn applies(input: &Tensor) -> bool {
     cfg!(target_arch = "aarch64") && input.dtype() == DType::F32 && input.device().is_cpu()
 }
@@ -258,9 +261,12 @@ pub(crate) fn attention_product(lhs: &Tensor, rhs: &Tensor, rhs_rows: bool) -> R
         .ok_or_else(|| candle_core::Error::Msg("attention product size overflows".into()))?;
     let mut result = vec![0.; count];
     // Query-key scores use a 16-lane dot. The batched value product uses
-    // four lanes, while a small query batch uses a 16-lane dot. Missing
-    // value positions contribute zero within the last reduction group.
-    let dot = match (rhs_rows, attention_value_lanes(rows as u64) == 4) {
+    // four lanes on DotProd and sixteen on i8mm. Small query batches use
+    // sixteen lanes on both targets. Missing value positions contribute zero.
+    let dot = match (
+        rhs_rows,
+        !ARM_I8MM && attention_value_lanes(rows as u64) == 4,
+    ) {
         (true, _) => |a: &[f32], b: &[f32]| dot::<16>(a, b, false),
         (false, true) => |a: &[f32], b: &[f32]| dot::<4>(a, b, true),
         (false, false) => |a: &[f32], b: &[f32]| dot::<16>(a, b, true),
@@ -300,7 +306,8 @@ pub(crate) fn dense_projection(input: &Tensor, weight: &Tensor) -> Result<Tensor
             let column = index % columns;
             let left = &input_rows[row * width..][..width];
             let right = &weight_rows[column * width..][..width];
-            *result = if rows >= 4 {
+            // The i8mm reference disables the four-lane llamafile SGEMM.
+            *result = if !ARM_I8MM && rows >= 4 {
                 dot::<4>(left, right, false)
             } else {
                 unpacked_dot(left, right)

@@ -16,6 +16,15 @@ const Q4K_BYTES: usize = 144;
 const Q5K_BYTES: usize = 176;
 const Q6K_BYTES: usize = 210;
 
+/// FP32 reduction order for the eight-output ARM Q4_K and Q5_K kernels.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum ArmKQuantReduction {
+    /// DotProd kernel with four-byte interleaving.
+    DotProd8x4,
+    /// Integer matrix multiply kernel with eight-byte interleaving.
+    I8mm8x8,
+}
+
 /// Quantized activation rows for the GGML integer-dot arithmetic profile.
 /// The caller owns weight storage, output layout, and projection scheduling.
 pub struct PackedDotActivations {
@@ -25,6 +34,7 @@ pub struct PackedDotActivations {
     bytes_per_row: usize,
     encoding: GgmlType,
     q8_block_pairs: bool,
+    k_reduction: ArmKQuantReduction,
 }
 
 enum ActivationRows {
@@ -79,6 +89,7 @@ impl PackedDotActivations {
             bytes_per_row,
             encoding,
             q8_block_pairs: false,
+            k_reduction: ArmKQuantReduction::DotProd8x4,
         })
     }
 
@@ -88,9 +99,15 @@ impl PackedDotActivations {
         self
     }
 
+    /// Selects the reduction for packed Q4_K and Q5_K weight matrices.
+    pub fn with_arm_k_quant_reduction(mut self, reduction: ArmKQuantReduction) -> Self {
+        self.k_reduction = reduction;
+        self
+    }
+
     /// Contracts a quantized activation row with one equally wide packed weight
-    /// row. Q6_K uses fused accumulation when selected by the caller.
-    pub fn dot(&self, row: usize, weights: &[u8], fused: bool) -> Result<f32> {
+    /// row. Select `matrix_tile` for rows processed together by four-row GEMM.
+    pub fn dot(&self, row: usize, weights: &[u8], matrix_tile: bool) -> Result<f32> {
         if weights.len() != self.bytes_per_row {
             return Err(Error::tensor(
                 "<dot>",
@@ -122,9 +139,13 @@ impl PackedDotActivations {
             ActivationRows::K(rows) => {
                 let rows = &rows[offset..extent];
                 Ok(match self.encoding {
-                    GgmlType::Q4K => q_min_k_dot::<Q4K_BYTES>(rows, weights),
-                    GgmlType::Q5K => q_min_k_dot::<Q5K_BYTES>(rows, weights),
-                    GgmlType::Q6K => q6k_dot(rows, weights, fused),
+                    GgmlType::Q4K => {
+                        q_min_k_dot::<Q4K_BYTES>(rows, weights, self.k_reduction, matrix_tile)
+                    }
+                    GgmlType::Q5K => {
+                        q_min_k_dot::<Q5K_BYTES>(rows, weights, self.k_reduction, matrix_tile)
+                    }
+                    GgmlType::Q6K => q6k_dot(rows, weights, matrix_tile),
                     _ => unreachable!("checked 256-value activation encoding"),
                 })
             }
@@ -258,7 +279,12 @@ fn half_at(data: &[u8], i: usize) -> f32 {
     f16::from_le_bytes([data[i], data[i + 1]]).to_f32()
 }
 
-fn q_min_k_dot<const BYTES: usize>(input: &[KActivationBlock], weight: &[u8]) -> f32 {
+fn q_min_k_dot<const BYTES: usize>(
+    input: &[KActivationBlock],
+    weight: &[u8],
+    reduction: ArmKQuantReduction,
+    matrix_tile: bool,
+) -> f32 {
     let (weight, _) = weight.as_chunks::<BYTES>();
     let fifth_bit = BYTES == Q5K_BYTES;
     let quants_start = if fifth_bit { 48 } else { 16 };
@@ -268,14 +294,14 @@ fn q_min_k_dot<const BYTES: usize>(input: &[KActivationBlock], weight: &[u8]) ->
         let min_scale = half_at(weight, 2) * input.scale;
         let scales =
             crate::unpack_k_scale_min(weight[4..16].try_into().expect("K-block scale table"));
-        let mut min_dot = 0;
+        let mut dots = [0; 8];
+        let mut minima = [0; 8];
         for (pair, packed) in weight[quants_start..]
             .as_chunks::<32>()
             .0
             .iter()
             .enumerate()
         {
-            let mut pair_dot = 0;
             for nibble in 0..2 {
                 let group = pair * 2 + nibble;
                 let (s, m) = scales[group];
@@ -294,12 +320,37 @@ fn q_min_k_dot<const BYTES: usize>(input: &[KActivationBlock], weight: &[u8]) ->
                         i32::from(low | high) * i32::from(a)
                     })
                     .sum();
-                pair_dot += i32::from(s) * dot;
-                min_dot += i32::from(m) * input.sums[group];
+                dots[group] = i32::from(s) * dot;
+                minima[group] = i32::from(m) * input.sums[group];
             }
-            sum = (pair_dot as f32).mul_add(scale, sum);
         }
-        sum = (-(min_dot as f32)).mul_add(min_scale, sum);
+        // Both kernels use the same integer products. Their FP32 rounding
+        // boundaries differ between tiles and between GEMM and GEMV.
+        match (reduction, matrix_tile) {
+            (ArmKQuantReduction::DotProd8x4, _) => {
+                for [lo, hi] in dots.as_chunks::<2>().0 {
+                    sum = ((lo + hi) as f32).mul_add(scale, sum);
+                }
+                sum = (-(minima.iter().sum::<i32>() as f32)).mul_add(min_scale, sum);
+            }
+            (ArmKQuantReduction::I8mm8x8, true) => {
+                sum = (-(minima.iter().sum::<i32>() as f32)).mul_add(min_scale, sum);
+                sum = (dots.iter().sum::<i32>() as f32).mul_add(scale, sum);
+            }
+            (ArmKQuantReduction::I8mm8x8, false) => {
+                for (pair, [lo, hi]) in dots.as_chunks::<2>().0.iter().enumerate() {
+                    sum = (*lo as f32).mul_add(scale, sum);
+                    sum = (*hi as f32).mul_add(scale, sum);
+                    if fifth_bit {
+                        let min = minima[2 * pair] + minima[2 * pair + 1];
+                        sum = (-min as f32).mul_add(min_scale, sum);
+                    }
+                }
+                if !fifth_bit {
+                    sum = (-(minima.iter().sum::<i32>() as f32)).mul_add(min_scale, sum);
+                }
+            }
+        }
     }
     sum
 }

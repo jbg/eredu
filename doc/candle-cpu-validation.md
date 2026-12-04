@@ -303,16 +303,16 @@ four reference greedy decisions per prompt. Each comparison covers all
 248,320 vocabulary scores at the final prefill position and after each of
 three cached inputs.
 
-| User message | Greedy tokens in both Candle modes and llama.cpp | Matched ARM relative L2, prefill / three cached rows | Native i8mm relative L2, prefill / three cached rows |
+| User message | Greedy tokens in both Candle modes and llama.cpp | DotProd relative L2, prefill / three cached rows | Native i8mm relative L2, prefill / three cached rows |
 | --- | --- | --- | --- |
-| What is the capital of France? | `[760, 6511, 314, 9338]` | 0 / 0, 0, 0 | 0.0540 / 0.0329, 0.0389, 0.0353 |
-| Write one short sentence about the ocean. | `[760, 17415, 369, 264]` | 6.24e-8 / 0, 0, 0 | 0.0564 / 0.0306, 0.0282, 0.0334 |
+| What is the capital of France? | `[760, 6511, 314, 9338]` | 0 / 0, 0, 0 | 0 / 0, 0, 0 |
+| Write one short sentence about the ocean. | `[760, 17415, 369, 264]` | 6.24e-8 / 0, 0, 0 | 3.03e-7 / 0, 0, 0 |
 
-All eight rows pass the shared `0.02` relative L2 limit with matched ARM
-reductions. Against native i8mm, all eight exceed the limit and all top-five
-sets agree. The older `llama-cpp-sys-2` `0.1.146` reference exceeds the limit
-on all eight rows (0.0281–0.0872). Candle controlled and resident execution
-produce bit-identical rows on both prompts.
+All eight rows pass the shared `0.02` relative L2 limit on both ARM targets.
+On each target the ocean prefill row has the only nonzero error. The older
+`llama-cpp-sys-2` `0.1.146` reference exceeds the limit on all eight rows
+for the DotProd build (0.0281–0.0872). Candle controlled and resident execution
+produce bit-identical rows on both prompts with that build.
 The measured artifact is the text backbone without prediction layers or a vision
 projector.
 
@@ -358,32 +358,39 @@ Each entry gives relative L2 over 248,320 logits at the last prefill position,
 then after each of three cached inputs. Both configurations use the shared
 0.02 limit.
 
-| Released artifact | Projections | Target + prediction blocks | Greedy IDs (both engines) | Matched ARM, prefill / cached | Native i8mm, prefill / cached |
+| Released artifact | Projections | Target + prediction blocks | Greedy IDs (both engines) | DotProd, prefill / cached | Native i8mm, prefill / cached |
 | --- | --- | ---: | --- | --- | --- |
 | [Qwen3.5-0.8B Q8_0](https://huggingface.co/ggml-org/Qwen3.5-0.8B-GGUF/blob/1c0b5292de5ccd62235595d1557c0d70d46c3d9d/Qwen3.5-0.8B-Q8_0.gguf) | Fused | 24 + 1 | 11751, 13, 198, 760 | 0 / 0, 0, 0 | 0 / 0, 0, 0 |
-| [Qwen3.5-2B Q4_K_M](https://huggingface.co/bartowski/Qwen_Qwen3.5-2B-GGUF/blob/7d26695454df6de5fbcce2e58681e62dae06ce43/Qwen_Qwen3.5-2B-Q4_K_M.gguf) | Split | 24 + 1 | 11751, 13, 198, 32 | 0 / 0, 0, 0 | 0.0516 / 0.0471, 0.0478, 0.0764 |
-| [Qwen3.8-27B Q4_K_M](https://huggingface.co/ggml-org/Qwen3.8-27B-GGUF/blob/04022f64f79dd60cc01a1916a0021683f6bf5a06/Qwen3.8-27B-Q4_K_M.gguf) | Fused | 64 + 0 | 11751, 13, 198, 760 | 0 / 0, 0, 0 | 0.0198 / 0.0305, 0.0148, 0.0152 |
+| [Qwen3.5-2B Q4_K_M](https://huggingface.co/bartowski/Qwen_Qwen3.5-2B-GGUF/blob/7d26695454df6de5fbcce2e58681e62dae06ce43/Qwen_Qwen3.5-2B-Q4_K_M.gguf) | Split | 24 + 1 | 11751, 13, 198, 32 | 0 / 0, 0, 0 | 0 / 0, 0, 0 |
+| [Qwen3.8-27B Q4_K_M](https://huggingface.co/ggml-org/Qwen3.8-27B-GGUF/blob/04022f64f79dd60cc01a1916a0021683f6bf5a06/Qwen3.8-27B-Q4_K_M.gguf) | Fused | 64 + 0 | 11751, 13, 198, 760 | 0 / 0, 0, 0 | 0 / 0, 0, 0 |
 
-All twelve rows match bit for bit with matched ARM reductions. Against native
-i8mm, all four 2B rows and the first cached 27B row exceed 2%. The 27B file
-exercises 16 key heads and 48 value heads. On the released 0.8B Q8_0 file,
-controlled step/resume, one-layer host, and disk-streamed generation produce
-the same rows as resident generation.
+All twelve rows match bit for bit on each ARM target. The 27B file exercises
+16 key heads and 48 value heads. On the released 0.8B Q8_0 file with the
+DotProd build, controlled step/resume, one-layer host, and disk-streamed
+generation produce the same rows as resident generation. On the native 2B
+case, controlled step/resume and resident generation also agree bit for bit.
 
 ### ARM CPU reference configuration
 
 Both llama.cpp builds run on Apple M3 Ultra (arm64), with eight threads, F32
-KV storage, flash attention disabled, `GGML_CPU_REPACK=ON`, and `GGML_METAL=OFF`. Build `validation/gguf_reference.cpp` as above using
-the linked llama.cpp revision. Use separate build directories and link each
+KV storage, flash attention disabled, `GGML_CPU_REPACK=ON`, and `GGML_METAL=OFF`.
+Build `validation/gguf_reference.cpp` as above using the linked llama.cpp revision. Use separate build directories and link each
 runner to its corresponding libraries. Check the repack lines in the load log.
 
-| llama.cpp CPU build | CMake options | Eligible Q8_0 weights | Eligible Q4_K, Q5_K, Q6_K weights |
+| ARM target | Candle Rust build on Apple M3 Ultra | llama.cpp CMake options | Eligible Q8_0 / K-quant layouts in llama.cpp |
 | --- | --- | --- | --- |
-| Matched to Candle's packed dot reductions | `GGML_NATIVE=OFF`, `GGML_BLAS=OFF`, `GGML_OPENMP=OFF`, default Apple arm64 target with DotProd | `q8_0_4x4` | `q4_K_8x4`, `q5_K_8x4`, `q6_K_8x4` |
-| Native i8mm | `GGML_NATIVE=ON`, `GGML_BLAS=ON`, `GGML_BLAS_VENDOR=Apple`, `GGML_OPENMP=ON` (OpenMP unavailable), CPU flags `-mcpu=native+dotprod+i8mm+nosve+nosme` | `q8_0_4x8` | `q4_K_8x8`, `q5_K_8x8`, `q6_K_8x8` |
+| DotProd | Default `aarch64-apple-darwin` target | `GGML_NATIVE=OFF`, `GGML_BLAS=OFF`, `GGML_OPENMP=OFF` | `q8_0_4x4` / `q4_K_8x4`, `q5_K_8x4`, `q6_K_8x4` |
+| Native i8mm | Build the Candle runner with `RUSTFLAGS="-C target-cpu=native"` | `GGML_NATIVE=ON`, `GGML_BLAS=ON`, `GGML_BLAS_VENDOR=Apple`, `GGML_OPENMP=ON` (OpenMP unavailable), CPU flags `-mcpu=native+dotprod+i8mm+nosve+nosme` | `q8_0_4x8` / `q4_K_8x8`, `q5_K_8x8`, `q6_K_8x8` |
 
-Selecting only the 8×4 K-quant kernels in the native build changes the
-four 2B reference rows by 4.46–7.36% relative L2 on this prompt.
+Candle selects the scalar dot reduction from its compiled target features.
+Check for `target_feature="i8mm"` with `rustc -C target-cpu=native --print cfg`.
+For Q4_K and Q5_K, both paths use the same integer activation codes, dot
+products and minima. The 8×4 path scales pairs of 32-value groups. The
+8×8 path combines all eight groups in integer arithmetic for four-row GEMM,
+then applies the block minimum correction followed by the scaled dot. GEMV
+scales each group individually and applies minima once per Q4_K block or once
+per pair of Q5_K groups. The native reference also disables llamafile SGEMM,
+which changes the FP32 reduction in small dense projections and attention.
 
 Use the Candle score-observation procedure above with raw prompt IDs
 `760,6511,314,9338,369` and four greedy decisions. Pass the first three
