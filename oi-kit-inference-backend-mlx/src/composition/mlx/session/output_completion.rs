@@ -1,5 +1,6 @@
 use super::recovery::{ObservationRetention, Recovery, ScopeRetention, SubmissionResources};
 use super::*;
+use oi_kit_inference_core::{eager_completion::EagerCompletion, SubmissionLease};
 use std::{cell::RefCell, rc::Rc, sync::Arc};
 
 /// Backend-owned output of one MLX model-session submission.
@@ -75,15 +76,67 @@ impl TokenOutput for MlxTextToken {
     }
 }
 
-/// Exact completion retaining both model execution and sampled token output.
-pub struct MlxTextCompletion {
-    // Sampling scope tickets retain authority independently of field drop order.
-    pub(super) token: MlxCompletion,
-    pub(super) model: MlxSessionCompletion,
-    pub(super) recovery: RefCell<Option<Recovery<ScopeRetention>>>,
+/// Exact completion for a text token or an already settled progress update.
+pub struct MlxTextCompletion(TextCompletion);
+
+enum TextCompletion {
+    Settled(EagerCompletion<Error, SubmissionLease>),
+    Submitted(SubmittedTextCompletion),
+}
+
+impl MlxTextCompletion {
+    pub(super) fn settled(lease: SubmissionLease) -> Self {
+        Self(TextCompletion::Settled(
+            EagerCompletion::completed_with_lease(lease),
+        ))
+    }
+
+    pub(super) fn submitted(
+        token: MlxCompletion,
+        model: MlxSessionCompletion,
+        recovery: Option<Recovery<ScopeRetention>>,
+    ) -> Self {
+        Self(TextCompletion::Submitted(SubmittedTextCompletion {
+            token,
+            model,
+            recovery: RefCell::new(recovery),
+        }))
+    }
 }
 
 impl Completion for MlxTextCompletion {
+    type Error = Error;
+
+    fn resources_releasable(&self) -> bool {
+        match &self.0 {
+            TextCompletion::Settled(progress) => progress.resources_releasable(),
+            TextCompletion::Submitted(submission) => submission.resources_releasable(),
+        }
+    }
+
+    fn is_complete(&self) -> Result<bool, Error> {
+        match &self.0 {
+            TextCompletion::Settled(progress) => progress.is_complete(),
+            TextCompletion::Submitted(submission) => submission.is_complete(),
+        }
+    }
+
+    fn wait(&self) -> Result<(), Error> {
+        match &self.0 {
+            TextCompletion::Settled(progress) => progress.wait(),
+            TextCompletion::Submitted(submission) => submission.wait(),
+        }
+    }
+}
+
+struct SubmittedTextCompletion {
+    // Sampling scope tickets retain authority independently of field drop order.
+    token: MlxCompletion,
+    model: MlxSessionCompletion,
+    recovery: RefCell<Option<Recovery<ScopeRetention>>>,
+}
+
+impl Completion for SubmittedTextCompletion {
     type Error = Error;
 
     fn resources_releasable(&self) -> bool {
@@ -128,8 +181,8 @@ impl Completion for MlxTextCompletion {
     }
 }
 
-impl MlxTextCompletion {
-    pub(super) fn observe(
+impl SubmittedTextCompletion {
+    fn observe(
         &self,
         wait: bool,
         operation: impl FnOnce() -> Result<bool, Error>,

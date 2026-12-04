@@ -3031,19 +3031,11 @@ pub trait TextSamplingNative<B: TextGenerationBackend>: TextSessionNative<B> {
         context: &<Self::TextValues as NativeTextValues>::Context,
     ) -> Result<Submission<Self::Token, Self::SamplingCompletion>, B::Error>;
 
-    /// Publishes settled host-only refinement progress under installed authority.
+    /// Publishes progress after all native work has settled. The completion
+    /// retains the installed session's lease through result processing.
     fn complete_host_progress(
-        _lease: crate::SubmissionLease,
-    ) -> Result<Self::SamplingCompletion, B::Error>
-    where
-        B::Error: From<crate::BackendFailure>,
-    {
-        Err(crate::BackendFailure::new(
-            crate::BackendFailureKind::Unsupported,
-            std::io::Error::other("no host progress completion"),
-        )
-        .into())
-    }
+        lease: crate::SubmissionLease,
+    ) -> Result<Self::SamplingCompletion, B::Error>;
 
     /// Publishes a host-selected token under an acquired installed-session lease.
     /// There is no pending device computation for this host-only decision.
@@ -3124,11 +3116,7 @@ pub trait SharedTextNative: TextGenerationBackend {
     /// Reads one completed native token.
     fn shared_token_id(&self, token: &Self::Token) -> Result<u32, Self::Error>;
 
-    /// Native placeholder retained on a progress-only completion.
-    fn shared_progress_value(
-    ) -> <<Self::Native as TextSessionNative<Self>>::TextValues as NativeTextValues>::Scores;
-
-    /// Combines the exact model fence with completion of the retained progress value.
+    /// Combines the model fence with completion of the causal tail's retained scores.
     fn finish_shared_progress(
         submission: SharedProgressSubmission<Self>,
     ) -> Result<Self::TextCompletion, Self::Error>;

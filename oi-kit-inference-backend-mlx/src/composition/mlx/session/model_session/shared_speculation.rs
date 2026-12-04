@@ -36,18 +36,14 @@ impl<Dispatch> SharedTextNative for MlxBackend<'_, Dispatch> {
         Ok(token.value.clone().try_item::<u32>(self.stream())?)
     }
 
-    fn shared_progress_value() -> Array {
-        Array::from_f32(0.0)
-    }
-
     fn finish_shared_progress(
         submission: Submission<Array, MlxSessionCompletion>,
     ) -> Result<MlxTextCompletion, Error> {
-        let completion = MlxCompletion::submission(submission.output)?;
-        Ok(MlxTextCompletion {
-            model: submission.completion,
-            token: completion.completion,
-            recovery: RefCell::new(None),
-        })
+        let tail = MlxCompletion::submission(submission.output)?;
+        Ok(MlxTextCompletion::submitted(
+            tail.completion,
+            submission.completion,
+            None,
+        ))
     }
 }
