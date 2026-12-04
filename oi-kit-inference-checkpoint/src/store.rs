@@ -1719,9 +1719,37 @@ pub(crate) struct EncodedReadTelemetry {
     pub(crate) paths: Mutex<BTreeSet<PathBuf>>,
 }
 
-#[derive(Debug, Clone)]
-struct CatalogEntry {
-    shard: PathBuf,
+#[derive(Debug)]
+enum StoreTensorIndex {
+    Indexed(Arc<BTreeMap<String, PathBuf>>),
+    Single {
+        path: PathBuf,
+        header: Arc<AdmittedHeader>,
+    },
+}
+
+impl StoreTensorIndex {
+    fn path(&self, key: &str) -> Result<&Path, StoreError> {
+        match self {
+            Self::Indexed(index) => index.get(key).map(PathBuf::as_path),
+            Self::Single { path, header } => header.metadata.info(key).map(|_| path.as_path()),
+        }
+        .ok_or_else(|| StoreError::UnknownTensor { key: key.into() })
+    }
+
+    fn keys(&self) -> Vec<String> {
+        match self {
+            Self::Indexed(index) => index.keys().cloned().collect(),
+            Self::Single { header, .. } => header.tensors.keys().cloned().collect(),
+        }
+    }
+
+    fn len(&self) -> usize {
+        match self {
+            Self::Indexed(index) => index.len(),
+            Self::Single { header, .. } => header.tensors.len(),
+        }
+    }
 }
 
 #[derive(Debug, Eq, PartialEq)]
@@ -1828,7 +1856,7 @@ impl AdmittedFile {
 pub(crate) struct AdmittedShard {
     pub(crate) file: Arc<AdmittedFile>,
     expected: Option<BTreeSet<String>>,
-    header: OnceLock<Result<AdmittedHeader, StoreError>>,
+    header: OnceLock<Result<Arc<AdmittedHeader>, StoreError>>,
     #[cfg(test)]
     header_reads: AtomicU64,
 }
@@ -1851,7 +1879,7 @@ impl AdmittedShard {
         })
     }
 
-    pub(crate) fn header(&self, path: &Path) -> Result<&AdmittedHeader, StoreError> {
+    pub(crate) fn header(&self, path: &Path) -> Result<&Arc<AdmittedHeader>, StoreError> {
         self.header
             .get_or_init(|| {
                 #[cfg(test)]
@@ -1901,11 +1929,11 @@ impl AdmittedShard {
                         Ok((name, tensor))
                     })
                     .collect::<Result<_, StoreError>>()?;
-                Ok(AdmittedHeader {
+                Ok(Arc::new(AdmittedHeader {
                     metadata,
                     payload_offset,
                     tensors,
-                })
+                }))
             })
             .as_ref()
             .map_err(Clone::clone)
@@ -1952,7 +1980,7 @@ impl EncodedTensorLease for SafetensorsLease {
 /// Persistent neutral SafeTensors catalog with bounded shard-buffer ownership.
 #[derive(Debug)]
 pub struct SafetensorsWeightStore {
-    catalog: BTreeMap<String, CatalogEntry>,
+    catalog: StoreTensorIndex,
     shards: SafetensorsShards,
     cache: Arc<Mutex<CacheState>>,
     read_telemetry: Arc<EncodedReadTelemetry>,
@@ -1985,34 +2013,14 @@ impl SafetensorsWeightStore {
         if max_cached_shards == 0 {
             return Err(StoreError::InvalidShardCacheLimit);
         }
-        let catalog = if let Some(locations) = shards.tensor_locations() {
-            locations
-                .iter()
-                .map(|(key, path)| {
-                    (
-                        key.clone(),
-                        CatalogEntry {
-                            shard: path.clone(),
-                        },
-                    )
-                })
-                .collect()
+        let catalog = if let Some(locations) = shards.shared_tensor_locations() {
+            StoreTensorIndex::Indexed(locations)
         } else {
             let path = &shards.payload_paths()[0];
-            shards
-                .admission(path)
-                .header(path)?
-                .tensors
-                .keys()
-                .map(|key| {
-                    (
-                        key.clone(),
-                        CatalogEntry {
-                            shard: path.clone(),
-                        },
-                    )
-                })
-                .collect()
+            StoreTensorIndex::Single {
+                header: Arc::clone(shards.admission(path).header(path)?),
+                path: path.clone(),
+            }
         };
         Ok(Self {
             catalog,
@@ -2029,18 +2037,14 @@ impl SafetensorsWeightStore {
             .map_err(|_| StoreError::Internal("checkpoint shard cache is poisoned".into()))
     }
 
-    fn acquire_shard(&self, entry: &CatalogEntry) -> Result<Arc<CachedShard>, StoreError> {
-        let canonical_path = entry.shard.clone();
+    fn acquire_shard(&self, path: &Path) -> Result<Arc<CachedShard>, StoreError> {
         let mut cache = self.lock_cache()?;
         cache.tick = cache.tick.saturating_add(1);
         let tick = cache.tick;
-        if let Some(shard) = cache
-            .entries
-            .get(&canonical_path)
-            .map(|entry| Arc::clone(&entry.shard))
-        {
+        if let Some(entry) = cache.entries.get_mut(path) {
+            entry.last_used = tick;
+            let shard = Arc::clone(&entry.shard);
             cache.hits = cache.hits.saturating_add(1);
-            cache.entries.get_mut(&canonical_path).unwrap().last_used = tick;
             return Ok(shard);
         }
         cache.misses = cache.misses.saturating_add(1);
@@ -2067,17 +2071,17 @@ impl SafetensorsWeightStore {
                 });
             }
         }
-        let admission = Arc::clone(self.shards.admission(&canonical_path));
-        admission.header(&canonical_path)?;
+        let admission = Arc::clone(self.shards.admission(path));
+        admission.header(path)?;
         let shard = Arc::new(CachedShard {
-            path: canonical_path.clone(),
+            path: path.to_owned(),
             admitted_file: Arc::clone(&admission.file),
             admission,
             full_tensors: Mutex::new(BTreeMap::new()),
         });
-        cache.touched.insert(entry.shard.clone());
+        cache.touched.insert(path.to_owned());
         cache.entries.insert(
-            canonical_path,
+            path.to_owned(),
             CacheEntry {
                 shard: Arc::clone(&shard),
                 last_used: tick,
@@ -2087,19 +2091,16 @@ impl SafetensorsWeightStore {
     }
 
     fn cached_metadata(&self, key: &str) -> Result<TensorMetadata, StoreError> {
-        let entry = self
-            .catalog
-            .get(key)
-            .ok_or_else(|| StoreError::UnknownTensor { key: key.into() })?;
+        let path = self.catalog.path(key)?;
         let metadata = self
             .shards
-            .admission(&entry.shard)
-            .header(&entry.shard)?
+            .admission(path)
+            .header(path)?
             .tensors
             .get(key)
             .cloned()
             .ok_or_else(|| StoreError::UnknownTensor { key: key.into() })?;
-        self.lock_cache()?.touched.insert(entry.shard.clone());
+        self.lock_cache()?.touched.insert(path.to_owned());
         Ok(metadata)
     }
 }
@@ -2112,7 +2113,7 @@ impl WeightStore for SafetensorsWeightStore {
     type Lease = SafetensorsLease;
 
     fn keys(&self) -> Vec<String> {
-        self.catalog.keys().cloned().collect()
+        self.catalog.keys()
     }
 
     fn metadata(&self, key: &str) -> Result<TensorMetadata, StoreError> {
@@ -2120,18 +2121,13 @@ impl WeightStore for SafetensorsWeightStore {
     }
 
     fn acquire(&self, request: TensorReadRequest) -> Result<Self::Lease, StoreError> {
-        let entry = self
-            .catalog
-            .get(&request.key)
-            .ok_or_else(|| StoreError::UnknownTensor {
-                key: request.key.clone(),
-            })?;
-        let shard = self.acquire_shard(entry)?;
+        let path = self.catalog.path(&request.key)?;
+        let shard = self.acquire_shard(path)?;
         let metadata = self.cached_metadata(&request.key)?;
         let header = shard.admission.header(&shard.path)?;
         let info = header.metadata.info(&request.key).ok_or_else(|| {
             io_error(
-                &entry.shard,
+                path,
                 format!("shard does not contain tensor {:?}", request.key),
             )
         })?;

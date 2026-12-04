@@ -298,23 +298,17 @@ pub(super) fn prepare(
     store: &SafetensorsWeightStore,
     keys: &[TensorReadRequest],
 ) -> Result<EncodedReadBatch, StoreError> {
-    let mut groups = BTreeMap::<PathBuf, Vec<(usize, &str)>>::new();
+    let mut groups = BTreeMap::<&Path, Vec<(usize, &str)>>::new();
     for (index, request) in keys.iter().enumerate() {
         let key = &request.key;
-        let entry = store
-            .catalog
-            .get(key)
-            .ok_or_else(|| StoreError::UnknownTensor { key: key.clone() })?;
-        groups
-            .entry(entry.shard.clone())
-            .or_default()
-            .push((index, key));
+        let path = store.catalog.path(key)?;
+        groups.entry(path).or_default().push((index, key));
     }
     let mut entries = Vec::with_capacity(keys.len());
     for (path, group) in groups {
-        let admission = store.shards.admission(&path);
-        let header = admission.header(&path)?;
-        store.lock_cache()?.touched.insert(path.clone());
+        let admission = store.shards.admission(path);
+        let header = admission.header(path)?;
+        store.lock_cache()?.touched.insert(path.to_owned());
         for (index, key) in group {
             let info = header
                 .metadata
