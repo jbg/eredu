@@ -1568,6 +1568,17 @@ pub trait SpeculativeSampling: Clone {
         Ok(false)
     }
 
+    /// Whether a raw target-matching proposal may extend this tentative prefix.
+    /// Constrained samplers consult the same hard token restrictions as target sampling.
+    /// A forbidden proposal still reaches verification as the last token of its block.
+    fn allows_target_matching_token(
+        &self,
+        _history: &[u32],
+        _token: u32,
+    ) -> Result<bool, Self::Error> {
+        Ok(true)
+    }
+
     /// Whether a tentative token history completes the grammar.
     fn prefix_is_complete(&self, _history: &[u32]) -> Result<bool, Self::Error> {
         Ok(false)
@@ -1811,6 +1822,8 @@ pub enum SpeculativeProposalEvidence<D> {
 pub struct SpeculativeProposal<D> {
     token: u32,
     evidence: SpeculativeProposalEvidence<D>,
+    // A terminal or inadmissible prefix cannot seed additional draft work.
+    ends_draft: bool,
 }
 
 impl<D> SpeculativeProposal<D> {
@@ -1819,6 +1832,7 @@ impl<D> SpeculativeProposal<D> {
         Self {
             token,
             evidence: SpeculativeProposalEvidence::CausalDistribution(distribution),
+            ends_draft: false,
         }
     }
     /// Creates a masked proposal without inventing a causal assistant distribution.
@@ -1826,6 +1840,7 @@ impl<D> SpeculativeProposal<D> {
         Self {
             token,
             evidence: SpeculativeProposalEvidence::TargetMatching,
+            ends_draft: false,
         }
     }
     /// Proposed token id.
@@ -2575,7 +2590,7 @@ where
                 origin.map(|o| o.with_prefix(&history)),
                 |executor| executor.proposal_step(state, previous, context),
             )?;
-            let proposal = match raw {
+            let mut proposal = match raw {
                 SpeculativeProposalStep::TargetMatchingToken(token) => {
                     SpeculativeProposal::target_matching(token)
                 }
@@ -2607,9 +2622,16 @@ where
                 }
             };
             let token = proposal.token;
-            proposals.push(proposal);
+            let stop_at_token = eos_token_ids.contains(&token)
+                || (matches!(
+                    proposal.evidence,
+                    SpeculativeProposalEvidence::TargetMatching
+                ) && !branch_sampler.allows_target_matching_token(&history, token)?);
             history.push(token);
-            Ok(eos_token_ids.contains(&token) || branch_sampler.prefix_is_complete(&history)?)
+            let ends_draft = stop_at_token || branch_sampler.prefix_is_complete(&history)?;
+            proposal.ends_draft = ends_draft;
+            proposals.push(proposal);
+            Ok(ends_draft)
         })();
         if coordination::ready_result(executor, local, context)? {
             break;
@@ -3590,18 +3612,13 @@ where
                 .expect("in-flight request retains its verification transaction");
             let block = pending.block();
             let assumed_len = self.runtime.sequence().tokens().len() + block.proposals.len();
-            let mut assumed_prefix = Vec::with_capacity(assumed_len);
-            assumed_prefix.extend_from_slice(self.runtime.sequence().tokens());
-            assumed_prefix.extend(block.proposals.iter().map(|proposal| proposal.token));
             executor.supports_exact_optimistic_promotion()
                 && self.runtime.sampler().supports_exact_optimistic_promotion()
                 && !self.stats.adaptive_lookahead_disabled
-                && !block.proposals.is_empty()
-                && !self.runtime.sampler().prefix_is_complete(&assumed_prefix)?
-                && !block
+                && block
                     .proposals
                     .last()
-                    .is_some_and(|proposal| self.config.eos_token_ids.contains(&proposal.token))
+                    .is_some_and(|proposal| !proposal.ends_draft)
                 && self.config.max_tokens.saturating_sub(assumed_len) > 1
         };
         Ok(SpeculativeCandidate {
@@ -4182,7 +4199,7 @@ where
         let additional = if block
             .proposals
             .last()
-            .is_some_and(|proposal| self.config.eos_token_ids.contains(&proposal.token))
+            .is_some_and(|proposal| proposal.ends_draft)
         {
             0
         } else {
@@ -7801,14 +7818,8 @@ mod tests {
         let block = SpeculativeDraftBlock {
             state: vec![5, 1, 1],
             proposals: vec![
-                SpeculativeProposal {
-                    token: 1,
-                    evidence: SpeculativeProposalEvidence::CausalDistribution(vec![0.0, 1.0]),
-                },
-                SpeculativeProposal {
-                    token: 1,
-                    evidence: SpeculativeProposalEvidence::CausalDistribution(vec![0.0, 1.0]),
-                },
+                SpeculativeProposal::causal(1, vec![0.0, 1.0]),
+                SpeculativeProposal::causal(1, vec![0.0, 1.0]),
             ],
         };
         let mut pending =
@@ -7817,12 +7828,7 @@ mod tests {
             .set_optimistic_branch(SpeculativeOptimisticBranch {
                 block: SpeculativeDraftBlock {
                     state: vec![5, 1, 1, 2],
-                    proposals: vec![SpeculativeProposal {
-                        token: 2,
-                        evidence: SpeculativeProposalEvidence::CausalDistribution(vec![
-                            0.0, 0.0, 1.0,
-                        ]),
-                    }],
+                    proposals: vec![SpeculativeProposal::causal(2, vec![0.0, 0.0, 1.0])],
                 },
                 assumed_prefix: vec![5, 1, 1],
             })
@@ -7920,10 +7926,7 @@ mod tests {
         let mut cache = vec![4, 5];
         let block = SpeculativeDraftBlock {
             state: vec![5, 1],
-            proposals: vec![SpeculativeProposal {
-                token: 1,
-                evidence: SpeculativeProposalEvidence::CausalDistribution(vec![0.0, 1.0]),
-            }],
+            proposals: vec![SpeculativeProposal::causal(1, vec![0.0, 1.0])],
         };
         let mut pending =
             submit_verification_transaction(&mut executor, &mut cache, 5, block, ()).unwrap();
@@ -7931,12 +7934,7 @@ mod tests {
             .set_optimistic_branch(SpeculativeOptimisticBranch {
                 block: SpeculativeDraftBlock {
                     state: vec![5, 1, 2],
-                    proposals: vec![SpeculativeProposal {
-                        token: 2,
-                        evidence: SpeculativeProposalEvidence::CausalDistribution(vec![
-                            0.0, 0.0, 1.0,
-                        ]),
-                    }],
+                    proposals: vec![SpeculativeProposal::causal(2, vec![0.0, 0.0, 1.0])],
                 },
                 assumed_prefix: vec![5, 1],
             })

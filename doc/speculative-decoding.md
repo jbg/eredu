@@ -290,8 +290,10 @@ for branch journal reconciliation.
 Proposal advancement uses `SpeculativeProposalStep::CausalLogits` or
 `TargetMatchingToken`. Separate autoregressive assistants and embedded heads
 return causal logits. A masked source returns its selected candidate; the shared
-driver attaches target-matching evidence without resampling it. EOS and grammar
-prefix completion still end proposal collection through the shared lifecycle.
+driver attaches target-matching evidence without resampling it. A masked candidate
+that conflicts with the active token filter ends the draft block. If verification
+reaches that position, it rejects the candidate and commits the target's choice.
+EOS and grammar prefix completion also end proposal collection.
 Target processing and constraints advance only against the accepted canonical
 prefix during verification. The same transaction retains or rolls back cache
 state before publishing either source's accepted output.

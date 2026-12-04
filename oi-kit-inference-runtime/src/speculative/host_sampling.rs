@@ -211,6 +211,14 @@ where
         self.inner.grammar_is_complete()
     }
 
+    fn allows_target_matching_token(
+        &self,
+        history: &[u32],
+        token: u32,
+    ) -> Result<bool, BackendFailure> {
+        self.inner.allows_target_matching_token(history, token)
+    }
+
     fn prefix_is_complete(&self, history: &[u32]) -> Result<bool, BackendFailure> {
         self.inner.prefix_is_complete(history)
     }

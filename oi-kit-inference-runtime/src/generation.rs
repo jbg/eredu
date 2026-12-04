@@ -111,6 +111,15 @@ pub trait SpeculativeSampler<B: SamplingBackend> {
         Ok(false)
     }
 
+    /// Whether a raw target-matching token respects the hard constraints at this prefix.
+    fn allows_target_matching_token(
+        &self,
+        _history: &[u32],
+        _token: u32,
+    ) -> Result<bool, B::Error> {
+        Ok(true)
+    }
+
     /// Whether an uncommitted logical prefix completes the grammar.
     fn prefix_is_complete(&self, _history: &[u32]) -> Result<bool, B::Error> {
         Ok(false)
@@ -354,6 +363,15 @@ where
         self.controller
             .is_complete()
             .map_err(|error| B::error(error.to_string()))
+    }
+
+    fn allows_target_matching_token(&self, history: &[u32], token: u32) -> Result<bool, B::Error> {
+        let decision = self
+            .controller
+            .decision_at(history)
+            .map_err(|error| B::error(error.to_string()))?;
+        Ok(decision.filter().allows(token)
+            && self.policy.allows_target_matching_token(history, token)?)
     }
 
     fn prefix_is_complete(&self, history: &[u32]) -> Result<bool, B::Error> {

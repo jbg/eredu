@@ -749,6 +749,62 @@ fn controlled_speculation_uses_identical_semantics_and_reports_accepted_and_fail
     }
 }
 
+#[test]
+fn forced_token_ends_a_conflicting_masked_draft_and_preserves_causal_output() {
+    use oi_kit_inference_core::decoding::DecodingMode;
+
+    let (mut model, chat, mut settings) = setup();
+    settings.overrides.temperature = Some(0.0);
+    let mut run = |mode| {
+        settings.decoding_mode = Some(mode);
+        let mut steps = Vec::new();
+        let output = model
+            .drafting_session(SpeculativeDraft::SharedBackbone, None)
+            .with_controlled(
+                GenerationRequest {
+                    output_mode: oi_kit_inference::api::OutputMode::Text,
+                    control_handle: None,
+                    input: PreparedChatInput::prepared_input(&chat, vec![1]),
+                    settings,
+                    caller_stop_sequences: &[],
+                    cancellation: Default::default(),
+                    on_event: |_| {},
+                },
+                Default::default(),
+                |control| {
+                    let session = control.speculative().unwrap();
+                    session.step()?;
+                    session.force_next_token(12)?;
+                    while let Some(step) = session.step()? {
+                        steps.push(step);
+                    }
+                    Ok(())
+                },
+            )
+            .unwrap();
+        (output, steps)
+    };
+    let (expected, _) = run(DecodingMode::Autoregressive);
+    let (actual, steps) = run(DecodingMode::SelfSpeculation(Default::default()));
+    assert_eq!(actual.token_ids(), expected.token_ids());
+    assert_eq!(actual.finish_reason(), expected.finish_reason());
+    assert_eq!(&actual.token_ids()[1..3], &[12, 17]);
+    let forced: Vec<_> = steps
+        .iter()
+        .filter(|step| step.forced_token.is_some())
+        .collect();
+    assert_eq!(forced.len(), 1);
+    assert_eq!(forced[0].forced_token, Some(12));
+    let verification = forced[0].verification.as_ref().unwrap();
+    assert_eq!(verification.proposals.token_ids, [11]);
+    assert_eq!(verification.dispositions, [Disposition::Rejected]);
+    assert_eq!(verification.committed_token_ids, [12]);
+    assert!(steps
+        .iter()
+        .filter_map(|step| step.drafted.as_ref())
+        .any(|draft| draft.token_ids.len() > 1));
+}
+
 #[cfg(feature = "tensor-capture")]
 #[test]
 fn controlled_speculative_snapshots_replay_semantics_without_rewinding_delivery_or_budgets() {
