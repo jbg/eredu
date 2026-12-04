@@ -11,6 +11,8 @@ use crate::backend::nn::tensor::create_causal_mask;
 
 mod indexed;
 #[cfg(all(feature = "metal", not(feature = "cuda")))]
+mod rotary;
+#[cfg(all(feature = "metal", not(feature = "cuda")))]
 mod score_softmax;
 pub use indexed::indexed_sparse_attention;
 pub(crate) use indexed::{attend_indexed_row, positions as indexed_positions};
@@ -109,7 +111,7 @@ pub fn apply_rotary_embeddings_with_arithmetic(
     }
     let half = dimensions / 2;
     let canonical = |embedding: &Array| -> Result<Array, Exception> {
-        let embedding = match embedding.shape() {
+        match embedding.shape() {
             [tokens, width]
                 if *tokens == value.dim(2) && (*width == dimensions || *width == half) =>
             {
@@ -142,7 +144,32 @@ pub fn apply_rotary_embeddings_with_arithmetic(
                 value.dtype()
             },
             stream,
-        )?;
+        )
+    };
+    let cos = canonical(cos)?;
+    let sin = canonical(sin)?;
+    let work_type = if matches!(
+        arithmetic,
+        oi_kit_inference_nn::RotaryArithmetic::InputTableFloat32Products
+            | oi_kit_inference_nn::RotaryArithmetic::Float32Products
+    ) {
+        Dtype::Float32
+    } else {
+        value.dtype()
+    };
+    #[cfg(all(feature = "metal", not(feature = "cuda")))]
+    if let Some(output) = rotary::apply(
+        value,
+        &cos,
+        &sin,
+        dimensions,
+        traditional,
+        work_type,
+        stream,
+    )? {
+        return Ok(output);
+    }
+    let expand = |embedding: Array| -> Result<Array, Exception> {
         if embedding.dim(-1) == dimensions {
             return Ok(embedding);
         }
@@ -160,17 +187,8 @@ pub fn apply_rotary_embeddings_with_arithmetic(
             concatenate_axis(&[embedding.clone(), embedding], -1, stream)
         }
     };
-    let work_type = if matches!(
-        arithmetic,
-        oi_kit_inference_nn::RotaryArithmetic::InputTableFloat32Products
-            | oi_kit_inference_nn::RotaryArithmetic::Float32Products
-    ) {
-        Dtype::Float32
-    } else {
-        value.dtype()
-    };
-    let cos = canonical(cos)?.as_dtype(work_type, stream)?;
-    let sin = canonical(sin)?.as_dtype(work_type, stream)?;
+    let cos = expand(cos)?.as_dtype(work_type, stream)?;
+    let sin = expand(sin)?.as_dtype(work_type, stream)?;
     let prefix = value
         .try_index_device((.., .., .., ..dimensions), stream)?
         .as_dtype(work_type, stream)?;
