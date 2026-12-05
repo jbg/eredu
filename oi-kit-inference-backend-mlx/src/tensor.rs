@@ -1224,6 +1224,18 @@ impl Tensor for MlxTensor {
             geometry.axis(),
             context,
         ))?;
+        #[cfg(all(feature = "metal", not(feature = "cuda")))]
+        if backend(backend(context.get_device())?.get_type())? == safemlx::DeviceType::Gpu {
+            use safemlx::ops::indexing::Ellipsis;
+            // Each complex64 element stores two adjacent F32 components. Expose
+            // that pair on its own axis so both views retain the FFT backing.
+            let pairs = backend(spectrum.expand_dims(-1, context))?;
+            let pairs = backend(pairs.view_dtype(Dtype::Float32, context))?;
+            return Ok((
+                tensor(pairs.try_index_device((Ellipsis, 0), context))?,
+                tensor(pairs.try_index_device((Ellipsis, 1), context))?,
+            ));
+        }
         Ok((
             tensor(spectrum.real(context))?,
             tensor(spectrum.imag(context))?,
