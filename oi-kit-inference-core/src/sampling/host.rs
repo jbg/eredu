@@ -282,33 +282,56 @@ pub(super) fn filter_top_p(
     mass: f64,
     indices: &mut Vec<u32>,
 ) {
-    // Excluded tokens already have zero mass and need no threshold decision.
-    indices.clear();
-    let candidates = scores
-        .iter()
-        .filter(|&&score| score != f32::NEG_INFINITY)
-        .count();
-    indices.reserve(candidates);
-    indices.extend(
-        scores
-            .iter()
-            .enumerate()
-            .filter_map(|(id, &score)| (score != f32::NEG_INFINITY).then_some(id as u32)),
-    );
-    indices.sort_unstable_by(|&a, &b| {
-        scores[b as usize]
-            .partial_cmp(&scores[a as usize])
-            .expect("validated scores")
-            .then(a.cmp(&b))
-    });
-    let mut cumulative = 0.0;
-    for &id in indices.iter() {
-        let index = id as usize;
-        if cumulative > f64::from(p.max(0.0)) * mass {
-            scores[index] = f32::NEG_INFINITY;
+    let target = f64::from(p.max(0.0)) * mass;
+    // The total weight below this score is at most the allowed tail mass,
+    // even if every vocabulary entry lies in the tail.
+    let finite = scores.iter().filter(|&&s| s != f32::NEG_INFINITY).count();
+    let mut floor = if finite <= 256 {
+        // A prior filter can leave just a handful of IDs to rank.
+        f32::MIN
+    } else {
+        let tail_per_token = (mass - target) / finite as f64;
+        (f64::from(max) + tail_per_token.ln()) as f32
+    };
+    loop {
+        indices.clear();
+        let candidates = if floor == f32::MIN {
+            finite
         } else {
-            cumulative += weight(scores[index], max);
+            scores.iter().filter(|&&score| score >= floor).count()
+        };
+        indices.reserve(candidates);
+        indices.extend(
+            scores
+                .iter()
+                .enumerate()
+                .filter_map(|(id, &score)| (score >= floor).then_some(id as u32)),
+        );
+        indices.sort_unstable_by(|&a, &b| {
+            scores[b as usize]
+                .partial_cmp(&scores[a as usize])
+                .expect("validated scores")
+                .then(a.cmp(&b))
+        });
+        let mut cumulative = 0.0;
+        if let Some(last) = indices.iter().position(|&id| {
+            cumulative += weight(scores[id as usize], max);
+            cumulative > target
+        }) {
+            if candidates < finite {
+                exclude_below(scores, floor);
+            }
+            for &id in &indices[last + 1..] {
+                scores[id as usize] = f32::NEG_INFINITY;
+            }
+            return;
         }
+        if candidates == finite {
+            return;
+        }
+        // Rounding in the mass estimate or score floor may require the tail.
+        // Repeat the exact ranked sum with every finite candidate in that case.
+        floor = f32::MIN;
     }
 }
 
