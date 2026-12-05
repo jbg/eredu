@@ -805,6 +805,23 @@ impl Tensor for MlxTensor {
         tensor(safemlx::ops::zeros_like(self.as_array(), context))
     }
 
+    fn prefix_mask(lengths: &[i32], keys: i32, context: &Stream) -> Result<Self, Error> {
+        let rows = i32::try_from(lengths.len()).map_err(Error::backend)?;
+        if keys < 0 {
+            return Err(Error::backend("negative prefix mask width"));
+        }
+        if lengths.iter().all(|&end| end >= keys) {
+            return tensor(safemlx::ops::broadcast_to(
+                Array::from_bool(true),
+                &[rows, keys],
+                context,
+            ));
+        }
+        let ends = Array::from_slice(lengths, &[rows, 1]);
+        let columns = backend(Array::arange::<_, i32>(None, keys, None, context))?;
+        tensor(columns.lt(&ends, context))
+    }
+
     fn equal_i32(&self, value: i32, context: &Self::Context) -> Result<Self, Error> {
         tensor(self.as_array().eq(Array::from_int(value), context))
     }
