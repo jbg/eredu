@@ -548,8 +548,8 @@ fn row_matrix_dot(a: &[f32], b: &[f32], output_rows: usize, query_count: usize) 
     sum
 }
 
-fn value_scratch_rows(tokens: usize, width: usize) -> usize {
-    if tokens >= 4 && tokens.is_multiple_of(4) && width.is_multiple_of(4) {
+fn value_scratch_rows(tokens: usize, width: usize, query_count: usize) -> usize {
+    if query_count >= 4 && tokens.is_multiple_of(4) && width.is_multiple_of(4) {
         4
     } else if tokens >= 16 {
         16
@@ -570,29 +570,30 @@ pub fn unmasked_self_attention_host_elements(
         .checked_mul(tokens)?
         .checked_mul(width)?
         .checked_mul(3)?;
-    let scratch = value_scratch_rows(tokens, width).checked_mul(width)?;
+    let scratch = value_scratch_rows(tokens, width, tokens).checked_mul(width)?;
     inputs.checked_add(tokens)?.checked_add(scratch)
 }
 
 // Each output feature follows row_matrix_dot's reduction order. Visiting all
 // features of a value row together keeps the innermost operations contiguous.
-fn attention_value_row(values: &[f32], scores: &[f32], output: &mut [f32], lanes: &mut [f32]) {
+fn attention_value_row<'a>(
+    mut rows: impl Iterator<Item = &'a [f32]>,
+    mut scores: &[f32],
+    output: &mut [f32],
+    lanes: &mut [f32],
+) {
     let width = output.len();
-    let mut scores = scores;
-    let mut values = values;
     if lanes.is_empty() {
         output.fill(0.0);
     } else {
         let lane_count = lanes.len() / width;
         let blocks = scores.chunks_exact(lane_count);
-        let value_blocks = values.chunks_exact(lanes.len());
         scores = blocks.remainder();
-        values = value_blocks.remainder();
         lanes.fill(0.0);
-        for (block, rows) in blocks.zip(value_blocks) {
+        for block in blocks {
             for ((&score, row), lane) in block
                 .iter()
-                .zip(rows.chunks_exact(width))
+                .zip(rows.by_ref())
                 .zip(lanes.chunks_exact_mut(width))
             {
                 for (sum, &value) in lane.iter_mut().zip(row) {
@@ -617,7 +618,6 @@ fn attention_value_row(values: &[f32], scores: &[f32], output: &mut [f32], lanes
             ]);
         }
     }
-    let mut rows = values.chunks_exact(width);
     let (rounded, fused) = scores.split_at(scores.len() / 4 * 4);
     for (&score, row) in rounded.iter().zip(rows.by_ref()) {
         for (sum, &value) in output.iter_mut().zip(row) {
@@ -662,7 +662,7 @@ pub fn unmasked_self_attention<T: crate::Tensor>(
     let keys = key.to_f32_vec(context)?;
     let values = value.to_f32_vec(context)?;
     let mut probabilities = vec![0.0; tokens];
-    let mut lanes = vec![0.0; value_scratch_rows(tokens, width) * width];
+    let mut lanes = vec![0.0; value_scratch_rows(tokens, width, tokens) * width];
     for ((queries, keys), values) in queries
         .chunks_exact_mut(head_len)
         .zip(keys.chunks_exact(head_len))
@@ -673,7 +673,12 @@ pub fn unmasked_self_attention<T: crate::Tensor>(
                 *probability = dot::<16>(query, key, false) * scale;
             }
             softmax_with_tail(&mut probabilities, true, None);
-            attention_value_row(values, &probabilities, query, &mut lanes);
+            attention_value_row(
+                values.chunks_exact(width),
+                &probabilities,
+                query,
+                &mut lanes,
+            );
         }
     }
     T::from_f32_slice(&queries, shape, context)
@@ -715,27 +720,43 @@ pub fn mix_rows<T: crate::Tensor>(
     context: &T::Context,
 ) -> Result<T, crate::Error> {
     let [batch, tokens, rows, features] = row_mix_shape(values, queries, query_count, scale)?;
+    let shape = [batch, tokens, query_count, features];
+    if batch == 0 || tokens == 0 {
+        return T::from_f32_slice(&[], &shape, context);
+    }
     let values = values.to_f32_vec(context)?;
     let queries = queries.to_f32_vec(context)?;
     let width = features as usize;
     let row_count = rows as usize;
     let query_count_usize = query_count as usize;
     let mut scores = vec![0.0; row_count];
-    let mut column = vec![0.0; row_count];
-    let mut output = Vec::new();
-    for token in values.chunks_exact(row_count * width) {
-        for query in queries.chunks_exact(width) {
-            for (score, row) in scores.iter_mut().zip(token.chunks_exact(width)) {
-                *score = row_matrix_dot(row, query, row_count, query_count_usize) * scale;
-            }
-            softmax_with_tail(&mut scores, true, None);
-            for feature in 0..width {
-                for (value, row) in column.iter_mut().zip(token.chunks_exact(width)) {
-                    *value = row[feature];
+    let banks = values.chunks_exact(row_count * width);
+    // Tile the feature axis so the reduction scratch stays in cache even for wide banks.
+    let lane_count = value_scratch_rows(row_count, width, query_count_usize);
+    let tile = if lane_count == 0 {
+        width
+    } else {
+        width.min(128)
+    };
+    let mut lanes = vec![0.0; lane_count * tile];
+    T::init_f32(&shape, context, |output| {
+        for (token, targets) in banks.zip(output.chunks_exact_mut(queries.len())) {
+            for (query, target) in queries
+                .chunks_exact(width)
+                .zip(targets.chunks_exact_mut(width))
+            {
+                for (score, row) in scores.iter_mut().zip(token.chunks_exact(width)) {
+                    *score = row_matrix_dot(row, query, row_count, query_count_usize) * scale;
                 }
-                output.push(row_matrix_dot(&column, &scores, width, query_count_usize));
+                softmax_with_tail(&mut scores, true, None);
+                for (i, chunk) in target.chunks_mut(tile).enumerate() {
+                    let lanes = &mut lanes[..lane_count * chunk.len()];
+                    let start = i * tile;
+                    let end = start + chunk.len();
+                    let rows = token.chunks_exact(width).map(|row| &row[start..end]);
+                    attention_value_row(rows, &scores, chunk, lanes);
+                }
             }
         }
-    }
-    T::from_f32_slice(&output, &[batch, tokens, query_count, features], context)
+    })
 }
