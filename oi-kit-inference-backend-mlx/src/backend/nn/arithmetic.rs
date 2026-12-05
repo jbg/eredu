@@ -136,12 +136,22 @@ pub(crate) fn f32_pointwise(
     }
 }
 
-/// Single-row BF16 sigmoid or ordinary SwiGLU with FP32 activation arithmetic.
-pub(crate) fn bf16_pointwise(
+pub(super) enum NarrowActivation<'a> {
+    Sigmoid,
+    Silu,
+    SwiGlu(&'a Array),
+}
+
+/// Reads narrow activations in their projection layout and rounds at the declared boundaries.
+pub(super) fn narrow_activation(
     input: &Array,
-    up: Option<&Array>,
+    activation: NarrowActivation<'_>,
     stream: &Stream,
 ) -> Result<Option<Array>, Exception> {
+    let up = match activation {
+        NarrowActivation::SwiGlu(up) => Some(up),
+        _ => None,
+    };
     #[cfg(all(feature = "metal", not(feature = "cuda")))]
     {
         use safemlx::{
@@ -150,46 +160,42 @@ pub(crate) fn bf16_pointwise(
         };
         use std::cell::RefCell;
         thread_local! { static KERNEL: RefCell<Option<MetalKernel>> = const { RefCell::new(None) }; }
-        if input.dtype() != Dtype::Bfloat16
+        if !matches!(input.dtype(), Dtype::Bfloat16 | Dtype::Float16)
             || input.ndim() == 0
             || input.size() == 0
-            || input.size() != input.dim(-1) as usize
-            || up.is_some_and(|up| up.shape() != input.shape() || up.dtype() != Dtype::Bfloat16)
+            || up.is_some_and(|up| up.shape() != input.shape() || up.dtype() != input.dtype())
             || stream.get_device()?.get_type()? != DeviceType::Gpu
         {
             return Ok(None);
         }
+        let width = input.dim(-1);
+        let height = if input.ndim() > 1 { input.dim(-2) } else { 1 };
+        let Ok(planes) = i32::try_from(input.size() / width as usize / height as usize) else {
+            return Ok(None);
+        };
+        let columns = width.min(256);
         let config = CustomKernelConfig::new()
-            .with_template_arg_bool("SWIGLU", up.is_some())
-            .with_grid([input.dim(-1), 1, 1])
-            .with_thread_group([256, 1, 1])
-            .with_output_arg(input.shape(), Dtype::Bfloat16);
-        KERNEL.with(|cell| {
-            if cell.borrow().is_none() {
-                *cell.borrow_mut() = Some(MetalKernel::new(
-                    "bf16_pointwise",
+            .with_template_arg_dtype("T", input.dtype())
+            .with_template_arg_bool("SIGMOID", matches!(activation, NarrowActivation::Sigmoid))
+            .with_template_arg_bool("GATED", up.is_some())
+            .with_grid([width, height, planes])
+            .with_thread_group([columns, height.min(256 / columns), 1])
+            .with_output_arg(input.shape(), input.dtype());
+        KERNEL.with_borrow_mut(|kernel| {
+            if kernel.is_none() {
+                *kernel = Some(MetalKernel::new(
+                    "narrow_activation",
                     ["input", "up"],
                     ["output"],
-                    r#"
-                    uint i = thread_position_in_grid.x;
-                    float x = float(input[i]);
-                    if (SWIGLU) {
-                        // The multiplication consumes the rounded SiLU result.
-                        bfloat16_t gate = bfloat16_t(x / (1.0f + stable_exp_f32(-x)));
-                        output[i] = bfloat16_t(float(gate) * float(up[i]));
-                    } else {
-                        output[i] = bfloat16_t(
-                            metal::precise::divide(1.0f, 1.0f + stable_exp_f32(-x)));
-                    }
-                    "#,
+                    include_str!("narrow_activation.metal"),
                     metal_arithmetic_header(),
-                    true,
+                    false,
                     false,
                 )?);
             }
-            cell.borrow()
+            kernel
                 .as_ref()
-                .expect("BF16 pointwise kernel initialized")
+                .expect("narrow activation kernel initialized")
                 .apply_one_device([input, up.unwrap_or(input)], &config, stream)
                 .map(Some)
         })
