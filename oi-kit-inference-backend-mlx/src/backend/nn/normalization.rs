@@ -57,6 +57,9 @@ pub(crate) fn ordered_layer_norm(
             "invalid ordered layer normalization parameters",
         ));
     }
+    if input.size() == 0 {
+        return safemlx::ops::zeros_dtype(input.shape(), input.dtype(), stream);
+    }
     if stream.get_device()?.get_type()? != DeviceType::Cpu {
         let cpu = super::matrix::host_compute_stream(stream)?;
         let host = input.copy(&cpu)?;
