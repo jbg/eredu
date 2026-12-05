@@ -265,6 +265,8 @@ pub enum RopeVariant {
 }
 
 mod input_products;
+#[cfg(all(feature = "metal", not(feature = "cuda")))]
+pub(super) mod table;
 
 /// Explicit table and product rounding over precomputed frequency denominators.
 #[derive(Debug, Clone)]
@@ -352,9 +354,8 @@ impl ElementwiseRotary {
         let shape = input.shape();
         let length = input.dim(-2);
         let width = input.dim(-1);
-        let x = input.reshape(&[-1, length, width], stream)?;
         let (cos, sin) = if let Some((base, scale)) = self.recurrence {
-            let shape = [length, self.dimensions / 2];
+            let shape = [1, 1, length, self.dimensions / 2];
             let entries = length as usize * (self.dimensions / 2) as usize;
             let mut sin = Vec::with_capacity(entries);
             let mut cos = Vec::with_capacity(entries);
@@ -369,9 +370,23 @@ impl ElementwiseRotary {
                 sin.push(sine);
                 cos.push(cosine);
             });
+            let cos = Array::from_slice(&cos, &shape);
+            let sin = Array::from_slice(&sin, &shape);
+            #[cfg(all(feature = "metal", not(feature = "cuda")))]
+            if let Some(output) = table::apply(
+                input,
+                &cos,
+                &sin,
+                self.dimensions,
+                self.traditional,
+                table::Products::RecurrentF32,
+                stream,
+            )? {
+                return Ok(output);
+            }
             (
-                Array::from_slice(&cos, &shape),
-                Array::from_slice(&sin, &shape),
+                cos.reshape(&shape[2..], stream)?,
+                sin.reshape(&shape[2..], stream)?,
             )
         } else {
             let positions = Array::arange::<_, f32>(Some(offset), offset + length, None, stream)?
@@ -393,6 +408,7 @@ impl ElementwiseRotary {
                     .as_dtype(table_type, stream)?,
             )
         };
+        let x = input.reshape(&[-1, length, width], stream)?;
         let (cos, sin, rotary) = match self.arithmetic {
             oi_kit_inference_nn::RotaryArithmetic::InputTableFloat32Products
             | oi_kit_inference_nn::RotaryArithmetic::Float32Products

@@ -5,25 +5,40 @@ use safemlx::{
 };
 use std::cell::RefCell;
 
-pub(super) fn apply(
+pub(in crate::backend::nn) enum Products {
+    Rounded(Dtype),
+    RecurrentF32,
+}
+
+pub(in crate::backend::nn) fn apply(
     value: &Array,
     cosine: &Array,
     sine: &Array,
     dimensions: i32,
     traditional: bool,
-    work_type: Dtype,
+    products: Products,
     stream: &Stream,
 ) -> Result<Option<Array>, Exception> {
+    if value.ndim() != 4
+        || value.size() == 0
+        || dimensions <= 0
+        || dimensions % 2 != 0
+        || dimensions > value.dim(-1)
+    {
+        return Ok(None);
+    }
     let Some(batch_heads) = value.dim(0).checked_mul(value.dim(1)) else {
         return Ok(None);
     };
-    // Small rotations gain little from a specialized Metal dispatch.
-    if value.size() < 32 * 1024
-        || !matches!(
-            value.dtype(),
-            Dtype::Float32 | Dtype::Float16 | Dtype::Bfloat16
-        )
-        || stream.get_device()?.get_type()? != DeviceType::Gpu
+    let work_type = match products {
+        Products::Rounded(_) if value.size() < 32 * 1024 => return Ok(None),
+        Products::Rounded(dtype) => dtype,
+        Products::RecurrentF32 => Dtype::Float32,
+    };
+    if !matches!(
+        value.dtype(),
+        Dtype::Float32 | Dtype::Float16 | Dtype::Bfloat16
+    ) || stream.get_device()?.get_type()? != DeviceType::Gpu
     {
         return Ok(None);
     }
@@ -33,6 +48,7 @@ pub(super) fn apply(
         .with_template_arg_bool("TRADITIONAL", traditional)
         .with_template_arg_bool("HALF_TABLE", cosine.dim(3) != dimensions)
         .with_template_arg_dtype("Work", work_type)
+        .with_template_arg_bool("RECURRENT", matches!(products, Products::RecurrentF32))
         .with_grid([width, value.dim(2), batch_heads])
         .with_thread_group([width.min(256), 1, 1])
         .with_output_arg(value.shape(), value.dtype());
@@ -44,7 +60,7 @@ pub(super) fn apply(
                 "explicit_table_rotary",
                 ["value", "cosine", "sine"],
                 ["out"],
-                include_str!("rotary.metal"),
+                include_str!("table.metal"),
                 "",
                 false,
                 false,
