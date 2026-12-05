@@ -55,3 +55,30 @@ pub fn softcapped_silu(
         )
     })
 }
+
+/// Evaluates ordered, unmasked FP32 self-attention for equal
+/// `[batch, heads, tokens, width]` arrays. The CPU primitive reads strided
+/// inputs as scheduled dependencies and retains one score row per worker.
+pub fn unmasked_attention(
+    queries: &Array,
+    keys: &Array,
+    values: &Array,
+    scale: f32,
+    host: &Stream,
+    output: &Stream,
+) -> Result<Array> {
+    let _guard = runtime_lock::enter();
+    // SAFETY: All handles outlive the call. The native primitive validates
+    // the arrays and streams and retains the three input dependencies.
+    Array::try_from_op(|result| unsafe {
+        safemlx_sys::mlx_unmasked_attention_f32(
+            result,
+            queries.as_ptr(),
+            keys.as_ptr(),
+            values.as_ptr(),
+            scale,
+            host.as_ptr(),
+            output.as_ptr(),
+        )
+    })
+}

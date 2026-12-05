@@ -5787,6 +5787,18 @@ pub trait NeuralBackend: Sized + 'static {
     ) -> Result<Option<Self::Tensor>, Error> {
         Ok(None)
     }
+    /// Computes unmasked FP32 attention with sixteen-lane score dots, FP64
+    /// softmax mass and token-ordered value accumulation.
+    fn ordered_f32_unmasked_attention(
+        query: &Self::Tensor,
+        key: &Self::Tensor,
+        value: &Self::Tensor,
+        scale: f32,
+        context: &<Self::Tensor as Tensor>::Context,
+    ) -> Result<Self::Tensor, Error> {
+        arithmetic::ordered_f32::unmasked_self_attention(query, key, value, scale, context)
+    }
+
     /// Projects FP32 rows against `[outputs, features]` weights using an
     /// ordered FP32 matrix product. Full matrices accumulate in feature order.
     /// Short and independently batched matrices use a sixteen-lane fused dot.
