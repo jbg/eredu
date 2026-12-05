@@ -568,10 +568,24 @@ fn describe_selected(
             penalties,
         } => {
             if penalties && history > 0 {
-                for (name, scalar) in [("penalty_mask", 1), ("penalty_additive", 4)] {
+                let limit = crate::backend::runtime::generation::sparse_penalty_limit(vocabulary);
+                // The invocation gives total history. A suffix window can select
+                // the sparse path even when the complete history exceeds its limit.
+                let sparse = history.min(limit);
+                let dense_mask = if history > limit { vocabulary } else { 0 };
+                for (name, count, scalar) in [
+                    ("penalty_token_ids", sparse, 4),
+                    ("penalty_token_offsets", sparse, 4),
+                    ("penalty_mask", dense_mask, 1),
+                    // Additive-only penalties use a single dense subtraction.
+                    ("penalty_additive", vocabulary, 4),
+                ] {
+                    if count == 0 {
+                        continue;
+                    }
                     let mut storage = allocation(
                         name,
-                        bytes(&[vocabulary], scalar)?,
+                        bytes(&[count], scalar)?,
                         MechanismStorageRole::Scratch,
                         StorageRetention::NativeCompletion,
                     );
@@ -579,12 +593,12 @@ fn describe_selected(
                     storage.capacity = MechanismBytes::unknown(0);
                     storage.placement = MechanismPlacement::Host;
                     storage.detail =
-                        "one host vocabulary row when the corresponding penalty is active".into();
+                        "host penalty workspace depends on the active penalties and history window"
+                            .into();
                     result.storage.push(storage);
                 }
                 result.missing.push(
-                    "host penalty count map allocation capacity depends on distinct history tokens"
-                        .into(),
+                    "dense penalty count map capacity depends on distinct history tokens".into(),
                 );
             }
             if top_k > 0 && top_k < vocabulary {
