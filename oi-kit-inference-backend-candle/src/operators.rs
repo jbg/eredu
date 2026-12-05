@@ -10,8 +10,8 @@ use oi_kit_inference_nn::{
     operation_geometry::NormalizationGeometry, EmbeddingOperator, EmbeddingSpec, Error,
     LinearArithmetic, LinearOperator, LinearSpec, NormalizationConstructionSpec,
     NormalizationOperator, NormalizationReduction, NormalizationScale, Parameter, Parameterized,
-    PreparedRotaryAlgorithm, PreparedRotarySpec, RotaryArithmetic, RotaryOperator, RotaryPosition,
-    Tensor, TensorElementType,
+    PreparedRotaryAlgorithm, PreparedRotarySpec, RotaryOperator, RotaryPosition, Tensor,
+    TensorElementType,
 };
 use rayon::prelude::*;
 
@@ -285,7 +285,11 @@ pub struct CandleEmbedding {
 
 impl CandleEmbedding {
     pub(crate) fn new(spec: EmbeddingSpec, context: &CandleContext) -> Result<Self, Error> {
-        if spec.format.arithmetic() != LinearArithmetic::Native {
+        // The native packed readout already uses GGML activation blocks.
+        if !matches!(
+            spec.format.arithmetic(),
+            LinearArithmetic::Native | LinearArithmetic::GgmlBlockDot
+        ) {
             return Err(Error::backend(
                 "embedding requires native projection arithmetic",
             ));
@@ -682,13 +686,9 @@ impl RotaryOperator<CandleTensor> for CandleRotary {
                 self.spec.arithmetic,
                 context,
             ),
-            RotaryPosition::Embeddings { .. }
-                if self.spec.arithmetic == RotaryArithmetic::RecurrentFloat32 =>
-            {
-                Err(Error::backend(
-                    "recurrent rotary requires an absolute offset",
-                ))
-            }
+            RotaryPosition::Embeddings { .. } if self.spec.arithmetic.is_recurrent() => Err(
+                Error::backend("recurrent rotary requires an absolute offset"),
+            ),
             RotaryPosition::Embeddings { cosine, sine } => {
                 #[cfg(all(feature = "metal", target_os = "macos"))]
                 if input.value.device().is_metal() {

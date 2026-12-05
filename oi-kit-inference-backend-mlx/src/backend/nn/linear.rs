@@ -215,8 +215,8 @@ pub struct PhysicalLinear {
     pub exact_zero_inputs: bool,
     /// Applies the NVFP4 global factor after block dequantization.
     pub(crate) nvfp4_outer_factor: bool,
-    /// Retains the selected Q8_0 block reduction when the weight is packed.
-    pub(crate) q8_reduction: Option<oi_kit_inference_nn::Q8BlockReduction>,
+    /// Arithmetic requested for the packed projection.
+    pub(crate) arithmetic: oi_kit_inference_nn::LinearArithmetic,
 }
 
 impl PhysicalLinear {
@@ -384,7 +384,7 @@ impl PhysicalLinear {
             gguf: quantization.filter(|value| value.gguf_iquant().is_some()),
             exact_zero_inputs: false,
             nvfp4_outer_factor: false,
-            q8_reduction: None,
+            arithmetic: oi_kit_inference_nn::LinearArithmetic::Native,
         })
     }
 
@@ -449,7 +449,7 @@ impl PhysicalLinear {
                     .multiply(scale, stream)?
                     .as_dtype(input_dtype, stream)?
             } else {
-                native.linear_with_block_reduction(input, true, self.q8_reduction, stream)?
+                native.linear_with_arithmetic(input, true, self.arithmetic, stream)?
             }
         } else if let Some(global) = self.global_scale.as_ref() {
             super::nvfp4::linear(

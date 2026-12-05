@@ -235,8 +235,18 @@ and controlled generation emit the same four greedy IDs for each prompt.
 
 ### MLX CPU and Metal
 
-MLX CPU and Metal match the same full-prefill and cached-decode rows bit for
-bit. Both generation modes emit the same greedy IDs on each prompt.
+MLX CPU matches the full prefill and cached-decode rows on the France and
+ocean prompts. On M3 Ultra, the MLX Metal release probe matches all 49,152
+FP32 logits in each of the following rows against the pinned llama.cpp CPU
+runner. Each comparison includes the final prefill row and every
+teacher-forced cached decode row. The relative L2 limit is `0.02`.
+
+| Fixture | Prompt tokens | Cached decode rows | Bitwise-equal rows | Maximum relative L2 |
+| --- | ---: | ---: | ---: | ---: |
+| France | 37 | 3 | 4/4 | 0 |
+| Ocean | 38 | 3 | 4/4 | 0 |
+| Lighthouse | 148 | 63 | 64/64 | 0 |
+| Repeated lighthouse | 512 | 3 | 4/4 | 0 |
 
 ### Reproduce
 
@@ -245,10 +255,31 @@ artifact="$GGUF_ROOT/SmolLM2-135M-Instruct-Q4_K_M.gguf"
 curl --fail --location -o "$artifact" \
   https://huggingface.co/bartowski/SmolLM2-135M-Instruct-GGUF/resolve/c6f2d396a5faa22c9722908d47e8da81a5d8cebc/SmolLM2-135M-Instruct-Q4_K_M.gguf
 shasum -a 256 "$artifact"
-"$GGUF_ROOT/gguf_reference" "$artifact" "$GGUF_ROOT/q4-france.safetensors" \
-  "$PROMPT" 504,3575,282 cpu
-"$GGUF_ROOT/gguf_reference" "$artifact" "$GGUF_ROOT/q4-ocean.safetensors" \
-  "$OCEAN_PROMPT" 504,5065,314 cpu
+```
+
+Set `PROMPT` to the France IDs and `OCEAN_PROMPT` to the ocean IDs above.
+Set `LIGHTHOUSE_PROMPT` and `LIGHTHOUSE_DECODE` to the `PROMPT` and `DECODE`
+lists in [64-token BF16 cached decode](#64-token-bf16-cached-decode). The
+512-token case repeats the lighthouse token IDs and truncates at 512.
+
+```sh
+repeated=$(printf '%s,%s,%s,%s' "$LIGHTHOUSE_PROMPT" "$LIGHTHOUSE_PROMPT" \
+  "$LIGHTHOUSE_PROMPT" "$LIGHTHOUSE_PROMPT" | cut -d, -f1-512)
+
+check_metal() {
+  "$GGUF_ROOT/gguf_reference" "$artifact" "$GGUF_ROOT/$1-cpu.safetensors" "$2" "$3" cpu &&
+  cargo run --release -p oi-kit-inference --no-default-features --features mlx,metal \
+    --example checkpoint_probe -- --model "$artifact" --device gpu --input-ids "$2" \
+    --teacher-forced-ids "$3" --output "$GGUF_ROOT/$1-metal" --overwrite &&
+  cargo run --release -p oi-kit-inference-evaluation --bin oi-kit-inference-parity -- \
+    --actual "$GGUF_ROOT/$1-metal.json" --reference "$GGUF_ROOT/$1-cpu.json" \
+    --relative-l2-max 0.02 --cosine-similarity-min 0.999 --top-k 5 --top-k-overlap-min 4 \
+    --output "$GGUF_ROOT/$1-parity.json" --overwrite
+}
+check_metal france "$PROMPT" 504,3575,282
+check_metal ocean "$OCEAN_PROMPT" 504,5065,314
+check_metal lighthouse "$LIGHTHOUSE_PROMPT" "$LIGHTHOUSE_DECODE"
+check_metal lighthouse512 "$repeated" 504,3575,282
 ```
 
 For all-position acceptance, add `--all-prefill` after `cpu` in each

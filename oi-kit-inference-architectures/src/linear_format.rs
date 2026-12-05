@@ -94,10 +94,16 @@ pub(crate) fn project_matrix_format(
     encoding: LinearFormat,
 ) -> Result<LinearFormatSpec, Error> {
     let name = weight.id.as_str();
-    let mut format =
-        matrix_linear_format(name, name.strip_suffix(".weight").unwrap_or(name), encoding)?
-            .with_arithmetic(old.arithmetic())?
-            .with_nvfp4_outer_factor(encoding == LinearFormat::NvFp4 && old.nvfp4_outer_factor())?;
+    let format =
+        matrix_linear_format(name, name.strip_suffix(".weight").unwrap_or(name), encoding)?;
+    let format = match old.arithmetic() {
+        oi_kit_inference_nn::LinearArithmetic::GgmlBlockDot => {
+            format.with_packed_activation_dots(true)
+        }
+        arithmetic => format.with_arithmetic(arithmetic)?,
+    };
+    let mut format = format
+        .with_nvfp4_outer_factor(encoding == LinearFormat::NvFp4 && old.nvfp4_outer_factor())?;
     if old.exact_zero_inputs() {
         format = format.with_exact_zero_inputs();
     }

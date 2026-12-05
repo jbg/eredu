@@ -66,6 +66,55 @@ impl LinearOperator<MlxTensor> for MlxLinear {
     fn forward(&mut self, input: &MlxTensor, context: &Stream) -> Result<MlxTensor, ComputeError> {
         self.forward_observed_input(input, context, None)
     }
+    fn forward_pair(
+        &mut self,
+        other: &mut Self,
+        input: &MlxTensor,
+        context: &Stream,
+    ) -> Result<(MlxTensor, MlxTensor), ComputeError> {
+        use common::native_quantization::{
+            q5_prefill_pair, uses_metal_device, NativeQuantizedTensor,
+        };
+        use oi_kit_inference_checkpoint::{Endian, GgmlType};
+        let array = input.as_array();
+        let width = array.shape().last().copied().unwrap_or(0);
+        let eligible = |linear: &Self| {
+            linear.arithmetic == oi_kit_inference_nn::LinearArithmetic::GgmlBlockDot
+                && linear.module.input_dimensions == width
+                && linear.module.gguf.and_then(|format| format.gguf_iquant())
+                    == Some((GgmlType::Q5_0, Endian::Little))
+                && linear.module.weight.as_ref().dtype() == Dtype::Uint8
+                && linear.module.global_scale.as_ref().is_none()
+                && linear.module.bias.as_ref().is_none()
+        };
+        if array.dtype() == Dtype::Float32
+            && width > 0
+            && array.size() > width as usize
+            && eligible(self)
+            && eligible(other)
+            && uses_metal_device(compute(context.get_device().and_then(|d| d.get_type()))?)
+        {
+            let view = |linear: &Self| {
+                NativeQuantizedTensor::from_iq_array(
+                    linear.module.weight.as_ref().clone(),
+                    &[linear.module.output_dimensions, width],
+                    GgmlType::Q5_0,
+                    Endian::Little,
+                )
+            };
+            let (left, right) = compute(q5_prefill_pair(
+                array,
+                &compute(view(self))?,
+                &compute(view(other))?,
+                context,
+            ))?;
+            return Ok((MlxTensor::from_array(left), MlxTensor::from_array(right)));
+        }
+        Ok((
+            self.forward(input, context)?,
+            other.forward(input, context)?,
+        ))
+    }
     fn forward_with_input_observer(
         &mut self,
         input: &MlxTensor,
@@ -615,9 +664,7 @@ impl RotaryOperator<MlxTensor> for MlxRotary {
                     None => compute_tensor(self.native.forward(rope_input, context)),
                 }
             }
-            RotaryPosition::Embeddings { .. }
-                if self.arithmetic == oi_kit_inference_nn::RotaryArithmetic::RecurrentFloat32 =>
-            {
+            RotaryPosition::Embeddings { .. } if self.arithmetic.is_recurrent() => {
                 Err(ComputeError::backend(Exception::custom(
                     "recurrent rotary requires an absolute offset",
                 )))

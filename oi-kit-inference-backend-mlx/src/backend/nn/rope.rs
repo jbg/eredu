@@ -317,10 +317,11 @@ impl ElementwiseRotary {
             }
         };
         let recurrence = match (&spec.algorithm, spec.arithmetic) {
-            (
-                PreparedRotaryAlgorithm::Standard { factor },
-                oi_kit_inference_nn::RotaryArithmetic::RecurrentFloat32,
-            ) => Some((spec.base, factor.recip())),
+            (PreparedRotaryAlgorithm::Standard { factor }, arithmetic)
+                if arithmetic.is_recurrent() =>
+            {
+                Some((spec.base, factor.recip()))
+            }
             _ => None,
         };
         Ok(Self {
@@ -359,17 +360,43 @@ impl ElementwiseRotary {
             let entries = length as usize * (self.dimensions / 2) as usize;
             let mut sin = Vec::with_capacity(entries);
             let mut cos = Vec::with_capacity(entries);
-            oi_kit_inference_nn::arithmetic::recurrent_rotary_pairs(
+            #[cfg(all(
+                feature = "metal",
+                not(feature = "cuda"),
+                target_os = "macos",
+                target_arch = "aarch64"
+            ))]
+            let system_pairs = if self.arithmetic
+                == oi_kit_inference_nn::RotaryArithmetic::RecurrentFloat32Paired
+                && self.traditional
+                && scale == 1.0
+                && width == self.dimensions
+                && input.ndim() == 4
+                && input.dtype() == safemlx::Dtype::Float32
+                && stream.get_device()?.get_type()? == safemlx::DeviceType::Gpu
+            {
+                Some(safemlx::metal::paired_sin_cos as fn(f32) -> (f32, f32))
+            } else {
+                None
+            };
+            #[cfg(not(all(
+                feature = "metal",
+                not(feature = "cuda"),
+                target_os = "macos",
+                target_arch = "aarch64"
+            )))]
+            let system_pairs: Option<fn(f32) -> (f32, f32)> = None;
+            for (sine, cosine) in oi_kit_inference_nn::arithmetic::recurrent_rotary_pairs_with(
                 length as usize,
                 self.dimensions as usize,
                 base,
                 scale,
                 offset,
-            )
-            .for_each(|(sine, cosine)| {
+                system_pairs,
+            ) {
                 sin.push(sine);
                 cos.push(cosine);
-            });
+            }
             let cos = Array::from_slice(&cos, &shape);
             let sin = Array::from_slice(&sin, &shape);
             #[cfg(all(feature = "metal", not(feature = "cuda")))]
@@ -412,7 +439,8 @@ impl ElementwiseRotary {
         let (cos, sin, rotary) = match self.arithmetic {
             oi_kit_inference_nn::RotaryArithmetic::InputTableFloat32Products
             | oi_kit_inference_nn::RotaryArithmetic::Float32Products
-            | oi_kit_inference_nn::RotaryArithmetic::RecurrentFloat32 => (
+            | oi_kit_inference_nn::RotaryArithmetic::RecurrentFloat32
+            | oi_kit_inference_nn::RotaryArithmetic::RecurrentFloat32Paired => (
                 cos.as_dtype(safemlx::Dtype::Float32, stream)?,
                 sin.as_dtype(safemlx::Dtype::Float32, stream)?,
                 x.try_index_device((.., .., ..self.dimensions), stream)?

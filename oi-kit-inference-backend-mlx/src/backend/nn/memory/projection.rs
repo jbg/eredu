@@ -163,8 +163,50 @@ pub(super) fn record(
             native.detail = "Metal decodes directly into the projection dtype when scale values permit; checked host decoding copies a bounded F32 tile to the device".into();
             result.storage.push(native);
         }
-        LinearFormat::GgufIQuant { .. } => match device {
+        LinearFormat::GgufIQuant { ggml_type, .. } => match device {
             Some(device) if native_quantization::uses_metal_device(device) => {
+                use oi_kit_inference_gguf::GgmlType;
+                if arithmetic == oi_kit_inference_nn::LinearArithmetic::GgmlBlockDot
+                    && element == TensorElementType::F32
+                    && !(ggml_type == GgmlType::Q5_0
+                        && native_quantization::fused_q5_decode(rows, input))
+                {
+                    let (width, _) = ggml_type.block_and_bytes().map_err(Error::backend)?;
+                    let blocks = input / width;
+                    let code_bytes = if ggml_type == GgmlType::Q8_0
+                        && native_quantization::dense_q8_matrix_tile(rows)
+                    {
+                        2
+                    } else {
+                        1
+                    };
+                    let mut codes = allocation(
+                        "activation_codes",
+                        bytes(&[rows, input], code_bytes)?,
+                        MechanismStorageRole::Scratch,
+                        StorageRetention::Evaluation,
+                    );
+                    if rows == 8 && code_bytes == 2 {
+                        // A short causal append can request the scalar Q8 path.
+                        codes.payload.lower = bytes(&[rows, input], 1)?;
+                        codes.capacity.lower = codes.payload.lower;
+                    }
+                    result.storage.push(codes);
+                    for (name, payload) in [
+                        ("activation_scales", bytes(&[rows, blocks], 4)?),
+                        (
+                            "activation_block_sums",
+                            bytes(&[rows, blocks, if width == 32 { 1 } else { 8 }], 4)?,
+                        ),
+                    ] {
+                        result.storage.push(allocation(
+                            name,
+                            payload,
+                            MechanismStorageRole::Scratch,
+                            StorageRetention::Evaluation,
+                        ));
+                    }
+                }
                 result.missing.push("GGUF direct Metal kernel register/threadgroup scratch is native-private; no full dense weight conversion".into());
             }
             Some(_) => {

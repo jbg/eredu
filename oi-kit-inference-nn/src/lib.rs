@@ -991,6 +991,8 @@ pub enum LinearArithmetic {
     /// a complete FP32 affine result before returning activation precision.
     /// Other physical encodings retain their native projection reduction.
     ChannelMajorAffine,
+    /// Prefer the encoding's packed Q8 activation dot for native FP32 GGML projections.
+    GgmlBlockDot,
     /// Quantize FP32 activations to Q8 and apply bias after the packed dot.
     Q8Blocks(Q8BlockReduction),
 }
@@ -1184,6 +1186,26 @@ impl LinearFormatSpec {
         Ok(spec)
     }
 
+    fn supports_ggml_block_dot(&self) -> bool {
+        use oi_kit_inference_gguf::{Endian, GgmlType};
+        matches!(
+            self.format,
+            LinearFormat::GgufIQuant {
+                ggml_type: GgmlType::Q5_0 | GgmlType::Q8_0 | GgmlType::Q4K | GgmlType::Q6K,
+                endian: Endian::Little,
+            }
+        )
+    }
+
+    /// Retains a native activation-block preference for eligible physical encodings.
+    pub fn with_packed_activation_dots(mut self, enabled: bool) -> Self {
+        if enabled && self.arithmetic == LinearArithmetic::Native && self.supports_ggml_block_dot()
+        {
+            self.arithmetic = LinearArithmetic::GgmlBlockDot;
+        }
+        self
+    }
+
     /// Physical tensor encoding.
     pub const fn encoding(&self) -> LinearFormat {
         self.format
@@ -1219,6 +1241,11 @@ impl LinearFormatSpec {
     /// Validates that companion cardinality matches the physical encoding.
     pub fn validate(&self) -> Result<(), Error> {
         self.format.validate().map_err(Error::backend)?;
+        if self.arithmetic == LinearArithmetic::GgmlBlockDot && !self.supports_ggml_block_dot() {
+            return Err(Error::backend(
+                "GGML activation blocks require a supported little-endian weight encoding",
+            ));
+        }
         if self.arithmetic.q8_reduction().is_some()
             && !matches!(
                 self.format,
@@ -1825,6 +1852,8 @@ pub enum RotaryArithmetic {
     /// Derive the tables from an absolute offset and round the second
     /// component’s product in FP32 before the fused update and output cast.
     RecurrentFloat32,
+    /// Recurrent FP32 with platform-paired sine/cosine on supporting native paths.
+    RecurrentFloat32Paired,
     /// Keep trigonometric tables, products and sums in FP32 and cast only
     /// the completed rotated value to the input dtype.
     Float32Products,
@@ -1834,6 +1863,13 @@ pub enum RotaryArithmetic {
     /// Compute trigonometric values and amplitude in FP32, round the table to
     /// the input dtype, then apply FP32 products and sums before one output cast.
     InputTableFloat32Products,
+}
+
+impl RotaryArithmetic {
+    /// Whether absolute positions advance with the recurrent FP32 angle equation.
+    pub const fn is_recurrent(self) -> bool {
+        matches!(self, Self::RecurrentFloat32 | Self::RecurrentFloat32Paired)
+    }
 }
 
 /// Complete backend-neutral rotary-position construction specification.
@@ -2036,7 +2072,7 @@ impl RotarySpec {
                 "invalid rotary head geometry or frequency base",
             ));
         }
-        if self.arithmetic == RotaryArithmetic::RecurrentFloat32
+        if self.arithmetic.is_recurrent()
             && !matches!(
                 self.algorithm,
                 RotaryAlgorithm::Default | RotaryAlgorithm::Linear { .. }
@@ -2223,6 +2259,21 @@ pub trait LinearOperator<T: Tensor>: Clone + Debug + Parameterized<T> {
 
     /// Applies the projection without host materialization.
     fn forward(&mut self, input: &T, context: &T::Context) -> Result<T, Error>;
+    /// Projects one input with two independent weights, allowing shared activation preparation.
+    fn forward_pair(
+        &mut self,
+        other: &mut Self,
+        input: &T,
+        context: &T::Context,
+    ) -> Result<(T, T), Error>
+    where
+        Self: Sized,
+    {
+        Ok((
+            self.forward(input, context)?,
+            other.forward(input, context)?,
+        ))
+    }
     /// For FP32 activations and a reduced-precision floating weight, rounds
     /// the dot operands to the weight's scalar type and returns FP32.
     fn forward_with_rounded_weight_inputs(

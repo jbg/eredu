@@ -727,6 +727,10 @@ pub trait Config: 'static {
         None
     }
 
+    /// Whether eligible native GGML matrices prefer quantized activation dots.
+    fn packed_activation_dots(&self) -> bool {
+        false
+    }
     /// Complete matrix encoding, including block-FP8 companions.
     fn linear_format(&self, name: &str) -> oi_kit_inference_checkpoint::LinearFormat {
         self.weight_quantization(name).into()
@@ -750,8 +754,10 @@ pub(crate) fn operator_requirements(
     use oi_kit_inference_nn::NeuralOperatorCapabilities as Caps;
     let mut required = Caps::NONE;
     if config.rotary_enabled()
-        && config.rotary_spec(config.head_dim()).arithmetic
-            == oi_kit_inference_nn::RotaryArithmetic::RecurrentFloat32
+        && config
+            .rotary_spec(config.head_dim())
+            .arithmetic
+            .is_recurrent()
     {
         required = required.union(Caps::RECURRENT_F32_ROTARY);
     }
@@ -1963,11 +1969,10 @@ impl<B: NeuralBackend> Attention<B> {
                     Error::backend("attention requires a provider-projected value")
                 })?,
             ),
-            AttentionInputProjection::Split { query, key, value } => (
-                query.forward(hidden, context)?,
-                key.forward(hidden, context)?,
-                value.forward(hidden, context)?,
-            ),
+            AttentionInputProjection::Split { query, key, value } => {
+                let (query, key) = query.forward_pair(key, hidden, context)?;
+                (query, key, value.forward(hidden, context)?)
+            }
             AttentionInputProjection::Fused(fused) => {
                 let projected = fused.projection.forward(hidden, context)?;
                 let mut components = fused.layout.split(&projected, context)?.into_iter();
@@ -2555,9 +2560,7 @@ impl<B: NeuralBackend> Mlp<B> {
         context: &<B::Tensor as Tensor>::Context,
     ) -> Result<B::Tensor, Error> {
         let (gate, up) = match &mut self.input_projection {
-            GatedInputProjection::Split { gate, up } => {
-                (gate.forward(input, context)?, up.forward(input, context)?)
-            }
+            GatedInputProjection::Split { gate, up } => gate.forward_pair(up, input, context)?,
             GatedInputProjection::Fused(fused) => {
                 let projected = fused.projection.forward(input, context)?;
                 let mut components = fused.layout.split(&projected, context)?.into_iter();
@@ -4202,8 +4205,14 @@ impl StaticModuleSpec {
     }
 
     fn construction_from_config(config: &impl Config) -> Result<StaticModuleConstruction, Error> {
-        Self::from_config(config)
-            .construction_specs_with_reduction(config.normalization_reduction())
+        let mut statics = Self::from_config(config)
+            .construction_specs_with_reduction(config.normalization_reduction())?;
+        let packed = config.packed_activation_dots();
+        statics.embedding.format = statics.embedding.format.with_packed_activation_dots(packed);
+        if let Some(head) = &mut statics.head {
+            head.format = head.format.clone().with_packed_activation_dots(packed);
+        }
+        Ok(statics)
     }
 
     fn construction_specs_with_reduction(

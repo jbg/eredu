@@ -40,6 +40,9 @@ pub struct QuantizedEmbedding {
     /// Byte order of checkpoint-native IQ blocks.
     pub native_endian: GgufEndian,
 
+    /// Arithmetic for a tied packed output projection.
+    pub(crate) arithmetic: oi_kit_inference_nn::LinearArithmetic,
+
     /// Logical input width represented by checkpoint-native IQ blocks.
     pub native_columns: i32,
 
@@ -90,6 +93,7 @@ impl QuantizedEmbedding {
             native: None,
             native_format: None,
             native_endian: GgufEndian::Little,
+            arithmetic: oi_kit_inference_nn::LinearArithmetic::Native,
             native_columns: 0,
             scales: PhysicalParam::<Option<Array>>::unloaded_some(
                 &[embedding_count, dimensions / group_size],
@@ -135,6 +139,7 @@ impl QuantizedEmbedding {
             native: None,
             native_format: Some(format),
             native_endian: endian,
+            arithmetic: oi_kit_inference_nn::LinearArithmetic::Native,
             native_columns: dimensions,
             scales: PhysicalParam::new(None),
             biases: PhysicalParam::new(None),
@@ -166,7 +171,7 @@ impl QuantizedEmbedding {
             return self.inner.as_linear(x.as_ref(), stream);
         }
         if let Some(native) = &self.native {
-            return native.linear(x.as_ref(), true, stream);
+            return native.linear_with_arithmetic(x.as_ref(), true, self.arithmetic, stream);
         }
         if let Some(format) = self.native_format {
             let native = NativeQuantizedTensor::from_iq_array(
@@ -175,7 +180,7 @@ impl QuantizedEmbedding {
                 format.ggml_type().expect("IQ format"),
                 self.native_endian,
             )?;
-            return native.linear(x.as_ref(), true, stream);
+            return native.linear_with_arithmetic(x.as_ref(), true, self.arithmetic, stream);
         }
         let scales = self
             .scales
