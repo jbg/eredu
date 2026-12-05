@@ -225,9 +225,7 @@ fn metal_bf16_gelu(input: &Array, stream: &Stream) -> MlxResult<Array> {
             let values = gelu(Array::from_slice(&values, &[65_536]), &cpu)?.into_evaluated()?;
             *table = Some(values.as_array().copy(stream)?);
         }
-        let bits = input
-            .view_dtype(Dtype::Uint16, stream)?
-            .as_dtype(Dtype::Int32, stream)?;
+        let bits = input.view_dtype(Dtype::Uint16, stream)?;
         Array::take_axis(
             table.as_ref().expect("BF16 GELU table initialized"),
             &bits,
