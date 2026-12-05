@@ -1,4 +1,6 @@
 mod masked_projection;
+#[cfg(all(feature = "metal", not(feature = "cuda")))]
+mod masked_scatter;
 mod ranked;
 mod rotary;
 
@@ -858,6 +860,15 @@ impl Tensor for MlxTensor {
         source: &Self,
         context: &Self::Context,
     ) -> Result<Self, Error> {
+        #[cfg(all(feature = "metal", not(feature = "cuda")))]
+        if let Some(output) = backend(masked_scatter::rows(
+            self.as_array(),
+            mask.as_array(),
+            source.as_array(),
+            context,
+        ))? {
+            return Ok(Self::from_array(output));
+        }
         tensor(safemlx::ops::indexing::masked_scatter(
             self.as_array(),
             mask.as_array(),
