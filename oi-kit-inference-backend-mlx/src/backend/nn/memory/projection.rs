@@ -137,14 +137,31 @@ pub(super) fn record(
                 StorageRetention::NativeCompletion,
             );
             host.placement = MechanismPlacement::Host;
-            host.detail = "bounded packed reads and F32 decode; expert banks remain packed".into();
+            let tile_element = arithmetic.compute_element().unwrap_or(element);
+            let metal_decode_possible = cfg!(all(feature = "metal", not(feature = "cuda")))
+                && device != Some(safemlx::DeviceType::Cpu)
+                && matches!(
+                    tile_element,
+                    TensorElementType::F32 | TensorElementType::F16 | TensorElementType::Bf16
+                );
+            host.payload.lower = if metal_decode_possible {
+                0
+            } else {
+                bytes(&[tile_rows, input], 4)?
+            };
+            host.capacity = MechanismBytes::unknown(host.payload.lower);
+            host.detail = "Metal reads block scales for validation; checked host decoding can also require packed-row compaction and a bounded F32 tile".into();
             result.storage.push(host);
-            result.storage.push(allocation(
+            let mut native = allocation(
                 "nvfp4_native_tile",
-                bytes(&[tile_rows, input], 8)?,
+                bytes(&[tile_rows, input], 4 + element_bytes(tile_element).max(4))?,
                 MechanismStorageRole::ParameterConversion,
                 StorageRetention::NativeCompletion,
-            ));
+            );
+            native.payload.lower = bytes(&[tile_rows, input], element_bytes(tile_element))?;
+            native.capacity = MechanismBytes::unknown(native.payload.lower);
+            native.detail = "Metal decodes directly into the projection dtype when scale values permit; checked host decoding copies a bounded F32 tile to the device".into();
+            result.storage.push(native);
         }
         LinearFormat::GgufIQuant { .. } => match device {
             Some(device) if native_quantization::uses_metal_device(device) => {
