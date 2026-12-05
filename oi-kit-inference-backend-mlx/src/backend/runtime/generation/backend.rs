@@ -97,7 +97,16 @@ impl SamplingBackend for MlxSamplingBackend {
                 .saturating_sub(penalties.repeat_last_n as usize)
         };
         let width = logits.size().min(vocab_size);
-        let tokens = history[start..]
+        let history = &history[start..];
+        let limit = sparse_penalty_limit(vocab_size as u64);
+        if penalties.repeat_penalty != 1.0
+            && width > 0
+            && limit > 0
+            && history.len() as u64 <= limit
+        {
+            return sparse_penalties(logits, history, penalties, stream).map(MlxTensor::from_array);
+        }
+        let tokens = history
             .iter()
             .map(|&id| id as usize)
             .filter(|&id| id < width);
@@ -115,14 +124,7 @@ impl SamplingBackend for MlxSamplingBackend {
                 repeat_mask[token] = true;
             }
             let mask = Array::from_slice(&repeat_mask, shape);
-            let positive = adjusted.divide(array!(penalties.repeat_penalty), stream)?;
-            let negative = adjusted.multiply(array!(penalties.repeat_penalty), stream)?;
-            let penalized = safemlx::ops::r#where(
-                adjusted.gt(Array::from_f32(0.0), stream)?,
-                positive,
-                negative,
-                stream,
-            )?;
+            let penalized = penalize_repeated(&adjusted, penalties.repeat_penalty, stream)?;
             adjusted = safemlx::ops::r#where(mask, penalized, adjusted, stream)?;
         }
         if penalties.frequency_penalty != 0.0 || penalties.presence_penalty != 0.0 {
@@ -345,4 +347,63 @@ fn sample_categorical(
 fn mask_logits(mask: Array, logits: Array, stream: &Stream) -> Result<Array, Exception> {
     let minimum = Array::from_f32(f32::NEG_INFINITY);
     safemlx::ops::r#where(mask, minimum, logits, stream)
+}
+
+// A compact gather and scatter pays off for short histories over wide vocabularies.
+pub(crate) fn sparse_penalty_limit(vocabulary: u64) -> u64 {
+    if vocabulary >= 65_536 {
+        vocabulary / 32
+    } else {
+        0
+    }
+}
+
+fn penalize_repeated(logits: &Array, penalty: f32, stream: &Stream) -> Result<Array, Exception> {
+    safemlx::ops::r#where(
+        logits.gt(Array::from_f32(0.0), stream)?,
+        logits.divide(array!(penalty), stream)?,
+        logits.multiply(array!(penalty), stream)?,
+        stream,
+    )
+}
+
+fn sparse_penalties(
+    logits: &Array,
+    history: &[u32],
+    penalties: PenaltyConfig,
+    stream: &Stream,
+) -> Result<Array, Exception> {
+    let width = logits.dim(-1) as u32;
+    let mut ids = Vec::with_capacity(history.len());
+    ids.extend(history.iter().copied().filter(|&id| id < width));
+    ids.sort_unstable();
+    let additive = if penalties.frequency_penalty != 0.0 || penalties.presence_penalty != 0.0 {
+        let mut offsets = Vec::with_capacity(ids.len());
+        offsets.extend(ids.chunk_by(|a, b| a == b).map(|group| {
+            penalties.frequency_penalty * group.len() as f32 + penalties.presence_penalty
+        }));
+        Some(Array::from_slice(&offsets, &[offsets.len() as i32]))
+    } else {
+        None
+    };
+    ids.dedup();
+    let count = ids.len() as i32;
+    let ids = Array::from_slice(&ids, &[count]);
+    let gathered = logits.take_axis(&ids, -1, stream)?;
+    let mut selected = penalize_repeated(&gathered, penalties.repeat_penalty, stream)?;
+    let output = if let Some(additive) = additive {
+        selected = selected.subtract(additive, stream)?;
+        // Subtraction also defines dtype promotion and device handling of subnormals
+        // for vocabulary entries with a zero offset.
+        logits.subtract(Array::from_f32(0.0), stream)?
+    } else {
+        logits.as_dtype(selected.dtype(), stream)?
+    };
+    if count == 0 {
+        return Ok(output);
+    }
+    // Broadcast the same distinct vocabulary IDs across all leading dimensions.
+    let mut shape = vec![1; logits.ndim()];
+    *shape.last_mut().expect("vocabulary axis") = count;
+    output.put_along_axis(ids.reshape(&shape, stream)?, selected, -1, stream)
 }
