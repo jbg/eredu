@@ -1,3 +1,4 @@
+mod masked_projection;
 mod ranked;
 mod rotary;
 
@@ -13,7 +14,7 @@ use safemlx::{
     fast::{scaled_dot_product_attention, ScaledDotProductAttentionMask},
     ops::{
         addmm, argpartition_axis, concatenate_axis, conv1d, conv2d, conv_transpose1d, full,
-        indexing::{put_along_axis, ArrayIndex, ArrayIndexOp, NewAxis, TryIndexOp},
+        indexing::{put_along_axis, ArrayIndex, ArrayIndexOp, TryIndexOp},
         matmul, pad, softmax_axis, stack_axis, sum_axis, PadMode as MlxPadMode,
     },
     Array, Dtype, Stream,
@@ -1642,7 +1643,6 @@ impl Tensor for MlxTensor {
         let hidden_shape = input.hidden.shape();
         let batch = hidden_shape[0];
         let sequence = hidden_shape[1];
-        let hidden_size = hidden_shape[2];
         let vocabulary = input.output_weight.shape()[0];
         let centroids = input.centroid_logits.shape()[2];
         let per_centroid = vocabulary / centroids;
@@ -1661,31 +1661,13 @@ impl Tensor for MlxTensor {
                 .reshape(&[centroids, per_centroid], context),
         )?;
         let selected_tokens = backend(ordering.try_index_device(&top_indices, context))?;
-        let flat_tokens = backend(selected_tokens.reshape(&[-1], context))?;
-        let selected_weight = backend(
-            input
-                .output_weight
-                .as_array()
-                .try_index_device(&flat_tokens, context),
-        )?;
-        let selected_weight = backend(selected_weight.reshape(
-            &[
-                batch,
-                sequence,
-                input.top_centroids * per_centroid,
-                hidden_size,
-            ],
+        let scatter_indices = backend(selected_tokens.reshape(&[batch, sequence, -1], context))?;
+        let selected_logits = backend(masked_projection::selected_logits(
+            input.hidden.as_array(),
+            input.output_weight.as_array(),
+            &scatter_indices,
             context,
         ))?;
-        let hidden = backend(
-            input
-                .hidden
-                .as_array()
-                .try_index_device((.., .., NewAxis, ..), context),
-        )?;
-        let selected_weight = backend(selected_weight.transpose_axes(&[0, 1, 3, 2], context))?;
-        let selected_logits = backend(matmul(hidden, selected_weight, context))?;
-        let selected_logits = backend(selected_logits.squeeze_axes(&[-2], context))?;
         let minimum = backend(selected_logits.min(None, context))?;
         let masked_value = backend(minimum.subtract(Array::from_f32(input.mask_margin), context))?;
         let output = backend(full::<f32>(
@@ -1693,7 +1675,6 @@ impl Tensor for MlxTensor {
             masked_value,
             context,
         ))?;
-        let scatter_indices = backend(selected_tokens.reshape(&[batch, sequence, -1], context))?;
         tensor(put_along_axis(
             output,
             scatter_indices,
