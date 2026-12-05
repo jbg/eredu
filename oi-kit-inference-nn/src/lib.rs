@@ -7398,8 +7398,20 @@ pub trait Tensor: Clone + Debug + Sized + 'static {
     /// Optional single-row residual depthwise filter with a validated FP32 history.
     /// Both results are fresh logical values. The previous history remains readable.
     fn try_residual_depthwise_step(
+        input: &Self,
+        history: &Self,
+        filter: &arithmetic::ResidualDepthwiseFilter<'_, Self>,
+        context: &Self::Context,
+    ) -> Result<Option<(Self, Self)>, Error> {
+        Self::try_residual_depthwise_block(input, Some(history), filter, context)
+    }
+
+    /// Optional residual depthwise filter over a validated nonempty input block.
+    /// Missing history supplies zero rows. The replacement history contains the
+    /// last `taps - 1` FP32 input rows, prefixed with older history if needed.
+    fn try_residual_depthwise_block(
         _input: &Self,
-        _history: &Self,
+        _history: Option<&Self>,
         _filter: &arithmetic::ResidualDepthwiseFilter<'_, Self>,
         _context: &Self::Context,
     ) -> Result<Option<(Self, Self)>, Error> {
