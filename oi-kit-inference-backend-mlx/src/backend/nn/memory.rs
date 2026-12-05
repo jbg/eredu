@@ -240,12 +240,56 @@ fn describe_selected(
             weight,
             weight_element,
         } => {
-            if reduction == oi_kit_inference_nn::NormalizationReduction::Cascaded
-                || (matches!(
-                    reduction,
-                    oi_kit_inference_nn::NormalizationReduction::ChannelMajor { .. }
-                ) && time > 1
-                    && width > 1)
+            let channel_major = matches!(
+                reduction,
+                oi_kit_inference_nn::NormalizationReduction::ChannelMajor { .. }
+            ) && time > 1
+                && width > 1;
+            if channel_major
+                && cfg!(all(feature = "metal", not(feature = "cuda")))
+                && device == Some(safemlx::DeviceType::Gpu)
+            {
+                let direct = |element| {
+                    matches!(
+                        element,
+                        TensorElementType::F32 | TensorElementType::Bf16 | TensorElementType::F16
+                    )
+                };
+                if !direct(element) {
+                    for name in ["rms_fp32_input", "rms_fp32_output"] {
+                        result.storage.push(allocation(
+                            name,
+                            bytes(&[batch, time, width], 4)?,
+                            MechanismStorageRole::Scratch,
+                            StorageRetention::Evaluation,
+                        ));
+                    }
+                }
+                if weight && weight_element.is_none_or(|element| !direct(element)) {
+                    let mut scale = allocation(
+                        "rms_fp32_scale",
+                        bytes(&[width], 4)?,
+                        MechanismStorageRole::Scratch,
+                        StorageRetention::Evaluation,
+                    );
+                    if weight_element.is_none() {
+                        scale.payload.lower = 0;
+                        scale.capacity = MechanismBytes::unknown(0);
+                    }
+                    result.storage.push(scale);
+                }
+                result.storage.push(allocation(
+                    "rms_constants",
+                    8,
+                    MechanismStorageRole::Scratch,
+                    StorageRetention::Evaluation,
+                ));
+                result.missing.push(
+                    "Metal kernel-private reduction storage and native allocation capacities"
+                        .into(),
+                );
+            } else if reduction == oi_kit_inference_nn::NormalizationReduction::Cascaded
+                || channel_major
             {
                 for (name, dimensions, scalar) in [
                     ("rms_fp32_input", vec![batch, time, width], 4),

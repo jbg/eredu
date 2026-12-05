@@ -127,18 +127,18 @@ pub(crate) fn channel_major_rms(
     if time == 1 || width == 1 {
         return Ok(None);
     }
-    let wide = input
-        .as_dtype(Dtype::Float32, stream)?
-        .contiguous(false, stream)?;
-    let scale = weight
-        .map(|value| {
-            value
-                .as_dtype(Dtype::Float32, stream)?
-                .contiguous(false, stream)
-        })
-        .transpose()?;
     let offset = offset.unwrap_or(0.0);
     if stream.get_device()?.get_type()? == DeviceType::Cpu {
+        let wide = input
+            .as_dtype(Dtype::Float32, stream)?
+            .contiguous(false, stream)?;
+        let scale = weight
+            .map(|value| {
+                value
+                    .as_dtype(Dtype::Float32, stream)?
+                    .contiguous(false, stream)
+            })
+            .transpose()?;
         let wide = wide.into_evaluated()?;
         let values = wide.as_slice::<f32>();
         let scale = scale.map(Array::into_evaluated).transpose()?;
@@ -171,42 +171,44 @@ pub(crate) fn channel_major_rms(
         thread_local! { static KERNEL: RefCell<Option<MetalKernel>> = const { RefCell::new(None) }; }
         let rows = i32::try_from(input.size() / width)
             .map_err(|_| Exception::custom("RMS row count overflow"))?;
-        let square = wide.square(stream)?;
         let constants = Array::from_slice(&[epsilon, offset], &[2]);
-        let has_weight = scale.is_some();
-        let scale = scale.unwrap_or_else(|| Array::from_slice(&[1f32], &[1]));
+        // Other representations use the same FP32 conversions as the host path.
+        let operand = |value: &Array| match value.dtype() {
+            Dtype::Float32 | Dtype::Float16 | Dtype::Bfloat16 => Ok(value.clone()),
+            _ => value.as_dtype(Dtype::Float32, stream),
+        };
+        let values = operand(input)?;
+        let gain = weight.map(operand).transpose()?;
         let config = CustomKernelConfig::new()
             .with_template_arg_int("WIDTH", width as i32)
-            .with_template_arg_int("TIME", time as i32)
             .with_template_arg_bool("GROUPED", grouped_channels)
-            .with_template_arg_int("HAS_WEIGHT", i32::from(has_weight))
-            .with_grid([
-                rows.checked_mul(32)
-                    .ok_or_else(|| Exception::custom("RMS grid overflow"))?,
-                1,
-                1,
-            ])
+            .with_template_arg_bool("WEIGHTED", gain.is_some())
+            .with_template_arg_dtype("Output", values.dtype())
+            .with_grid([32, rows, 1])
             .with_thread_group([32, 1, 1])
-            .with_output_arg(input.shape(), Dtype::Float32);
-        let mut result = KERNEL.with(|cell| -> Result<Vec<Array>, Exception> {
+            .with_output_arg(input.shape(), values.dtype());
+        let output = KERNEL.with(|cell| {
             if cell.borrow().is_none() {
-                *cell.borrow_mut() = Some(MetalKernel::new("channel_major_rms", ["input", "square", "weight", "constants"], ["output"],
-                    concat!("uint row=threadgroup_position_in_grid.x; uint lane=thread_index_in_simdgroup;",
-                        "size_t base=size_t(row)*WIDTH; threadgroup float inverse;",
-                        "if(lane==0) { float sum=(!GROUPED && row%TIME < (TIME/16)*16) ? cascade_sum_f32<1,1>(square+base,WIDTH) : cascade_sum_f32<1,4>(square+base,WIDTH);",
-                        " inverse=1.0f/metal::precise::sqrt(sum/float(WIDTH)+constants[0]); }",
-                        "threadgroup_barrier(mem_flags::mem_threadgroup);",
-                        "for(uint col=lane;col<WIDTH;col+=32) { float value=input[base+col]*inverse;",
-                        " output[base+col]=HAS_WEIGHT ? value*(weight[col]+constants[1]) : value; }"),
-                    include_str!("rms_cascade.metal"), true, false)?);
+                *cell.borrow_mut() = Some(MetalKernel::new(
+                    "channel_major_rms",
+                    ["input", "weight", "constants"],
+                    ["output"],
+                    include_str!("channel_major_rms.metal"),
+                    include_str!("channel_major_sum.metal"),
+                    false,
+                    false,
+                )?);
             }
-            cell.borrow().as_ref().expect("RMS kernel initialized").apply_device([&wide, &square, &scale, &constants], &config, stream)
+            cell.borrow()
+                .as_ref()
+                .expect("RMS kernel initialized")
+                .apply_one_device(
+                    [&values, gain.as_ref().unwrap_or(&constants), &constants],
+                    &config,
+                    stream,
+                )
         })?;
-        return result
-            .pop()
-            .expect("one RMS output")
-            .as_dtype(input.dtype(), stream)
-            .map(Some);
+        return output.as_dtype(input.dtype(), stream).map(Some);
     }
     // A backend without the native kernel retains the same bounded activation
     // operation through ordinary device copies; no checkpoint parameter bank is
