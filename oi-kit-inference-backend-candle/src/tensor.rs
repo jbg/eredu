@@ -1431,7 +1431,7 @@ pub(crate) fn apply_rotary(
         } else {
             rotary
         };
-        let rotated = if arithmetic == RotaryArithmetic::RecurrentFloat32
+        let rotated = if arithmetic.is_recurrent()
             || (arithmetic == RotaryArithmetic::Native
                 && inverse_frequencies.is_none()
                 && (crate::float_cpu::applies(&rotary)

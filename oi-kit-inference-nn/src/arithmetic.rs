@@ -882,13 +882,23 @@ pub fn recurrent_rotary_pairs(
     scale: f32,
     offset: i32,
 ) -> impl Iterator<Item = (f32, f32)> {
+    recurrent_rotary_pairs_with(sequence, width, base, scale, offset, None)
+}
+
+/// Uses an explicit paired binary32 function when required by the rotary arithmetic.
+pub fn recurrent_rotary_pairs_with(
+    sequence: usize,
+    width: usize,
+    base: f32,
+    scale: f32,
+    offset: i32,
+    paired: Option<fn(f32) -> (f32, f32)>,
+) -> impl Iterator<Item = (f32, f32)> {
+    let pair = paired.unwrap_or(libm::sincosf);
     let step = base.powf(-2. / width as f32);
     (0..sequence).flat_map(move |position| {
-        rotary_angles((i64::from(offset) + position as i64) as f32, width, step).map(move |angle| {
-            // Keep paired binary32 rounding independent of whether LLVM
-            // combines platform sine and cosine calls in this build.
-            libm::sincosf(angle * scale)
-        })
+        rotary_angles((i64::from(offset) + position as i64) as f32, width, step)
+            .map(move |angle| pair(angle * scale))
     })
 }
 

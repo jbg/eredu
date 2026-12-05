@@ -30,9 +30,12 @@ inline int4 pair_dots(device const int8_t* codes, device const uchar* w, bool q8
     return dots;
 }
 
+// Parallel lanes divide only the integer subdot. Both paths apply the
+// floating scale once per pair of groups, in the same order.
+template <bool AcrossSimd = false>
 inline float min_k_block(device const int8_t* codes, float input_scale,
                          device const int* sums, device const uchar* w,
-                         bool fifth_bit, float sum) {
+                         bool fifth_bit, float sum, uint lane = 0) {
     const float scale = packed_half(w) * input_scale;
     const float min_scale = packed_half(w + 2) * input_scale;
     device const uchar* scales = w + 4;
@@ -48,7 +51,7 @@ inline float min_k_block(device const int8_t* codes, float input_scale,
             const uint m = group < 4 ? (packed & 63) :
                            (packed >> 4) | ((scales[group] >> 6) << 4);
             int dot = 0;
-            for (uint j = 0; j < 32; ++j) {
+            for (uint j = AcrossSimd ? lane : 0; j < 32; j += AcrossSimd ? 32 : 1) {
                 const uint lo = (quants[pair * 32 + j] >> (4 * nibble)) & 15;
                 const uint hi = fifth_bit ? (((w[16 + j] >> group) & 1) << 4) : 0;
                 dot += int(lo | hi) * int(codes[group * 32 + j]);
@@ -56,9 +59,16 @@ inline float min_k_block(device const int8_t* codes, float input_scale,
             pair_dot += int(s) * dot;
             min_dot += int(m) * sums[group];
         }
+        if constexpr (AcrossSimd) pair_dot = simd_sum(pair_dot);
         sum = fma(float(pair_dot), scale, sum);
     }
     return fma(-float(min_dot), min_scale, sum);
+}
+
+inline int q6_code(device const uchar* w, uint section, uint part, uint i) {
+    uint lo = w[section * 64 + (part % 2) * 32 + i] >> (4 * (part / 2));
+    uint hi = w[128 + section * 32 + i] >> (2 * part);
+    return int((lo & 15) | ((hi & 3) << 4)) - 32;
 }
 
 inline float q6_k_block(device const int8_t* codes, float input_scale, device const uchar* w,
@@ -71,12 +81,21 @@ inline float q6_k_block(device const int8_t* codes, float input_scale, device co
         const uint begin = (group % 2) * 16;
         int local = 0;
         for (uint i = begin; i < begin + 16; ++i) {
-            const uint lo = w[section * 64 + (part % 2) * 32 + i];
-            const uint hi = w[128 + section * 32 + i];
-            const int code = int(((lo >> (4 * (part / 2))) & 15) | (((hi >> (2 * part)) & 3) << 4));
-            local += (code - 32) * int(codes[section * 128 + part * 32 + i]);
+            local += q6_code(w, section, part, i) * int(codes[section * 128 + part * 32 + i]);
         }
         dot += local * int(as_type<char>(w[192 + group]));
     }
     return tiled ? fma(float(dot), scale, sum) : sum + float(dot) * scale;
+}
+
+// Four adjacent features from each half of a Q5_0 block.
+inline void q5_weight_quads(device const uchar* w, uint quad,
+                            thread float4& lo, thread float4& hi) {
+    uchar4 nibbles = uchar4(*reinterpret_cast<device const packed_uchar4*>(w + 6 + quad * 4));
+    uint shift = 4 * (quad % 2);
+    uchar lo_mask = w[2 + quad / 2] >> shift;
+    uchar hi_mask = w[4 + quad / 2] >> shift;
+    const uchar4 bits(1, 2, 4, 8);
+    lo = float4(nibbles & 15) - select(float4(16), float4(0), (lo_mask & bits) != 0);
+    hi = float4(nibbles >> 4) - select(float4(16), float4(0), (hi_mask & bits) != 0);
 }

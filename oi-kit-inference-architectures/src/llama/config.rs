@@ -50,6 +50,8 @@ pub struct ModelArgs {
     pub rope_theta: f32,
     /// Whether RoPE rotates adjacent pairs.
     pub rope_traditional: bool,
+    /// Use the mixed K-quant GGUF activation arithmetic for native block matrices.
+    pub packed_activation_dots: bool,
     /// Arithmetic used for the rotary angles and products.
     pub rotary_arithmetic: oi_kit_inference_nn::RotaryArithmetic,
     /// Precision at the attention score and probability boundaries.
@@ -244,6 +246,9 @@ impl Config for ModelArgs {
     fn attention_schedule(&self) -> &LayerSchedule<AttentionPolicy> {
         &self.attention_schedule
     }
+    fn packed_activation_dots(&self) -> bool {
+        self.packed_activation_dots
+    }
     fn weight_quantization(&self, name: &str) -> Option<WeightQuantization> {
         self.weight_quantization_for(name)
     }
@@ -252,7 +257,15 @@ impl Config for ModelArgs {
     }
     fn rotary_spec(&self, dimensions: i32) -> RotarySpec {
         RotarySpec {
-            arithmetic: self.rotary_arithmetic,
+            arithmetic: if self.packed_activation_dots
+                && self.rotary_arithmetic.is_recurrent()
+                && self.rope_traditional
+                && self.rope_scaling.is_none()
+            {
+                oi_kit_inference_nn::RotaryArithmetic::RecurrentFloat32Paired
+            } else {
+                self.rotary_arithmetic
+            },
             dimensions,
             base: self.rope_theta,
             traditional: self.rope_traditional,
@@ -359,6 +372,12 @@ pub fn model_args_from_gguf_catalog(
         num_key_value_heads,
         max_position_embeddings: gguf_i32(metadata, &key("context_length"))?,
         rope_theta,
+        // llama_ftype MOSTLY_Q4_K_M. Individual matrix encodings are checked at binding.
+        packed_activation_dots: architecture == "llama"
+            && matches!(
+                metadata.get("general.file_type"),
+                Some(MetadataValue::Uint32(15))
+            ),
         rotary_arithmetic: if matches!(
             crate::rotary::normalize_algorithm(rope_scaling.as_ref()),
             Ok(oi_kit_inference_nn::RotaryAlgorithm::Default
@@ -539,6 +558,7 @@ fn normalize_model_args(mut source: ModelArgsSource) -> Result<ModelArgs, Config
         num_key_value_heads: source.num_key_value_heads,
         max_position_embeddings: source.max_position_embeddings,
         rope_theta: source.rope_theta,
+        packed_activation_dots: false,
         rotary_arithmetic: if bf16 {
             oi_kit_inference_nn::RotaryArithmetic::InputProducts
         } else {
@@ -725,6 +745,10 @@ pub fn prompt_cache_architecture_fingerprint(args: &ModelArgs) -> String {
             ),
         ]
         .into_iter()
+        .chain(
+            args.packed_activation_dots
+                .then(|| ("packed_activation_dots", "true".into())),
+        )
         .chain(
             (reduction != oi_kit_inference_nn::NormalizationReduction::Native)
                 .then(|| ("normalization_reduction", format!("{reduction:?}"))),

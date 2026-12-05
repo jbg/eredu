@@ -230,6 +230,7 @@ impl DecoderDeclaration {
                 old,
                 config.linear_format(slot.id.as_str()),
             )
+            .map(|format| format.with_packed_activation_dots(config.packed_activation_dots()))
         };
         let affine = |spec: &mut oi_kit_inference_nn::LinearSpec| -> Result<(), Error> {
             spec.format = format(&spec.weight, &spec.format)?;

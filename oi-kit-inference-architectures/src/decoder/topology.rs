@@ -23,7 +23,8 @@ pub(super) fn linear(
             &weight,
             config.linear_format(&weight),
         )?
-        .with_compute_element(config.linear_compute_element())?,
+        .with_compute_element(config.linear_compute_element())?
+        .with_packed_activation_dots(config.packed_activation_dots()),
     })
 }
 

@@ -107,3 +107,20 @@ impl Drop for Capture {
         let _ = self.stop();
     }
 }
+
+/// Returns the paired binary32 sine and cosine from the Apple system math library.
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+pub fn paired_sin_cos(angle: f32) -> (f32, f32) {
+    #[repr(C)]
+    struct FloatPair {
+        sine: f32,
+        cosine: f32,
+    }
+    unsafe extern "C" {
+        fn __sincosf_stret(angle: f32) -> FloatPair;
+    }
+    // SAFETY: Darwin math.h declares this function with one float argument
+    // and a by-value C struct containing the sine and cosine, in that order.
+    let pair = unsafe { __sincosf_stret(angle) };
+    (pair.sine, pair.cosine)
+}

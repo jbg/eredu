@@ -239,14 +239,19 @@ impl NativeQuantizedTensor {
         transpose: bool,
         stream: &Stream,
     ) -> Result<Array, Exception> {
-        self.linear_with_block_reduction(input, transpose, None, stream)
+        self.linear_with_arithmetic(
+            input,
+            transpose,
+            oi_kit_inference_nn::LinearArithmetic::Native,
+            stream,
+        )
     }
 
-    pub(crate) fn linear_with_block_reduction(
+    pub(crate) fn linear_with_arithmetic(
         &self,
         input: &Array,
         transpose: bool,
-        q8_reduction: Option<oi_kit_inference_nn::Q8BlockReduction>,
+        arithmetic: oi_kit_inference_nn::LinearArithmetic,
         stream: &Stream,
     ) -> Result<Array, Exception> {
         if self.matrix_count != 1 {
@@ -255,9 +260,15 @@ impl NativeQuantizedTensor {
             ));
         }
         let backend = native_execution_backend(stream)?;
-        // Prefer dedicated Metal contractions. Their row-aware dispatch
-        // preserves the format's validated floating arithmetic.
-        if backend == NativeExecutionBackend::Metal && transpose && q8_reduction.is_none() {
+        let q8_reduction = arithmetic.q8_reduction();
+        let integer_kernel = arithmetic == oi_kit_inference_nn::LinearArithmetic::GgmlBlockDot
+            && input.dtype() == Dtype::Float32
+            && self.storage.endian == GgufEndian::Little;
+        if !integer_kernel
+            && backend == NativeExecutionBackend::Metal
+            && transpose
+            && q8_reduction.is_none()
+        {
             let little_endian = self.storage.endian == GgufEndian::Little;
             match self.format() {
                 NativeQuantizationFormat::GgufNvFp4 => {
@@ -297,7 +308,7 @@ impl NativeQuantizedTensor {
                 bytes: self.storage.bytes.copy(&cpu)?,
             });
             return view
-                .linear_with_block_reduction(&input.copy(&cpu)?, transpose, q8_reduction, &cpu)?
+                .linear_with_arithmetic(&input.copy(&cpu)?, transpose, arithmetic, &cpu)?
                 .copy(stream);
         }
         if let Some(encoding) = self.format().ggml_type().filter(|ty| {

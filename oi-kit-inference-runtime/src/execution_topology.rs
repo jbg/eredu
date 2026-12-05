@@ -475,6 +475,7 @@ mod linear_arithmetic {
     ) -> Result<S::Ok, S::Error> {
         serializer.serialize_str(match value {
             LinearArithmetic::Native => "native",
+            LinearArithmetic::GgmlBlockDot => "ggml_block_dot",
             LinearArithmetic::Compute(TensorElementType::F32) => "float32",
             LinearArithmetic::Compute(TensorElementType::F16) => "float16",
             LinearArithmetic::Compute(TensorElementType::Bf16) => "bfloat16",
@@ -498,6 +499,7 @@ mod linear_arithmetic {
     ) -> Result<LinearArithmetic, D::Error> {
         match String::deserialize(deserializer)?.as_str() {
             "native" => Ok(LinearArithmetic::Native),
+            "ggml_block_dot" => Ok(LinearArithmetic::GgmlBlockDot),
             "float32" => Ok(LinearArithmetic::Compute(TensorElementType::F32)),
             "float16" => Ok(LinearArithmetic::Compute(TensorElementType::F16)),
             "bfloat16" => Ok(LinearArithmetic::Compute(TensorElementType::Bf16)),

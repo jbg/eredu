@@ -197,7 +197,7 @@ impl NeuralBackend for MlxNeuralBackend {
                 .format
                 .compute_element()
                 .is_none_or(|element| element == oi_kit_inference_nn::TensorElementType::F32);
-        module.q8_reduction = spec.format.arithmetic().q8_reduction();
+        module.arithmetic = spec.format.arithmetic();
         module.nvfp4_outer_factor = spec.format.nvfp4_outer_factor();
         let mut topology = parameter_topology(&module, spec.weight, spec.bias, &spec.format)?;
         if spec.format.encoding() == oi_kit_inference_checkpoint::LinearFormat::Dense
@@ -232,12 +232,15 @@ impl NeuralBackend for MlxNeuralBackend {
     }
 
     fn embedding(spec: EmbeddingSpec, context: &Stream) -> Result<MlxEmbedding, ComputeError> {
-        let module = compute(common::linear::unloaded_embedding(
+        let mut module = compute(common::linear::unloaded_embedding(
             spec.vocabulary,
             spec.dimensions,
             spec.format.encoding().weight_quantization(),
             context,
         ))?;
+        if let common::linear::PhysicalEmbedding::Quantized(embedding) = &mut module {
+            embedding.arithmetic = spec.format.arithmetic();
+        }
         let topology = parameter_topology(&module, spec.weight, None, &spec.format)?;
         Ok(MlxEmbedding {
             module,
@@ -1355,12 +1358,15 @@ impl oi_kit_inference_nn::DistributedNeuralBackend for MlxNeuralBackend {
         range.validate_global_rows(spec.vocabulary)?;
         let global = i32::try_from(range.global_vocabulary).map_err(ComputeError::backend)?;
         let local = i32::try_from(range.local.len()).map_err(ComputeError::backend)?;
-        let module = compute(common::linear::unloaded_embedding(
+        let mut module = compute(common::linear::unloaded_embedding(
             local,
             spec.dimensions,
             spec.format.encoding().weight_quantization(),
             context,
         ))?;
+        if let common::linear::PhysicalEmbedding::Quantized(embedding) = &mut module {
+            embedding.arithmetic = spec.format.arithmetic();
+        }
         let topology = parameter_topology(&module, spec.weight, None, &spec.format)?;
         Ok(MlxEmbedding {
             module,

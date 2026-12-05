@@ -236,6 +236,7 @@ fn qwen_spec(
             num_key_value_heads: args.num_key_value_heads,
             max_position_embeddings: args.max_position_embeddings,
             rope_theta: args.rope_theta,
+            packed_activation_dots: false,
             rotary_arithmetic: oi_kit_inference_nn::RotaryArithmetic::Native,
             attention_arithmetic: oi_kit_inference_nn::AttentionArithmetic::Fused,
             rope_traditional: false,
