@@ -11,7 +11,7 @@ use crate::backend::nn::tensor::create_causal_mask;
 
 mod indexed;
 #[cfg(all(feature = "metal", not(feature = "cuda")))]
-mod rotary;
+use super::rope::table;
 #[cfg(all(feature = "metal", not(feature = "cuda")))]
 mod score_softmax;
 pub use indexed::indexed_sparse_attention;
@@ -158,13 +158,13 @@ pub fn apply_rotary_embeddings_with_arithmetic(
         value.dtype()
     };
     #[cfg(all(feature = "metal", not(feature = "cuda")))]
-    if let Some(output) = rotary::apply(
+    if let Some(output) = table::apply(
         value,
         &cos,
         &sin,
         dimensions,
         traditional,
-        work_type,
+        table::Products::Rounded(work_type),
         stream,
     )? {
         return Ok(output);

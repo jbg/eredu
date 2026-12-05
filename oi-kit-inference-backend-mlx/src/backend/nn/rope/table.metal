@@ -20,6 +20,12 @@ uint table_batch = cosine_shape[0] == 1 ? 0 : batch;
 float c = float(cosine[table_batch * cosine_strides[0] + token * cosine_strides[2] + coefficient * cosine_strides[3]]);
 float s = float(sine[table_batch * sine_strides[0] + token * sine_strides[2] + coefficient * sine_strides[3]]);
 float y = float(row[partner * value_strides[3]]);
-Work p = Work(float(x) * c);
-Work q = Work((first ? -y : y) * s);
-out[dst] = decltype(x)(float(p) + float(q));
+if constexpr (RECURRENT) {
+    // Round the second component's product before fusing the first component.
+    float rotated = first ? metal::fma(float(x), c, -(y * s)) : metal::fma(y, s, float(x) * c);
+    out[dst] = decltype(x)(rotated);
+} else {
+    Work p = Work(float(x) * c);
+    Work q = Work((first ? -y : y) * s);
+    out[dst] = decltype(x)(float(p) + float(q));
+}
