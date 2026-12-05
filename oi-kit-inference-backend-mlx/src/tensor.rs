@@ -67,6 +67,15 @@ fn backend<T>(result: Result<T, safemlx::error::Exception>) -> Result<T, Error> 
 pub struct MlxTensor(Array);
 
 impl MlxTensor {
+    fn contiguous_f32(&self, context: &Stream) -> Result<Array, Error> {
+        let value = if self.0.dtype() == Dtype::Float32 {
+            self.0.clone()
+        } else {
+            backend(self.0.as_dtype(Dtype::Float32, context))?
+        };
+        backend(value.contiguous(false, context))
+    }
+
     /// Wraps a backend-native array without evaluation or copying.
     pub const fn from_array(array: Array) -> Self {
         Self(array)
@@ -305,18 +314,24 @@ impl Tensor for MlxTensor {
     }
 
     fn to_f32_vec(&self, context: &Self::Context) -> Result<Vec<f32>, Error> {
-        let array = if self.0.dtype() == Dtype::Float32 {
-            self.0.clone()
-        } else {
-            backend(self.0.as_dtype(Dtype::Float32, context))?
-        };
-        let array = backend(array.contiguous(false, context))?;
+        let array = self.contiguous_f32(context)?;
         if array.size() == 0 {
             return Ok(Vec::new());
         }
         backend(array.evaluated())?
             .try_to_vec::<f32>()
             .map_err(Error::backend)
+    }
+
+    fn with_f32_values<R>(
+        &self,
+        context: &Stream,
+        read: impl FnOnce(&[f32]) -> Result<R, Error>,
+    ) -> Result<R, Error> {
+        let array = self.contiguous_f32(context)?;
+        let evaluated = backend(array.evaluated())?;
+        let values = evaluated.try_as_cow::<f32>().map_err(Error::backend)?;
+        read(&values)
     }
 
     fn to_i32_vec(&self, context: &Self::Context) -> Result<Vec<i32>, Error> {

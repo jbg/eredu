@@ -210,42 +210,44 @@ pub fn bilinear_table<T: crate::Tensor>(
         return Err(invalid());
     }
     let output_rows = i32::try_from(positions.len()).map_err(crate::Error::from)?;
-    let channels = features as usize;
-    let count = positions.len().checked_mul(channels).ok_or_else(invalid)?;
-    let mut output = Vec::with_capacity(count);
-    let values = table.to_f32_vec(context)?;
-    let row = |y, x| &values[(y * source_width + x) * channels..][..channels];
-    let y_scale = height as f32 / source_height as f32;
-    let x_scale = width as f32 / source_width as f32;
-    let axis = |index: usize, scale: f32, extent: usize| {
-        let coordinate = (index as f32 + 0.5) / scale - 0.5;
-        let lower = coordinate.floor();
-        let max = (extent - 1) as f32;
-        let lo = lower.clamp(0.0, max) as usize;
-        let hi = (lower + 1.0).clamp(0.0, max) as usize;
-        (lo, hi, (coordinate - lo as f32).clamp(0.0, 1.0))
-    };
-    for &(y, x) in positions {
-        if height == source_height && width == source_width {
-            output.extend_from_slice(row(y, x));
-            continue;
-        }
-        let (y0, y1, dy) = axis(y, y_scale, source_height);
-        let (x0, x1, dx) = axis(x, x_scale, source_width);
-        let x0_weight = 1.0 - dx;
-        let y0_weight = 1.0 - dy;
-        let corners = row(y0, x0)
-            .iter()
-            .zip(row(y0, x1))
-            .zip(row(y1, x0))
-            .zip(row(y1, x1));
-        for (((&a, &b), &c), &d) in corners {
-            let top = (a * x0_weight).mul_add(y0_weight, (b * dx) * y0_weight);
-            let with_left = (c * x0_weight).mul_add(dy, top);
-            output.push((d * dx).mul_add(dy, with_left));
-        }
+    if positions.is_empty() {
+        return T::from_f32_slice(&[], &[0, features], context);
     }
-    T::from_f32_slice(&output, &[output_rows, features], context)
+    let channels = features as usize;
+    table.with_f32_values(context, |values| {
+        T::init_f32(&[output_rows, features], context, |output| {
+            let row = |y, x| &values[(y * source_width + x) * channels..][..channels];
+            let y_scale = height as f32 / source_height as f32;
+            let x_scale = width as f32 / source_width as f32;
+            let axis = |index: usize, scale: f32, extent: usize| {
+                let coordinate = (index as f32 + 0.5) / scale - 0.5;
+                let lower = coordinate.floor();
+                let lo = (lower as usize).min(extent - 1);
+                let hi = ((lower + 1.0) as usize).min(extent - 1);
+                (lo, hi, (coordinate - lo as f32).clamp(0.0, 1.0))
+            };
+            for (&(y, x), dst) in positions.iter().zip(output.chunks_exact_mut(channels)) {
+                if height == source_height && width == source_width {
+                    dst.copy_from_slice(row(y, x));
+                    continue;
+                }
+                let (y0, y1, dy) = axis(y, y_scale, source_height);
+                let (x0, x1, dx) = axis(x, x_scale, source_width);
+                let x0_weight = 1.0 - dx;
+                let y0_weight = 1.0 - dy;
+                let corners = row(y0, x0)
+                    .iter()
+                    .zip(row(y0, x1))
+                    .zip(row(y1, x0))
+                    .zip(row(y1, x1));
+                for (value, (((&a, &b), &c), &d)) in dst.iter_mut().zip(corners) {
+                    let top = (a * x0_weight).mul_add(y0_weight, (b * dx) * y0_weight);
+                    let with_left = (c * x0_weight).mul_add(dy, top);
+                    *value = (d * dx).mul_add(dy, with_left);
+                }
+            }
+        })
+    })
 }
 
 /// Rotates FP32 `[tokens, heads, features]` rows in adjacent pairs. Angle tables

@@ -6798,6 +6798,15 @@ pub trait Tensor: Clone + Debug + Sized + 'static {
             "F32 host materialization is not implemented by this backend",
         ))
     }
+    /// Reads logical row-major FP32 values for the duration of a host operation.
+    /// Backends with host-readable storage can lend a contiguous buffer.
+    fn with_f32_values<R>(
+        &self,
+        context: &Self::Context,
+        read: impl FnOnce(&[f32]) -> Result<R, Error>,
+    ) -> Result<R, Error> {
+        read(&self.to_f32_vec(context)?)
+    }
     /// Explicitly materializes signed 32-bit integer tensor values on the host.
     fn to_i32_vec(&self, context: &Self::Context) -> Result<Vec<i32>, Error> {
         let _ = context;
