@@ -183,21 +183,13 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
                     let worker = self.inner.disk_worker.as_ref().ok_or_else(|| {
                         CacheResidencyError::Runtime("cache disk worker is unavailable".into())
                     })?;
-                    let (ticket, submission, joined, _transfer_reservation, reserved_host_bytes) =
+                    let (ticket, submission, joined_pending_read, _transfer_reservation) =
                         match physical.phase() {
                             CacheStoragePhase::DiskReading => {
                                 let pending = physical
                                     .io()
                                     .expect("disk-reading phase owns its exact completion");
-                                (
-                                    pending.ticket.clone(),
-                                    None,
-                                    true,
-                                    None,
-                                    pending
-                                        .reserved_host_bytes
-                                        .expect("disk-read completion owns its host reservation"),
-                                )
+                                (pending.ticket.clone(), None, true, None)
                             }
                             CacheStoragePhase::DiskReady => {
                                 let record = state
@@ -267,13 +259,7 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
                                         CacheLifecycleError::MissingBlock(id.clone())
                                     })??;
                                 publish_usage(&mut state);
-                                (
-                                    ticket,
-                                    Some(submission),
-                                    false,
-                                    Some(transfer_reservation),
-                                    reserved_host_bytes,
-                                )
+                                (ticket, Some(submission), false, Some(transfer_reservation))
                             }
                             _ => unreachable!("disk phase was matched above"),
                         };
@@ -284,8 +270,12 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
                             Ok(outcome) => (outcome, ticket.wait()),
                             Err(error) => (None, Err(error)),
                         };
+                    // Pending catalog readers still share the ticket. Release the worker key
+                    // before publishing, so a later eviction can start a fresh read.
+                    worker.retire(&ticket);
                     let mut state = self.lock()?;
-                    if joined || outcome.as_ref().is_some_and(|outcome| outcome.joined) {
+                    if joined_pending_read || outcome.as_ref().is_some_and(|outcome| outcome.joined)
+                    {
                         state.telemetry.report.in_flight_waits += 1;
                         state.layer_activity_mut(id.global_layer).in_flight_waits += 1;
                     }
@@ -300,43 +290,15 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
                     }
                     let stale = state.generation != ticket.key.generation;
                     match result {
-                        Ok(DiskResult::Read(block)) if !stale => {
-                            let shapes = block.shapes()?;
-                            let dtypes = block.dtypes()?;
-                            let bytes = block.bytes()?;
-                            let capacity = block.capacity()?;
+                        Ok(DiskResult::Read(completed)) if !stale => {
                             let record = state
                                 .blocks
                                 .get(id)
                                 .ok_or_else(|| CacheLifecycleError::MissingBlock(id.clone()))?;
-                            if shapes != record.shapes
-                                || dtypes != record.dtypes
-                                || bytes != record.bytes
-                            {
-                                state.blocks.edit(id, |record| {
-                                    record.physical.fail_io_if_matches(&ticket.key)
-                                });
-                                publish_usage(&mut state);
-                                drop(state);
-                                worker.retire(&ticket);
-                                return Err(CacheResidencyError::MalformedShard {
-                                    path: location.path,
-                                    reason: "array shape or dtype does not match the manifest"
-                                        .into(),
-                                });
-                            }
-                            if capacity > reserved_host_bytes {
-                                state.blocks.edit(id, |record| {
-                                    record.physical.fail_io_if_matches(&ticket.key)
-                                });
-                                publish_usage(&mut state);
-                                drop(state);
-                                worker.retire(&ticket);
-                                return Err(CacheResidencyError::Runtime(format!(
-                                    "host cache allocation capacity {capacity} exceeded its pre-admitted bound {reserved_host_bytes}"
-                                )));
-                            }
-                            if record.physical.io_matches(&ticket.key) {
+                            if record.pending_disk().is_some_and(|pending| {
+                                pending.ticket.shares_completion_with(&ticket)
+                            }) {
+                                let block = completed.take()?;
                                 state
                                     .blocks
                                     .edit(id, |record| {
@@ -351,33 +313,29 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
                         | Err(CacheResidencyError::DiskOperationCancelled { .. })
                             if stale =>
                         {
-                            drop(state);
-                            worker.retire(&ticket);
                             return Err(CacheResidencyError::DiskOperationCancelled {
                                 generation: ticket.key.generation,
                             });
                         }
                         Ok(_) => {
-                            drop(state);
-                            worker.retire(&ticket);
                             return Err(CacheResidencyError::Runtime(
                                 "cache disk worker returned an unexpected operation result".into(),
                             ));
                         }
                         Err(error) => {
-                            state
-                                .blocks
-                                .edit(id, |record| record.physical.fail_io_if_matches(&ticket.key));
+                            state.blocks.edit(id, |record| {
+                                if record.pending_disk().is_some_and(|pending| {
+                                    pending.ticket.shares_completion_with(&ticket)
+                                }) {
+                                    record.physical.fail_io_if_matches(&ticket.key);
+                                }
+                            });
                             state.telemetry.report.failures += 1;
                             state.layer_activity_mut(id.global_layer).failures += 1;
                             publish_usage(&mut state);
-                            drop(state);
-                            worker.retire(&ticket);
                             return Err(error);
                         }
                     }
-                    drop(state);
-                    worker.retire(&ticket);
                 }
                 CacheStoragePhase::HostUnbacked
                 | CacheStoragePhase::HostBacked
@@ -413,8 +371,8 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
                         .ok_or_else(|| CacheLifecycleError::MissingBlock(id.clone()))?;
                     let mut promotion = promotion?;
                     // During rollback an exclusively owned source is transfer scratch.
-                    // A worker, coalesced read or export retaining a clone keeps its host
-                    // reservation as well. The transfer reservation covers the source
+                    // An export retaining the buffers keeps their host reservation.
+                    // The transfer reservation covers the source
                     // until it is released or restored to the catalog.
                     let source = promotion.source_mut();
                     let transfer_owns_source =
