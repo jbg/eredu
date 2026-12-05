@@ -29,6 +29,7 @@ impl RefinementBackend for Numeric {
     type RandomState = u64;
     type Context = Context;
     type Error = &'static str;
+    type Entropies = Vec<f32>;
     type Mask = Vec<bool>;
     type ConditioningFormat = ();
 
@@ -178,16 +179,22 @@ impl RefinementBackend for Numeric {
             .collect())
     }
 
-    fn entropy_bound_mask(
+    fn position_entropies(
         logits: &Self::Logits,
+        _: &Context,
+    ) -> Result<Self::Entropies, Self::Error> {
+        Ok(logits.iter().map(|row| entropy(row)).collect())
+    }
+
+    fn entropy_bound_mask(
+        values: &Self::Entropies,
         bound: f32,
         _: &Context,
     ) -> Result<Self::Mask, Self::Error> {
-        let values: Vec<_> = logits.iter().map(|row| entropy(row)).collect();
         let mut indices: Vec<_> = (0..values.len()).collect();
         indices.sort_by(|a, b| values[*a].total_cmp(&values[*b]).then(a.cmp(b)));
         let mut total = 0.0;
-        let mut mask = vec![false; logits.len()];
+        let mut mask = vec![false; values.len()];
         for i in indices {
             total += values[i];
             mask[i] = total - values[i] <= bound;
@@ -218,22 +225,21 @@ impl RefinementBackend for Numeric {
     }
 
     fn stable_and_confident(
-        logits: &Self::Logits,
+        entropies: &Self::Entropies,
         argmax: &Self::Token,
         preceding: &[Self::Token],
         threshold: f32,
         pins: Option<&Self::Mask>,
         _: &Context,
     ) -> Result<bool, Self::Error> {
-        let rows: Vec<_> = logits
+        let active: Vec<_> = entropies
             .iter()
             .enumerate()
             .filter(|(i, _)| pins.is_none_or(|pins| !pins[*i]))
-            .map(|(_, row)| row)
+            .map(|(_, entropy)| *entropy)
             .collect();
         Ok(preceding.iter().all(|old| old == argmax)
-            && rows.iter().map(|row| entropy(row)).sum::<f32>() / (rows.len().max(1) as f32)
-                < threshold)
+            && active.iter().sum::<f32>() / (active.len().max(1) as f32) < threshold)
     }
 
     fn settle_initial_canvas(

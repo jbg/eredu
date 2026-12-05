@@ -10,25 +10,13 @@ use safemlx::{error::Exception, Array, Dtype, Stream};
 use super::MlxSamplingBackend;
 use crate::{backend::random::RandomState, MlxTensor};
 
-fn entropy(logits: &MlxTensor, stream: &Stream) -> Result<Array, Exception> {
-    let scores = logits.as_array().as_dtype(Dtype::Float32, stream)?;
-    let log_probs = scores.subtract(scores.logsumexp_axis(-1, true, stream)?, stream)?;
-    let probs = log_probs.exp(stream)?;
-    let contributions = safemlx::ops::r#where(
-        probs.gt(Array::from_f32(0.0), stream)?,
-        probs.multiply(log_probs, stream)?,
-        Array::from_f32(0.0),
-        stream,
-    )?;
-    contributions.sum_axis(-1, false, stream)?.negative(stream)
-}
-
 impl RefinementBackend for MlxSamplingBackend {
     type Logits = MlxTensor;
     type Token = MlxTensor;
     type RandomState = RandomState;
     type Context = Stream;
     type Error = Exception;
+    type Entropies = Array;
     type Mask = MlxTensor;
     type ConditioningFormat = Dtype;
 
@@ -242,15 +230,27 @@ impl RefinementBackend for MlxSamplingBackend {
             .map(MlxTensor::from_array)
     }
 
+    fn position_entropies(logits: &MlxTensor, stream: &Stream) -> Result<Array, Exception> {
+        let scores = logits.as_array().as_dtype(Dtype::Float32, stream)?;
+        let log_probs = scores.subtract(scores.logsumexp_axis(-1, true, stream)?, stream)?;
+        let probs = log_probs.exp(stream)?;
+        let contributions = safemlx::ops::r#where(
+            probs.gt(Array::from_f32(0.0), stream)?,
+            probs.multiply(log_probs, stream)?,
+            Array::from_f32(0.0),
+            stream,
+        )?;
+        contributions.sum_axis(-1, false, stream)?.negative(stream)
+    }
+
     fn entropy_bound_mask(
-        logits: &MlxTensor,
+        entropies: &Self::Entropies,
         bound: f32,
         stream: &Stream,
     ) -> Result<MlxTensor, Exception> {
-        let entropies = entropy(logits, stream)?;
         // MLX argsort is stable, so equal entropies retain canvas order.
-        let order = safemlx::ops::argsort_axis(&entropies, -1, stream)?;
-        let sorted = safemlx::ops::indexing::take_along_axis(&entropies, &order, -1, stream)?;
+        let order = safemlx::ops::argsort_axis(entropies, -1, stream)?;
+        let sorted = safemlx::ops::indexing::take_along_axis(entropies, &order, -1, stream)?;
         let accepted = sorted
             .cumsum(-1, None, None, stream)?
             .subtract(&sorted, stream)?
@@ -291,14 +291,13 @@ impl RefinementBackend for MlxSamplingBackend {
     }
 
     fn stable_and_confident(
-        logits: &MlxTensor,
+        entropies: &Self::Entropies,
         argmax: &MlxTensor,
         preceding: &[MlxTensor],
         confidence_threshold: f32,
         pins: Option<&MlxTensor>,
         stream: &Stream,
     ) -> Result<bool, Exception> {
-        let entropies = entropy(logits, stream)?;
         let mean = match pins {
             Some(pins) => {
                 let active = pins.as_array().logical_not(stream)?;

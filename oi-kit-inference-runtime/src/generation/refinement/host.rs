@@ -140,6 +140,7 @@ impl RefinementBackend for HostRefinement {
     type RandomState = HostRandomState;
     type Context = ();
     type Error = BackendFailure;
+    type Entropies = Vec<f64>;
     type Mask = Arc<[bool]>;
     type ConditioningFormat = ();
 
@@ -304,12 +305,15 @@ impl RefinementBackend for HostRefinement {
             .collect()
     }
 
+    fn position_entropies(scores: &ScoreMatrix, _: &()) -> Result<Self::Entropies, BackendFailure> {
+        scores.entropies()
+    }
+
     fn entropy_bound_mask(
-        scores: &ScoreMatrix,
+        entropies: &Self::Entropies,
         bound: f32,
         _: &(),
     ) -> Result<Self::Mask, BackendFailure> {
-        let entropies = scores.entropies()?;
         let mut order = (0..entropies.len()).collect::<Vec<_>>();
         order.sort_unstable_by(|&a, &b| {
             entropies[a]
@@ -355,14 +359,14 @@ impl RefinementBackend for HostRefinement {
     }
 
     fn stable_and_confident(
-        scores: &ScoreMatrix,
+        entropies: &Self::Entropies,
         argmax: &Self::Token,
         preceding: &[Self::Token],
         confidence_threshold: f32,
         pins: Option<&Self::Mask>,
         _: &(),
     ) -> Result<bool, BackendFailure> {
-        if pins.is_some_and(|pins| pins.len() != scores.shape[0]) {
+        if pins.is_some_and(|pins| pins.len() != entropies.len()) {
             return Err(HostSampling::error(
                 "invalid refinement confidence mask".into(),
             ));
@@ -372,7 +376,7 @@ impl RefinementBackend for HostRefinement {
         }
         let mut sum = 0.0;
         let mut active = 0usize;
-        for (position, entropy) in scores.entropies()?.into_iter().enumerate() {
+        for (position, entropy) in entropies.iter().enumerate() {
             if !pins.is_some_and(|pins| pins[position]) {
                 active += 1;
                 sum += entropy;
