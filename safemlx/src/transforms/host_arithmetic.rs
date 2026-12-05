@@ -82,3 +82,14 @@ pub fn unmasked_attention(
         )
     })
 }
+
+/// Applies FP32 GELU using the host's scalar float error function. The
+/// primitive reads the input view directly when the CPU stream evaluates it.
+pub fn scalar_erf_gelu(input: &Array, host: &Stream, output: &Stream) -> Result<Array> {
+    let _guard = runtime_lock::enter();
+    // SAFETY: All handles outlive the call. The native operation validates
+    // the dtype and host stream and retains its input.
+    Array::try_from_op(|result| unsafe {
+        safemlx_sys::mlx_scalar_erf_gelu_f32(result, input.as_ptr(), host.as_ptr(), output.as_ptr())
+    })
+}

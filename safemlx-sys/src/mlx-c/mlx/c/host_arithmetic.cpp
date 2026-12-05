@@ -1,6 +1,7 @@
 #include "mlx/c/error.h"
 #include "mlx/c/private/mlx.h"
 #include "mlx/c/private/prepared_array_output.h"
+#include "mlx/backend/common/unary.h"
 #include "mlx/backend/cpu/encoder.h"
 #include "mlx/ops.h"
 #include "mlx/primitives.h"
@@ -49,6 +50,40 @@ int64_t logical_offset(size_t position, const array& operand) {
   }
   return offset;
 }
+
+class ScalarErfGeluF32 final : public UnaryPrimitive {
+ public:
+  using UnaryPrimitive::UnaryPrimitive;
+  const char* name() const override { return "ScalarErfGeluF32"; }
+
+  void eval_cpu(const std::vector<array>& inputs, array& out) override {
+    const auto& input = inputs[0];
+    set_unary_output_data(input, out);
+    auto& encoder = cpu::get_command_encoder(stream());
+    encoder.set_input_array(input);
+    encoder.set_output_array(out);
+    encoder.dispatch([input = array::unsafe_weak_copy(input),
+                      output = array::unsafe_weak_copy(out)]() mutable {
+      const auto* source = input.data<float>();
+      auto* target = output.data<float>();
+      const auto gelu = [](float x) {
+        const float arg = x * 0x1.6a09e6p-1f;
+        return (0.5f * x) * (1.0f + std::erf(arg));
+      };
+      apply_host_ranges(output.data_size(), 16384, [&](size_t start, size_t end) {
+        if (input.flags().contiguous) {
+          for (size_t i = start; i < end; ++i) target[i] = gelu(source[i]);
+        } else {
+          for (size_t i = start; i < end; ++i) target[i] = gelu(source[logical_offset(i, input)]);
+        }
+      });
+    });
+  }
+
+  void eval_gpu(const std::vector<array>&, array&) override {
+    throw std::invalid_argument("ScalarErfGeluF32 requires a CPU stream");
+  }
+};
 
 class ExactSoftcappedSiluF32 final : public UnaryPrimitive {
  public:
@@ -430,6 +465,25 @@ extern "C" int mlx_unmasked_attention_f32(
     array attended(q.shape(), float32,
         std::make_shared<UnmaskedAttentionF32>(host_stream, scale), {q, k, v});
     publication.publish(host_stream == output_stream ? attended : copy(attended, output_stream));
+    return 0;
+  } catch (const std::exception& error) {
+    mlx_error(error.what());
+    return 1;
+  }
+}
+
+extern "C" int mlx_scalar_erf_gelu_f32(
+    mlx_array* result, mlx_array input, mlx_stream host, mlx_stream output) {
+  try {
+    const auto& x = mlx_array_get_(input);
+    const auto& host_stream = mlx_stream_get_(host);
+    const auto& output_stream = mlx_stream_get_(output);
+    if (x.dtype() != float32 || host_stream.device.type != Device::cpu) {
+      throw std::invalid_argument("invalid ScalarErfGeluF32 input or stream");
+    }
+    mlx_array_output_preparation_ publication(*result);
+    array activated(x.shape(), float32, std::make_shared<ScalarErfGeluF32>(host_stream), {x});
+    publication.publish(host_stream == output_stream ? activated : copy(activated, output_stream));
     return 0;
   } catch (const std::exception& error) {
     mlx_error(error.what());

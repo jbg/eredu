@@ -5031,6 +5031,12 @@ unsafe extern "C" {
         host: mlx_stream,
         output: mlx_stream,
     ) -> i32;
+    pub fn mlx_scalar_erf_gelu_f32(
+        result: *mut mlx_array,
+        input: mlx_array,
+        host: mlx_stream,
+        output: mlx_stream,
+    ) -> i32;
     pub fn mlx_exact_softcapped_silu_f32(
         result: *mut mlx_array,
         gate: mlx_array,
