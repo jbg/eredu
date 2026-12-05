@@ -34,7 +34,7 @@ fn metal(stream: &Stream) -> Result<bool, Exception> {
     ))
 }
 
-pub(super) fn supported(stream: &Stream) -> Result<bool, Exception> {
+pub(crate) fn supported(stream: &Stream) -> Result<bool, Exception> {
     let device = stream.get_device()?.get_type()?;
     Ok(device == DeviceType::Cpu || super::native_quantization::uses_metal_device(device))
 }
