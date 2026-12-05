@@ -1,6 +1,16 @@
 //! Native realization of reproducible weighted-normalization arithmetic.
 use safemlx::{error::Exception, Array, Dtype, Stream};
 
+// A tile amortizes scheduling and shares one moments workspace across its rows.
+// Keep short calls on the serial path and CUDA on its host-transfer path.
+pub(super) fn cascaded_tile_rows(rows: u64, width: u64) -> Option<u64> {
+    if cfg!(feature = "cuda") || width == 0 {
+        return None;
+    }
+    let tile = 65_536u64.div_ceil(width);
+    (rows >= (1u64 << 21).div_ceil(width) && rows / tile >= 4).then_some(tile)
+}
+
 /// Portable FP32 reductions using exact row order.
 pub(crate) fn ordered_layer_norm(
     input: &Array,
@@ -77,8 +87,28 @@ pub(crate) fn ordered_layer_norm(
     let weight = weight.as_ref().map(|value| value.as_slice::<f32>());
     let bias = bias.as_ref().map(|value| value.as_slice::<f32>());
     let reduced = matches!(input.dtype(), Dtype::Bfloat16 | Dtype::Float16);
+    let source = wide.as_slice::<f32>();
+    if !blocked {
+        let width = width as usize;
+        if let Some(tile_rows) = cascaded_tile_rows((source.len() / width) as u64, width as u64) {
+            use rayon::prelude::*;
+            let tile = tile_rows as usize * width;
+            let output = super::tensor::init_host_f32(input.shape(), |output| {
+                source
+                    .par_chunks(tile)
+                    .zip(output.par_chunks_mut(tile))
+                    .for_each(|(rows, out)| {
+                        oi_kit_inference_nn::arithmetic::normalize_cascaded_f32_rows(
+                            rows, out, width, weight, bias, epsilon, reduced,
+                        )
+                    });
+                Ok(())
+            })?;
+            return output.as_dtype(input.dtype(), stream);
+        }
+    }
     let mut output = Vec::with_capacity(input.size());
-    for row in wide.as_slice::<f32>().chunks_exact(width as usize) {
+    for row in source.chunks_exact(width as usize) {
         if blocked {
             let start = output.len();
             output.extend_from_slice(row);

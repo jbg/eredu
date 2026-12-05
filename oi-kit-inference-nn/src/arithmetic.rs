@@ -566,12 +566,17 @@ impl Moments {
     }
 }
 
-fn rowwise_moments(values: &[f32], reduced: bool) -> (f32, f32) {
+fn moments_stack(width: usize, reduced: bool) -> Vec<Moments> {
+    let chunks = (width / if reduced { 8 } else { 4 }).div_ceil(16);
+    let depth = usize::BITS - chunks.saturating_sub(1).leading_zeros();
+    vec![Moments::default(); depth.max(1) as usize]
+}
+
+fn rowwise_moments(values: &[f32], reduced: bool, stack: &mut [Moments]) -> (f32, f32) {
     let vector = if reduced { 8 } else { 4 };
     let vectors = values.len() / vector;
     let chunks = vectors.div_ceil(16);
-    let depth = usize::BITS as usize - chunks.saturating_sub(1).leading_zeros() as usize;
-    let mut stack = vec![Moments::default(); depth.max(1)];
+    let depth = stack.len();
     for chunk in 0..chunks {
         let count = 16.min(vectors - chunk * 16);
         for half in 0..(vector / 4) {
@@ -639,16 +644,65 @@ pub fn normalize_cascaded_f32(
     epsilon: f32,
     reduced: bool,
 ) {
-    let (mean, variance) = rowwise_moments(values, reduced);
+    let affine = cascaded_affine(
+        values,
+        weight,
+        bias,
+        epsilon,
+        reduced,
+        &mut moments_stack(values.len(), reduced),
+    );
+    for (column, value) in values.iter_mut().enumerate() {
+        *value = affine(column, *value);
+    }
+}
+
+/// Normalizes complete rows directly into an equally sized output slice,
+/// reusing the cascaded moments workspace across the rows.
+/// The width must be positive and divide the input length. Supplied gain and
+/// bias slices must each cover a complete row.
+pub fn normalize_cascaded_f32_rows(
+    input: &[f32],
+    output: &mut [f32],
+    width: usize,
+    weight: Option<&[f32]>,
+    bias: Option<&[f32]>,
+    epsilon: f32,
+    reduced: bool,
+) {
+    assert_eq!(input.len(), output.len());
+    assert!(width != 0 && input.len().is_multiple_of(width));
+    let mut stack = moments_stack(width, reduced);
+    for (source, dest) in input
+        .chunks_exact(width)
+        .zip(output.chunks_exact_mut(width))
+    {
+        stack.fill(Moments::default());
+        let affine = cascaded_affine(source, weight, bias, epsilon, reduced, &mut stack);
+        for (column, (value, &x)) in dest.iter_mut().zip(source).enumerate() {
+            *value = affine(column, x);
+        }
+    }
+}
+
+fn cascaded_affine<'a>(
+    values: &[f32],
+    weight: Option<&'a [f32]>,
+    bias: Option<&'a [f32]>,
+    epsilon: f32,
+    reduced: bool,
+    stack: &mut [Moments],
+) -> impl Fn(usize, f32) -> f32 + 'a {
+    let (mean, variance) = rowwise_moments(values, reduced, stack);
     let inverse = 1.0_f32 / (variance + epsilon).sqrt();
     let shift = -inverse * mean;
-    for (column, value) in values.iter_mut().enumerate() {
+    move |column, value| {
         let normalized = if reduced {
-            *value * inverse + shift
+            value * inverse + shift
         } else {
-            (*value - mean) * inverse
+            (value - mean) * inverse
         };
-        *value = normalized * weight.map_or(1.0, |w| w[column]) + bias.map_or(0.0, |b| b[column]);
+        normalized * weight.map_or(1.0, |w| w[column]) + bias.map_or(0.0, |b| b[column])
     }
 }
 

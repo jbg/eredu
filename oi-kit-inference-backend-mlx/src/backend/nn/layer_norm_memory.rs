@@ -82,18 +82,24 @@ pub(crate) fn describe(
     if arithmetic == oi_kit_inference_nn::LayerNormalizationArithmetic::CascadedMoments {
         let chunks = (width / 4).div_ceil(16);
         let depth = (u64::BITS - chunks.saturating_sub(1).leading_zeros()).max(1) as u64;
+        let tile = super::normalization::cascaded_tile_rows(rows, width);
+        let workspaces = tile.map_or(1, |tile| rows.div_ceil(tile));
         for (name, size) in [
             ("cascaded_input_f32", bytes(&[rows, width], 4)?),
             ("cascaded_output_f32", bytes(&[rows, width], 4)?),
-            ("cascaded_host_output_vec", bytes(&[rows, width], 4)?),
-            ("cascaded_moments_stack", bytes(&[depth], 40)?),
+            ("cascaded_moments_stack", bytes(&[workspaces, depth], 40)?),
             ("cascaded_gain_f32", bytes(&[u64::from(weight), width], 4)?),
             ("cascaded_bias_f32", bytes(&[u64::from(bias), width], 4)?),
             (
                 "cascaded_host_input_copy",
                 bytes(&[rows, width], element_bytes(element))?,
             ),
-        ] {
+        ]
+        .into_iter()
+        .chain(
+            tile.is_none()
+                .then_some(("cascaded_host_output_vec", bytes(&[rows, width], 4)?)),
+        ) {
             let mut storage = allocation(
                 name,
                 size,
