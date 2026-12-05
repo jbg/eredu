@@ -316,6 +316,13 @@ impl NeuralBackend for MlxNeuralBackend {
 
     #[cfg(unix)]
     fn ordered_f32_gelu(input: &MlxTensor, context: &Stream) -> Result<MlxTensor, ComputeError> {
+        if compute(crate::backend::nn::ordered_f32::supported(context))? {
+            let input = compute(input.as_array().as_dtype(Dtype::Float32, context))?;
+            let host = compute(crate::backend::nn::matrix::host_compute_stream(context))?;
+            return compute_tensor(safemlx::transforms::host_arithmetic::scalar_erf_gelu(
+                &input, &host, context,
+            ));
+        }
         oi_kit_inference_nn::arithmetic::ordered_f32::gelu_with_erf(
             input,
             context,
