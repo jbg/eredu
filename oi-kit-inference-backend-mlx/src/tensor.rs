@@ -972,9 +972,7 @@ impl Tensor for MlxTensor {
         }
         if shape[0] != 0
             && shape[1] != 0
-            && crate::backend::nn::native_quantization::uses_metal_device(backend(
-                backend(context.get_device())?.get_type(),
-            )?)
+            && backend(crate::backend::nn::ordered_f32::supported(context))?
         {
             let host = backend(crate::backend::nn::matrix::host_compute_stream(context))?;
             return tensor(safemlx::transforms::host_arithmetic::mix_rows(
