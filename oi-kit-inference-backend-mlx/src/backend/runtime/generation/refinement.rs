@@ -248,23 +248,8 @@ impl RefinementBackend for MlxSamplingBackend {
         stream: &Stream,
     ) -> Result<MlxTensor, Exception> {
         let entropies = entropy(logits, stream)?;
-        let length = entropies.dim(0);
-        // Unique integer ranks make tie ordering independent of the native
-        // sort's stability. The temporary is canvas-sized, not vocabulary-sized.
-        let row = entropies.reshape(&[1, length], stream)?;
-        let column = entropies.reshape(&[length, 1], stream)?;
-        let indices = Array::arange::<i32, i32>(None, length, None, stream)?;
-        let earlier = indices
-            .reshape(&[1, length], stream)?
-            .lt(indices.reshape(&[length, 1], stream)?, stream)?;
-        let precedes = row.lt(&column, stream)?.logical_or(
-            row.eq(&column, stream)?.logical_and(earlier, stream)?,
-            stream,
-        )?;
-        let ranks = precedes
-            .as_dtype(Dtype::Int32, stream)?
-            .sum_axis(-1, false, stream)?;
-        let order = safemlx::ops::argsort_axis(&ranks, -1, stream)?;
+        // MLX argsort is stable, so equal entropies retain canvas order.
+        let order = safemlx::ops::argsort_axis(&entropies, -1, stream)?;
         let sorted = safemlx::ops::indexing::take_along_axis(&entropies, &order, -1, stream)?;
         let accepted = sorted
             .cumsum(-1, None, None, stream)?
