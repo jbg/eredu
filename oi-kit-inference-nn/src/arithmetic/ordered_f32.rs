@@ -451,18 +451,21 @@ fn project_rows_with<T: crate::Tensor>(
 ) -> Result<T, crate::Error> {
     let shape = super::f32_projection_shape(input, weights)?;
     let width = weights.dim(1) as usize;
-    let input = input.to_f32_vec(context)?;
-    let weights = weights.to_f32_vec(context)?;
-    let dot = &dot;
-    let values = input
-        .chunks_exact(width)
-        .flat_map(|row| {
-            weights
-                .chunks_exact(width)
-                .map(move |weight| dot(row, weight))
+    let outputs = weights.dim(0) as usize;
+    input.with_f32_values(context, |input| {
+        weights.with_f32_values(context, |weights| {
+            T::init_f32(&shape, context, |values| {
+                for (row, result) in input
+                    .chunks_exact(width)
+                    .zip(values.chunks_exact_mut(outputs))
+                {
+                    for (dst, weight) in result.iter_mut().zip(weights.chunks_exact(width)) {
+                        *dst = dot(row, weight);
+                    }
+                }
+            })
         })
-        .collect::<Vec<_>>();
-    T::from_f32_slice(&values, &shape, context)
+    })
 }
 
 /// Reduces FP32 rows with alternating sixteen-lane accumulators and a
