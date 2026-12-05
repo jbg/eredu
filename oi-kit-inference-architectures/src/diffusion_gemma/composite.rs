@@ -32,6 +32,36 @@ use oi_kit_inference_runtime::{
     ParallelRoutedComponentKernel as _,
 };
 
+/// Cached keys precede every query. A text row sees through itself and an
+/// image row sees through the end of its own span.
+fn context_visibility<T: Tensor>(
+    attention: EncoderAttention,
+    frontier: i32,
+    spans: &[(i32, i32)],
+    context: &T::Context,
+) -> Result<T, Error> {
+    let sequence = i32::try_from(spans.len()).map_err(Error::backend)?;
+    let geometry =
+        oi_kit_inference_nn::operation_geometry::CausalMaskGeometry::new(sequence, frontier, None)?;
+    let keys = geometry.keys();
+    let mut ends = Vec::with_capacity(spans.len());
+    for (query, &(start, end)) in spans.iter().enumerate() {
+        let query = query as i32;
+        let end = if (start, end) == (-1, -1) {
+            query + 1
+        } else if start >= 0 && end <= sequence && (start..end).contains(&query) {
+            end
+        } else {
+            return Err(Error::backend("transported image span is invalid"));
+        };
+        ends.push(match attention {
+            EncoderAttention::Bidirectional => keys,
+            EncoderAttention::CausalWithVisionSpans => frontier + end,
+        });
+    }
+    T::prefix_mask(&ends, keys, context)?.reshape(&[1, 1, sequence, keys], context)
+}
+
 /// Independently traversable image stack.
 pub const VISION_EXECUTION_GROUP: &str = "vision";
 
@@ -445,69 +475,28 @@ impl<B: GroupedNeuralBackend + DistributedNeuralBackend> CompositeKernel<B> {
             } else {
                 state.layer(0).map_err(Error::backend)?.offset()
             };
-            let sequence = tokens.dim(1);
-            let vision_spans = input
-                .admitted()
-                .parts()
-                .iter()
-                .map(|part| {
-                    matches!(
-                        part,
-                        Gemma4InputPartPlan::Vision { .. }
-                            | Gemma4InputPartPlan::Projected {
-                                modality: oi_kit_inference_core::InputModality::Image
-                                    | oi_kit_inference_core::InputModality::Video,
-                                ..
-                            }
-                    )
-                })
-                .collect::<Vec<_>>();
-            let mut spans = Vec::new();
             let mut start = 0;
-            for (tokens, _, _) in &segments {
+            for (part, (tokens, _, _)) in input.admitted().parts().iter().zip(&segments) {
                 let end = start + tokens.dim(1);
-                spans.push((start, end));
+                if matches!(
+                    part,
+                    Gemma4InputPartPlan::Vision { .. }
+                        | Gemma4InputPartPlan::Projected {
+                            modality: oi_kit_inference_core::InputModality::Image
+                                | oi_kit_inference_core::InputModality::Video,
+                            ..
+                        }
+                ) {
+                    row_spans[start as usize..end as usize].fill((start, end));
+                }
                 start = end;
             }
-            for (vision, (start, end)) in vision_spans.iter().zip(&spans) {
-                if *vision {
-                    for row in *start..*end {
-                        row_spans[row as usize] = (*start, *end);
-                    }
-                }
-            }
-            let mut values = Vec::new();
-            for query in 0..sequence {
-                for key in 0..frontier + sequence {
-                    let same_image =
-                        vision_spans
-                            .iter()
-                            .zip(&spans)
-                            .any(|(vision, (start, end))| {
-                                *vision
-                                    && query >= *start
-                                    && query < *end
-                                    && key >= frontier + *start
-                                    && key < frontier + *end
-                            });
-                    values.push(
-                        if self.config.encoder_attention == EncoderAttention::Bidirectional
-                            || key <= frontier + query
-                            || same_image
-                        {
-                            1
-                        } else {
-                            0
-                        },
-                    );
-                }
-            }
-            let mask = B::Tensor::from_i32_slice(
-                &values,
-                &[1, 1, sequence, frontier + sequence],
+            let mask = context_visibility::<B::Tensor>(
+                self.config.encoder_attention,
+                frontier,
+                &row_spans,
                 context,
-            )?
-            .equal_i32(1, context)?;
+            )?;
             self.statics
                 .text
                 .begin_context_embeddings(placeholder, Some(mask), state)?

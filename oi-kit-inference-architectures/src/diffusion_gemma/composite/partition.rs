@@ -200,36 +200,12 @@ impl<B: TensorParallelGroupedNeuralBackend + DistributedNeuralBackend> Composite
                     .map(|row| (row[0], row[1]))
                     .collect::<Vec<_>>();
                 let visibility = if words[0] == 0 {
-                    let sequence = hidden.dim(1);
-                    let frontier = words[1];
-                    let mut values = Vec::new();
-                    for (query, (start, end)) in spans.iter().enumerate() {
-                        if (*start, *end) != (-1, -1)
-                            && (*start < 0
-                                || *end <= *start
-                                || *end > sequence
-                                || !(*start..*end).contains(&(query as i32)))
-                        {
-                            return Err(Error::backend("transported image span is invalid"));
-                        }
-                        for key in 0..frontier + sequence {
-                            values.push(i32::from(
-                                self.config.encoder_attention == EncoderAttention::Bidirectional
-                                    || key <= frontier + query as i32
-                                    || (*start >= 0
-                                        && key >= frontier + *start
-                                        && key < frontier + *end),
-                            ));
-                        }
-                    }
-                    Some(
-                        B::Tensor::from_i32_slice(
-                            &values,
-                            &[1, 1, sequence, frontier + sequence],
-                            context,
-                        )?
-                        .equal_i32(1, context)?,
-                    )
+                    Some(context_visibility::<B::Tensor>(
+                        self.config.encoder_attention,
+                        words[1],
+                        &spans,
+                        context,
+                    )?)
                 } else {
                     None
                 };

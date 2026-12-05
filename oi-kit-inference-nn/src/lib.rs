@@ -7101,6 +7101,25 @@ pub trait Tensor: Clone + Debug + Sized + 'static {
             "dtype-preserving zero allocation is not implemented by this tensor backend",
         ))
     }
+    /// Boolean matrix with one row per length and one column per key.
+    /// Entry (row, column) is true exactly when the column is below that row's length.
+    fn prefix_mask(lengths: &[i32], keys: i32, context: &Self::Context) -> Result<Self, Error> {
+        let rows = i32::try_from(lengths.len()).map_err(Error::backend)?;
+        let width = usize::try_from(keys).map_err(Error::backend)?;
+        let count = lengths
+            .len()
+            .checked_mul(width)
+            .ok_or_else(|| Error::backend("prefix mask extent overflows"))?;
+        let mut values = Vec::new();
+        values.try_reserve_exact(count)?;
+        for &length in lengths {
+            let start = values.len();
+            values.resize(start + length.clamp(0, keys) as usize, 1);
+            values.resize(start + width, 0);
+        }
+        Self::from_i32_slice(&values, &[rows, keys], context)?.equal_i32(1, context)
+    }
+
     /// Compares every element with one signed integer scalar.
     fn equal_i32(&self, value: i32, context: &Self::Context) -> Result<Self, Error> {
         let _ = (value, context);
