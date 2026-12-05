@@ -1,4 +1,4 @@
-//! NVFP4 projection from packed expert banks, with bounded host tile conversion.
+//! NVFP4 projection from packed matrices and expert banks with bounded tile conversion.
 
 use std::{borrow::Cow, collections::BTreeMap};
 
@@ -20,20 +20,35 @@ fn error(detail: impl ToString) -> Exception {
     Exception::custom(detail.to_string())
 }
 
+#[cfg(all(feature = "metal", not(feature = "cuda")))]
+mod metal_decode;
+
 fn decode_tile(
     weight: &Array,
     scales: &Array,
     global: &Array,
     rows: std::ops::Range<usize>,
     outer_factor: bool,
+    dtype: Dtype,
     stream: &Stream,
 ) -> Result<Array, Exception> {
     let columns = usize::try_from(weight.dim(-1)).map_err(error)? * 8;
     let start = i32::try_from(rows.start).map_err(error)?;
     let end = i32::try_from(rows.end).map_err(error)?;
     let packed_view = weight.try_index_device((start..end, ..), stream)?;
-    let packed = packed_view.evaluated()?;
     let scales_view = scales.try_index_device((start..end, ..), stream)?;
+    #[cfg(all(feature = "metal", not(feature = "cuda")))]
+    if let Some(decoded) = metal_decode::decode(
+        &packed_view,
+        &scales_view,
+        global,
+        outer_factor,
+        dtype,
+        stream,
+    )? {
+        return Ok(decoded);
+    }
+    let packed = packed_view.evaluated()?;
     let scales = scales_view.evaluated()?;
     let global = global.evaluated()?;
     let words = packed.try_as_cow::<u32>().map_err(error)?;
@@ -56,7 +71,9 @@ fn decode_tile(
         format.decode_rows(&bytes, &block_scales, &global, 0..rows.len(), limit)
     }
     .map_err(error)?;
-    Array::from_slice(&decoded, &[end - start, columns as i32]).copy(stream)
+    Array::from_slice(&decoded, &[end - start, columns as i32])
+        .copy(stream)?
+        .as_dtype(dtype, stream)
 }
 
 fn geometry(
@@ -111,8 +128,15 @@ pub(crate) fn linear(
         let part = start / partition_rows;
         let end = (start + ROW_TILE).min((part + 1) * partition_rows);
         let scale = globals.try_index_device(part as i32, stream)?;
-        let decoded = decode_tile(weight, scales, &scale, start..end, outer_factor, stream)?
-            .as_dtype(input.dtype(), stream)?;
+        let decoded = decode_tile(
+            weight,
+            scales,
+            &scale,
+            start..end,
+            outer_factor,
+            input.dtype(),
+            stream,
+        )?;
         let value = ops::matmul(input, decoded.transpose(stream)?, stream)?;
         // Complete before dropping the tile to bound both conversion and graph retention.
         safemlx::transforms::eval([&value])?;
@@ -424,6 +448,7 @@ pub(crate) fn dequantize(
             &globals.try_index_device(part as i32, stream)?,
             start..end,
             outer_factor,
+            Dtype::Float32,
             stream,
         )?;
         safemlx::transforms::eval([&tile])?;
