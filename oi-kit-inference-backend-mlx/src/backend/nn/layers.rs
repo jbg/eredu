@@ -7,11 +7,16 @@ use safemlx::{
     Array, Stream,
 };
 
+use super::arithmetic::{narrow_activation, NarrowActivation};
+
 /// Applies the SiLU activation function.
 pub fn silu(x: Array, stream: &Stream) -> Result<Array, Exception> {
     let dtype = x.dtype();
     if dtype == safemlx::Dtype::Float32 && x.ndim() > 0 && super::ordered_f32::supported(stream)? {
         return super::ordered_f32::silu(&x, stream);
+    }
+    if let Some(output) = narrow_activation(&x, NarrowActivation::Silu, stream)? {
+        return Ok(output);
     }
     // SiLU is one pointwise operation. Keep its intermediate sigmoid in FP32
     // for low-precision input so it is rounded only once at the output.
@@ -37,7 +42,7 @@ pub fn silu(x: Array, stream: &Stream) -> Result<Array, Exception> {
 
 /// Applies sigmoid with FP32 exponential and quotient rounding.
 pub fn sigmoid(input: Array, stream: &Stream) -> Result<Array, Exception> {
-    if let Some(output) = super::arithmetic::bf16_pointwise(&input, None, stream)? {
+    if let Some(output) = narrow_activation(&input, NarrowActivation::Sigmoid, stream)? {
         return Ok(output);
     }
     let dtype = input.dtype();
@@ -94,7 +99,7 @@ pub(crate) fn gated_product(
             .map_err(|error| Exception::custom(error.to_string()));
     }
     if policy == oi_kit_inference_nn::GatedProductPolicy::ordinary_silu() {
-        if let Some(output) = super::arithmetic::bf16_pointwise(&gate, Some(&up), stream)? {
+        if let Some(output) = narrow_activation(&gate, NarrowActivation::SwiGlu(&up), stream)? {
             return Ok(output);
         }
     }
