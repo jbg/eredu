@@ -151,8 +151,8 @@ impl NeuralBackend for MlxNeuralBackend {
         invocation: &oi_kit_inference_nn::mechanism_memory::MechanismInvocation,
         context: &Stream,
     ) -> Result<oi_kit_inference_nn::mechanism_memory::MechanismMemoryContract, ComputeError> {
-        // The ordinary MLX segmented primitive invokes native SDPA for each
-        // segment. Slicing and final concatenation are outside this contract.
+        // Each segment is an independent unmasked SDPA. Equal-length segments
+        // may share a Metal dispatch; the contract describes one logical segment.
         let device = context
             .get_device()
             .and_then(|d| d.get_type())
@@ -504,18 +504,39 @@ impl NeuralBackend for MlxNeuralBackend {
         let heads = input.queries.dim(1);
         let query_dimensions = input.queries.dim(2);
         let value_dimensions = input.values.dim(2);
-        let mut outputs = Vec::with_capacity(input.segment_lengths.len());
+        // Batch full-attention Metal kernels only. The unfused path can
+        // materialize a quadratic score matrix for every item in a batch.
+        let batch_full_attention = cfg!(all(feature = "metal", not(feature = "cuda")))
+            && query_dimensions == value_dimensions
+            && matches!(query_dimensions, 64 | 72 | 80 | 96 | 128)
+            && compute(context.get_device().and_then(|device| device.get_type()))?
+                == safemlx::DeviceType::Gpu;
+        let mut outputs = Vec::new();
         let mut start = 0i32;
-        for &length in input.segment_lengths {
-            let end = start + length;
-            let prepare = |value: &Array, dimensions: i32| -> Result<Array, ComputeError> {
-                let value = compute(value.try_index_device((start..end, .., ..), context))?;
-                let value = compute(value.transpose_axes(&[1, 0, 2], context))?;
-                compute(value.reshape(&[1, heads, length, dimensions], context))
+        for run in input
+            .segment_lengths
+            .chunk_by(|a, b| batch_full_attention && *a > 8 && a == b)
+        {
+            let length = run[0];
+            // Validation bounds the sum of all positive segment lengths by i32::MAX.
+            let batch = run.len() as i32;
+            let tokens = batch * length;
+            let end = start + tokens;
+            let prepare = |value: &Array, dimensions: i32| {
+                let value = value.try_index_device((start..end, .., ..), context)?;
+                if batch == 1 {
+                    value
+                        .transpose_axes(&[1, 0, 2], context)?
+                        .reshape(&[1, heads, length, dimensions], context)
+                } else {
+                    value
+                        .reshape(&[batch, length, heads, dimensions], context)?
+                        .transpose_axes(&[0, 2, 1, 3], context)
+                }
             };
-            let queries = prepare(input.queries.as_array(), query_dimensions)?;
-            let keys = prepare(input.keys.as_array(), query_dimensions)?;
-            let values = prepare(input.values.as_array(), value_dimensions)?;
+            let queries = compute(prepare(input.queries.as_array(), query_dimensions))?;
+            let keys = compute(prepare(input.keys.as_array(), query_dimensions))?;
+            let values = compute(prepare(input.values.as_array(), value_dimensions))?;
             let output = compute(safemlx::fast::scaled_dot_product_attention(
                 &queries,
                 &keys,
@@ -525,8 +546,17 @@ impl NeuralBackend for MlxNeuralBackend {
                 Option::<&Array>::None,
                 context,
             ))?;
-            let output = compute(output.reshape(&[heads, length, value_dimensions], context))?;
-            outputs.push(compute(output.transpose_axes(&[1, 0, 2], context))?);
+            let output = if batch == 1 {
+                let output = compute(output.reshape(&[heads, length, value_dimensions], context))?;
+                compute(output.transpose_axes(&[1, 0, 2], context))?
+            } else {
+                let output = compute(output.transpose_axes(&[0, 2, 1, 3], context))?;
+                compute(output.reshape(&[tokens, heads, value_dimensions], context))?
+            };
+            if run.len() == input.segment_lengths.len() && batch > 1 {
+                return Ok(MlxTensor::from_array(output));
+            }
+            outputs.push(output);
             start = end;
         }
         compute_tensor(concatenate_axis(&outputs, 0, context))
