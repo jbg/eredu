@@ -5013,6 +5013,15 @@ unsafe extern "C" {
 }
 
 unsafe extern "C" {
+    pub fn mlx_unmasked_attention_f32(
+        result: *mut mlx_array,
+        queries: mlx_array,
+        keys: mlx_array,
+        values: mlx_array,
+        scale: f32,
+        host: mlx_stream,
+        output: mlx_stream,
+    ) -> ::std::os::raw::c_int;
     pub fn mlx_exact_row_mix_f32(
         result: *mut mlx_array,
         values: mlx_array,

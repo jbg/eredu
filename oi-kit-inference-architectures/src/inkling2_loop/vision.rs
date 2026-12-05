@@ -767,7 +767,7 @@ fn tower_block<B: NeuralBackend>(
     let k = project("k_proj", true)?;
     let v = project("v_proj", false)?;
     let attended = if ordered {
-        ordered_f32::unmasked_self_attention(&q, &k, &v, attention_scale, context)?
+        B::ordered_f32_unmasked_attention(&q, &k, &v, attention_scale, context)?
     } else {
         B::attention_with_sinks(
             AttentionRequest {

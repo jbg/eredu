@@ -136,17 +136,19 @@ float blocked_exp(float x) {
   return std::fma(scale, adjustment, scale);
 }
 
-float row_dot(const float* a, const float* b, size_t size, bool four) {
+template<bool dense>
+float row_dot(const float* a, const float* b, size_t size, size_t lane_count,
+              size_t rounded, int64_t a_stride, int64_t b_stride) {
+  const auto left = [&](size_t i) { return a[dense ? int64_t(i) : int64_t(i) * a_stride]; };
+  const auto right = [&](size_t i) { return b[dense ? int64_t(i) : int64_t(i) * b_stride]; };
   float lanes[16]{};
-  const size_t lane_count = four ? 4 : 16;
   const size_t aligned = size / lane_count * lane_count;
-  const size_t rounded = size / 4 * 4;
   for (size_t i = 0; i < aligned; i += lane_count) {
     for (size_t j = 0; j < lane_count; ++j) {
-      lanes[j] = std::fma(a[i + j], b[i + j], lanes[j]);
+      lanes[j] = std::fma(left(i + j), right(i + j), lanes[j]);
     }
   }
-  if (!four) {
+  if (lane_count == 16) {
     for (size_t j = 0; j < 8; ++j) {
       lanes[j] += lanes[j + 8];
     }
@@ -156,20 +158,22 @@ float row_dot(const float* a, const float* b, size_t size, bool four) {
   }
   float sum = (lanes[0] + lanes[1]) + (lanes[2] + lanes[3]);
   for (size_t i = aligned; i < rounded; ++i) {
-    volatile float product = a[i] * b[i];
+    volatile float product = left(i) * right(i);
     sum += product;
   }
   for (size_t i = rounded; i < size; ++i) {
-    sum = std::fma(a[i], b[i], sum);
+    sum = std::fma(left(i), right(i), sum);
   }
   return sum;
 }
 
+template<bool dense>
 void mix_columns(const float* bank, const std::vector<float>& scores,
-                 size_t width, bool four, float* target) {
+                 size_t width, bool four, int64_t row_stride, int64_t col_stride, float* target) {
 #if defined(__clang__)
 #pragma clang fp contract(off)
 #endif
+  const int64_t feature_stride = dense ? 1 : col_stride;
   const size_t lanes = four ? 4 : 16;
   const size_t aligned = scores.size() / lanes * lanes;
   const size_t rounded = scores.size() / 4 * 4;
@@ -181,10 +185,10 @@ void mix_columns(const float* bank, const std::vector<float>& scores,
     } else {
       float partial[16][feature_tile]{};
       for (size_t row = 0; row < aligned; ++row) {
-        const auto* input = bank + row * width + first;
+        const auto* input = bank + int64_t(row) * row_stride + int64_t(first) * feature_stride;
         auto& acc = partial[row % lanes];
         for (size_t i = 0; i < count; ++i) {
-          acc[i] = std::fma(input[i], scores[row], acc[i]);
+          acc[i] = std::fma(input[int64_t(i) * feature_stride], scores[row], acc[i]);
         }
       }
       for (size_t i = 0; i < count; ++i) {
@@ -199,20 +203,20 @@ void mix_columns(const float* bank, const std::vector<float>& scores,
       }
     }
     for (size_t row = aligned; row < rounded; ++row) {
-      const auto* input = bank + row * width + first;
+      const auto* input = bank + int64_t(row) * row_stride + int64_t(first) * feature_stride;
       for (size_t i = 0; i < count; ++i) {
 #if defined(__clang__)
-        const float product = input[i] * scores[row];
+        const float product = input[int64_t(i) * feature_stride] * scores[row];
 #else
-        volatile float product = input[i] * scores[row];
+        volatile float product = input[int64_t(i) * feature_stride] * scores[row];
 #endif
         target[first + i] += product;
       }
     }
     for (size_t row = rounded; row < scores.size(); ++row) {
-      const auto* input = bank + row * width + first;
+      const auto* input = bank + int64_t(row) * row_stride + int64_t(first) * feature_stride;
       for (size_t i = 0; i < count; ++i) {
-        target[first + i] = std::fma(input[i], scores[row], target[first + i]);
+        target[first + i] = std::fma(input[int64_t(i) * feature_stride], scores[row], target[first + i]);
       }
     }
   }
@@ -275,11 +279,12 @@ class ExactRowMixF32 final : public UnaryPrimitive {
           for (size_t query = 0; query < query_count; ++query) {
             float peak = -std::numeric_limits<float>::infinity();
             for (size_t entry = 0; entry < entries; ++entry) {
-              scores[entry] = row_dot(bank + entry * width, weights + query * width, width, four) * scale;
+              scores[entry] = row_dot<true>(bank + entry * width, weights + query * width,
+                                           width, four ? 4 : 16, width / 4 * 4, 1, 1) * scale;
               peak = std::fmax(peak, scores[entry]);
             }
             normalize_scores(scores, peak);
-            mix_columns(bank, scores, width, four, target);
+            mix_columns<true>(bank, scores, width, four, width, 1, target);
             target += width;
           }
         }
@@ -289,6 +294,65 @@ class ExactRowMixF32 final : public UnaryPrimitive {
 
   void eval_gpu(const std::vector<array>&, array&) override {
     throw std::invalid_argument("ExactRowMixF32 requires a CPU stream");
+  }
+
+ private:
+  float scale_;
+};
+
+class UnmaskedAttentionF32 final : public UnaryPrimitive {
+ public:
+  UnmaskedAttentionF32(Stream stream, float scale) : UnaryPrimitive(stream), scale_(scale) {}
+  const char* name() const override { return "UnmaskedAttentionF32"; }
+
+  void eval_cpu(const std::vector<array>& inputs, array& out) override {
+    out.set_data(allocator::malloc(out.nbytes()));
+    auto& encoder = cpu::get_command_encoder(stream());
+    for (const auto& input : inputs) encoder.set_input_array(input);
+    encoder.set_output_array(out);
+    encoder.dispatch([q = array::unsafe_weak_copy(inputs[0]),
+                      k = array::unsafe_weak_copy(inputs[1]),
+                      v = array::unsafe_weak_copy(inputs[2]),
+                      result = array::unsafe_weak_copy(out), scale = scale_]() mutable {
+      const size_t heads = q.shape(1), tokens = q.shape(2), width = q.shape(3);
+      const bool four_values = tokens % 4 == 0 && width % 4 == 0;
+      // Score tails fuse every remaining feature. Value products follow the
+      // four- or sixteen-lane profile selected by the token and feature extents.
+      const bool dense_qk = q.strides()[3] == 1 && k.strides()[3] == 1;
+      const size_t minimum_range = std::max(size_t{1}, 65536 / tokens / width);
+      apply_host_ranges(result.size() / width, minimum_range, [&](size_t start, size_t end) {
+        std::vector<float> scores(tokens);
+        for (size_t row = start; row < end; ++row) {
+          const int64_t head = row / tokens % heads;
+          const int64_t batch = row / tokens / heads;
+          const auto bank = [&](const array& a) {
+            return a.data<float>() + batch * a.strides()[0] + head * a.strides()[1];
+          };
+          const auto* query = bank(q) + int64_t(row % tokens) * q.strides()[2];
+          const auto* keys = bank(k);
+          float peak = -std::numeric_limits<float>::infinity();
+          for (size_t token = 0; token < tokens; ++token) {
+            const auto* key = keys + int64_t(token) * k.strides()[2];
+            const float dot = dense_qk
+                ? row_dot<true>(query, key, width, 16, width / 16 * 16, 1, 1)
+                : row_dot<false>(query, key, width, 16, width / 16 * 16, q.strides()[3], k.strides()[3]);
+            scores[token] = dot * scale;
+            peak = std::fmax(peak, scores[token]);
+          }
+          normalize_scores(scores, peak);
+          auto* target = result.data<float>() + row * width;
+          if (v.strides()[3] == 1) {
+            mix_columns<true>(bank(v), scores, width, four_values, v.strides()[2], 1, target);
+          } else {
+            mix_columns<false>(bank(v), scores, width, four_values, v.strides()[2], v.strides()[3], target);
+          }
+        }
+      });
+    });
+  }
+
+  void eval_gpu(const std::vector<array>&, array&) override {
+    throw std::invalid_argument("UnmaskedAttentionF32 requires a CPU stream");
   }
 
  private:
@@ -341,6 +405,31 @@ extern "C" int mlx_exact_softcapped_silu_f32(
     mlx_array_output_preparation_ publication(*result);
     publication.publish(array(x.shape(), float32,
         std::make_shared<ExactSoftcappedSiluF32>(host_stream, gate_cap, up_cap), {x, y}));
+    return 0;
+  } catch (const std::exception& error) {
+    mlx_error(error.what());
+    return 1;
+  }
+}
+
+extern "C" int mlx_unmasked_attention_f32(
+    mlx_array* result, mlx_array queries, mlx_array keys, mlx_array values,
+    float scale, mlx_stream host, mlx_stream output) {
+  try {
+    const auto& q = mlx_array_get_(queries);
+    const auto& k = mlx_array_get_(keys);
+    const auto& v = mlx_array_get_(values);
+    const auto& host_stream = mlx_stream_get_(host);
+    const auto& output_stream = mlx_stream_get_(output);
+    if (q.ndim() != 4 || q.size() == 0 || q.shape() != k.shape() || q.shape() != v.shape() ||
+        q.dtype() != float32 || k.dtype() != float32 || v.dtype() != float32 ||
+        !std::isfinite(scale) || scale <= 0.0f || host_stream.device.type != Device::cpu) {
+      throw std::invalid_argument("invalid UnmaskedAttentionF32 operands, stream, or scale");
+    }
+    mlx_array_output_preparation_ publication(*result);
+    array attended(q.shape(), float32,
+        std::make_shared<UnmaskedAttentionF32>(host_stream, scale), {q, k, v});
+    publication.publish(host_stream == output_stream ? attended : copy(attended, output_stream));
     return 0;
   } catch (const std::exception& error) {
     mlx_error(error.what());

@@ -736,6 +736,29 @@ impl NeuralBackend for MlxNeuralBackend {
         .map(|output| output.map(MlxTensor::from_array))
     }
 
+    fn ordered_f32_unmasked_attention(
+        query: &MlxTensor,
+        key: &MlxTensor,
+        value: &MlxTensor,
+        scale: f32,
+        context: &Stream,
+    ) -> Result<MlxTensor, ComputeError> {
+        if compute(crate::backend::nn::ordered_f32::supported(context))? {
+            let host = compute(crate::backend::nn::matrix::host_compute_stream(context))?;
+            return compute_tensor(safemlx::transforms::host_arithmetic::unmasked_attention(
+                query.as_array(),
+                key.as_array(),
+                value.as_array(),
+                scale,
+                &host,
+                context,
+            ));
+        }
+        oi_kit_inference_nn::arithmetic::ordered_f32::unmasked_self_attention(
+            query, key, value, scale, context,
+        )
+    }
+
     fn ordered_f32_projection(
         input: &MlxTensor,
         weights: &MlxTensor,
