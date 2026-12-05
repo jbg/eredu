@@ -253,6 +253,40 @@ pub(crate) fn gelu_approximate_f16(x: impl AsRef<Array>, stream: &Stream) -> Mlx
         })
         .clone()
     });
+    #[cfg(all(feature = "metal", not(feature = "cuda")))]
+    if x.ndim() > 0
+        && (1..=i32::MAX as usize).contains(&x.size())
+        && stream.get_device()?.get_type()? == safemlx::DeviceType::Gpu
+    {
+        use safemlx::fast::{CustomKernelConfig, MetalKernel};
+        thread_local! {
+            static KERNEL: std::cell::RefCell<Option<MetalKernel>> = const { std::cell::RefCell::new(None) };
+        }
+        return KERNEL.with_borrow_mut(|kernel| {
+            if kernel.is_none() {
+                *kernel = Some(MetalKernel::new(
+                    "half_rounded_gelu",
+                    ["x", "table"],
+                    ["out"],
+                    include_str!("half_rounded_gelu.metal"),
+                    "",
+                    false,
+                    false,
+                )?);
+            }
+            kernel
+                .as_ref()
+                .expect("GELU kernel initialized")
+                .apply_one_device(
+                    [x, &table],
+                    &CustomKernelConfig::new()
+                        .with_grid([x.dim(-1), x.size() as i32 / x.dim(-1), 1])
+                        .with_thread_group([32, 8, 1])
+                        .with_output_arg(x.shape(), x.dtype()),
+                    stream,
+                )
+        });
+    }
     let indices = x
         .as_dtype(safemlx::Dtype::Float16, stream)?
         .view_dtype(safemlx::Dtype::Uint16, stream)?;
