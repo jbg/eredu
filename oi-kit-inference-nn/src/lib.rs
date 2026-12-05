@@ -7368,6 +7368,23 @@ pub trait Tensor: Clone + Debug + Sized + 'static {
             "inverse real FFT is not implemented by this tensor backend",
         ))
     }
+    /// Optional F32 windowed overlap-add of `[batch, taps, frames]` samples
+    /// with a `[1, taps, 1]` window. For each output sample, sum the rounded
+    /// frame/window products in increasing frame order, with zero padding.
+    /// When constrained, first bound the frame value below by `-window` and
+    /// then above by `window` at that tap.
+    /// Return the untrimmed sums `[batch, samples, 1]` and the corresponding
+    /// squared-window sums `[1, samples, 1]`, where `samples = (frames-1)*hop+taps`.
+    fn try_windowed_overlap_add(
+        &self,
+        _window: &Self,
+        _hop: i32,
+        _constrain: bool,
+        _context: &Self::Context,
+    ) -> Result<Option<(Self, Self)>, Error> {
+        Ok(None)
+    }
+
     /// Elementwise sine and cosine of F32 radians, preserving shape and F32 dtype.
     fn sin_cos(&self, context: &Self::Context) -> Result<(Self, Self), Error> {
         let _ = context;

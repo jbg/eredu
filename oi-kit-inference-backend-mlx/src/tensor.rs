@@ -1284,6 +1284,24 @@ impl Tensor for MlxTensor {
         ))
     }
 
+    #[cfg(all(feature = "metal", not(feature = "cuda")))]
+    fn try_windowed_overlap_add(
+        &self,
+        window: &Self,
+        hop: i32,
+        constrain: bool,
+        context: &Self::Context,
+    ) -> Result<Option<(Self, Self)>, Error> {
+        backend(crate::backend::nn::windowed_overlap_add::apply(
+            self.as_array(),
+            window.as_array(),
+            hop,
+            constrain,
+            context,
+        ))
+        .map(|result| result.map(|(audio, envelope)| (audio.into(), envelope.into())))
+    }
+
     fn sin_cos(&self, context: &Self::Context) -> Result<(Self, Self), Error> {
         if self.as_array().dtype() != Dtype::Float32 {
             return Err(Error::backend("sine/cosine requires F32 input"));

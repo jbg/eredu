@@ -459,24 +459,33 @@ impl<T: Tensor> PeriodicHannIstft<T> {
             .checked_mul(self.hop_length)
             .and_then(|n| n.checked_add(self.fft_size))
             .ok_or_else(|| invalid("inverse STFT output exceeds i32"))?;
-        let mut inverse = T::irfft(real, imaginary, self.fft_size, 1, context)?;
-        if constrain {
-            inverse = inverse.clip(
-                &self.window.multiply_scalar(-1.0, context)?,
-                &self.window,
-                context,
-            )?;
-        }
-        let windowed = inverse
-            .multiply(&self.window, context)?
-            .transpose_axes(&[0, 2, 1], context)?;
-        let wave = self.fold(&windowed, output_length, context)?;
-        let envelope_frames = self
-            .window
-            .square(context)?
-            .transpose_axes(&[0, 2, 1], context)?
-            .broadcast_to(&[1, frames, self.fft_size], context)?;
-        let envelope = self.fold(&envelope_frames, output_length, context)?;
+        let inverse = T::irfft(real, imaginary, self.fft_size, 1, context)?;
+        let (wave, envelope) = if let Some(sums) =
+            inverse.try_windowed_overlap_add(&self.window, self.hop_length, constrain, context)?
+        {
+            sums
+        } else {
+            let inverse = if constrain {
+                inverse.clip(
+                    &self.window.multiply_scalar(-1.0, context)?,
+                    &self.window,
+                    context,
+                )?
+            } else {
+                inverse
+            };
+            let windowed = inverse
+                .multiply(&self.window, context)?
+                .transpose_axes(&[0, 2, 1], context)?;
+            let wave = self.fold(&windowed, output_length, context)?;
+            let envelope_frames = self
+                .window
+                .square(context)?
+                .transpose_axes(&[0, 2, 1], context)?
+                .broadcast_to(&[1, frames, self.fft_size], context)?;
+            let envelope = self.fold(&envelope_frames, output_length, context)?;
+            (wave, envelope)
+        };
         if wave.shape() != [real.dim(0), output_length, 1]
             || envelope.shape() != [1, output_length, 1]
         {

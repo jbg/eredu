@@ -43,3 +43,5 @@ pub mod shared;
 mod sparse_q8;
 /// Shared tensor and attention-mask helpers.
 pub mod tensor;
+#[cfg(all(feature = "metal", not(feature = "cuda")))]
+pub(crate) mod windowed_overlap_add;
