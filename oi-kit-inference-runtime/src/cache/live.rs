@@ -309,9 +309,33 @@ impl<M: LiveCacheBackend> HostCacheBlock<M> {
 }
 type CacheTaskResult<T> = Result<T, Arc<CacheResidencyError>>;
 
+/// Waiters share a completion, but its charged buffers move into the catalog once.
+/// A ticket can outlive promotion or eviction without retaining the host allocation.
+#[derive(Debug, Clone)]
+struct CompletedHostBlock<M: LiveCacheBackend>(Arc<Mutex<Option<HostCacheBlock<M>>>>);
+
+impl<M: LiveCacheBackend> CompletedHostBlock<M> {
+    fn new(block: HostCacheBlock<M>) -> Self {
+        Self(Arc::new(Mutex::new(Some(block))))
+    }
+
+    /// The caller holds the catalog lock and has matched the pending operation.
+    fn take(&self) -> Result<HostCacheBlock<M>, CacheResidencyError> {
+        self.0
+            .lock()
+            .map_err(|_| CacheResidencyError::ManagerPoisoned)?
+            .take()
+            .ok_or_else(|| {
+                CacheResidencyError::Runtime(
+                    "pending cache transfer has already delivered its host block".into(),
+                )
+            })
+    }
+}
+
 #[derive(Debug)]
 struct HostDemotionCompletion<M: LiveCacheBackend> {
-    result: Mutex<Option<CacheTaskResult<HostCacheBlock<M>>>>,
+    result: Mutex<Option<CacheTaskResult<CompletedHostBlock<M>>>>,
     ready: Condvar,
 }
 
@@ -319,13 +343,13 @@ impl<M: LiveCacheBackend> HostDemotionCompletion<M> {
     fn finish(&self, result: Result<HostCacheBlock<M>, CacheResidencyError>) {
         if let Ok(mut slot) = self.result.lock() {
             if slot.is_none() {
-                *slot = Some(result.map_err(Arc::new));
+                *slot = Some(result.map(CompletedHostBlock::new).map_err(Arc::new));
                 self.ready.notify_all();
             }
         }
     }
 
-    fn wait(&self) -> Result<HostCacheBlock<M>, CacheResidencyError> {
+    fn wait(&self) -> Result<CompletedHostBlock<M>, CacheResidencyError> {
         let mut slot = self
             .result
             .lock()
@@ -352,7 +376,7 @@ struct HostDemotionTicket<M: LiveCacheBackend> {
 }
 
 impl<M: LiveCacheBackend> HostDemotionTicket<M> {
-    fn wait(&self) -> Result<HostCacheBlock<M>, CacheResidencyError> {
+    fn wait(&self) -> Result<CompletedHostBlock<M>, CacheResidencyError> {
         self.completion.wait()
     }
 }

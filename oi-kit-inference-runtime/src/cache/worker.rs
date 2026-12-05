@@ -563,21 +563,21 @@ fn retire_completion<Output>(
     key: &CacheIoOperationKey,
     completion: &Arc<CacheIoCompletion<Output>>,
 ) {
-    let retired = if let Ok(mut execution) = shared.execution.lock() {
-        execution.retire(key).unwrap_or(false)
-    } else {
-        false
+    // A waiter and the worker can retire the same ticket on either side of a
+    // fresh preparation. Check both indexes under the same lock order as prepare.
+    let Ok(mut execution) = shared.execution.lock() else {
+        return;
     };
-    if retired {
+    let Ok(mut in_flight) = shared.in_flight.lock() else {
+        return;
+    };
+    if in_flight
+        .get(key)
+        .is_some_and(|current| Arc::ptr_eq(current, completion))
+        && execution.retire(key).unwrap_or(false)
+    {
+        in_flight.remove(key);
         shared.space_available.notify_all();
-        if let Ok(mut in_flight) = shared.in_flight.lock() {
-            if in_flight
-                .get(key)
-                .is_some_and(|current| Arc::ptr_eq(current, completion))
-            {
-                in_flight.remove(key);
-            }
-        }
     }
 }
 

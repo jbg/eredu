@@ -42,6 +42,7 @@ pub(super) enum DiskTask<M: LiveCacheBackend> {
     Read {
         location: DiskLocation,
         representation: CacheRepresentation,
+        bytes: u64,
         shapes: [Vec<i32>; 2],
         dtypes: [String; 2],
         host_admission: CachePoolReservation,
@@ -82,7 +83,7 @@ pub(super) struct RetiringHostDemotion {
 #[derive(Debug, Clone)]
 pub(super) enum DiskResult<M: LiveCacheBackend> {
     Write,
-    Read(HostCacheBlock<M>),
+    Read(CompletedHostBlock<M>),
 }
 
 impl<M: LiveCacheBackend> DiskWriteCommit<M> {
@@ -314,6 +315,7 @@ impl<M: LiveCacheBackend> DiskWorker<M> {
             DiskTask::Read {
                 location: location.clone(),
                 representation: id.representation,
+                bytes: record.bytes,
                 shapes: record.shapes.clone(),
                 dtypes: record.dtypes.clone(),
                 host_admission,
@@ -356,6 +358,7 @@ pub(super) fn execute_disk_task<M: LiveCacheBackend>(
         DiskTask::Read {
             location,
             representation,
+            bytes,
             shapes,
             dtypes,
             host_admission,
@@ -363,8 +366,19 @@ pub(super) fn execute_disk_task<M: LiveCacheBackend>(
         } => {
             let result =
                 load_host_cache_block_direct::<M>(&location, representation, &shapes, &dtypes)
-                    .and_then(|block| block.charge(host_admission))
-                    .map(DiskResult::Read)
+                    .and_then(|block| {
+                        if block.shapes()? != shapes
+                            || block.dtypes()? != dtypes
+                            || block.bytes()? != bytes
+                        {
+                            return Err(CacheResidencyError::MalformedShard {
+                                path: location.path,
+                                reason: "array shape or dtype does not match the manifest".into(),
+                            });
+                        }
+                        block.charge(host_admission)
+                    })
+                    .map(|block| DiskResult::Read(CompletedHostBlock::new(block)))
                     .map_err(Arc::new);
             drop(transfer);
             result

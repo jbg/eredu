@@ -219,11 +219,11 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
         }
     }
 
-    pub(super) fn begin_device_demotion(
+    fn begin_device_demotion(
         &self,
+        state: &mut CacheManagerState<M>,
         id: &CacheBlockId,
-    ) -> Result<HostDemotionTicket<M>, CacheResidencyError> {
-        let mut state = self.lock()?;
+    ) -> Result<(), CacheResidencyError> {
         let record = state
             .blocks
             .get(id)
@@ -272,13 +272,11 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
         )?;
         state
             .blocks
-            .edit(id, |record| {
-                record.physical.begin_host_demotion(ticket.clone())
-            })
+            .edit(id, |record| record.physical.begin_host_demotion(ticket))
             .expect("demotion block exists")?;
-        publish_usage(&mut state);
+        publish_usage(state);
         drop(pool_admission);
-        Ok(ticket)
+        Ok(())
     }
 
     pub(super) fn finish_device_demotion(
@@ -302,7 +300,7 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
         let activity = state.layer_activity_mut(ticket.id.global_layer);
         activity.in_flight_waits += 1;
         activity.transfer_wait += elapsed;
-        match result {
+        match result.and_then(|completed| completed.take()) {
             Ok(block) => {
                 let capacity = block.capacity()?;
                 if capacity > ticket.reserved_host_bytes {
@@ -438,8 +436,9 @@ impl<M: LiveCacheBackend> CacheResidencyManager<M> {
                     continue;
                 }
                 CacheRebalanceAction::DemoteDevice(id) => {
-                    drop(state);
-                    self.begin_device_demotion(&id)?;
+                    // Reserve the selected victim before another reader can select it.
+                    self.begin_device_demotion(&mut state, &id)?;
+                    continue;
                 }
                 CacheRebalanceAction::ReleaseHost { id, urgent } => {
                     drop(state);
