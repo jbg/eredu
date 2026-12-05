@@ -617,10 +617,7 @@ impl NeuralBackend for MlxNeuralBackend {
                 .element_type()
                 .ok_or_else(|| ComputeError::backend("unknown selective scan element type"))?,
         )?;
-        if let Some(output) = super::super::selective_scan::single_step(&input, context)? {
-            return Ok(output);
-        }
-        super::super::selective_scan::chunked(&input, dimensions, context)
+        super::super::selective_scan::run(&input, dimensions, context)
     }
 
     fn project_gated_product(

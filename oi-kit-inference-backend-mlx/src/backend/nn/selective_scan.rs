@@ -3,7 +3,28 @@ use crate::MlxTensor;
 use oi_kit_inference_nn::{Error, SelectiveStateSpaceScanInput, SelectiveStateSpaceScanOutput};
 use safemlx::Stream;
 
-pub(crate) fn single_step(
+#[cfg(all(feature = "metal", not(feature = "cuda")))]
+mod prefill;
+
+pub(super) fn run(
+    input: &SelectiveStateSpaceScanInput<'_, MlxTensor>,
+    dimensions: [i32; 4],
+    stream: &Stream,
+) -> Result<SelectiveStateSpaceScanOutput<MlxTensor>, Error> {
+    if dimensions[1] == 1 {
+        if let Some(output) = single_step(input, stream)? {
+            return Ok(output);
+        }
+    } else {
+        #[cfg(all(feature = "metal", not(feature = "cuda")))]
+        if let Some(output) = prefill::run(input, dimensions, stream).map_err(Error::classified)? {
+            return Ok(output);
+        }
+    }
+    chunked(input, dimensions, stream)
+}
+
+fn single_step(
     input: &SelectiveStateSpaceScanInput<'_, MlxTensor>,
     stream: &Stream,
 ) -> Result<Option<SelectiveStateSpaceScanOutput<MlxTensor>>, Error> {
@@ -16,8 +37,7 @@ pub(crate) fn single_step(
             DeviceType, Dtype,
         };
         use std::cell::RefCell;
-        let eligible = input.values.dim(1) == 1
-            && input.time_step_floor.is_finite()
+        let eligible = input.time_step_floor.is_finite()
             && input.time_step_floor >= 0.0
             && [
                 input.values,
@@ -133,7 +153,7 @@ pub(crate) fn single_step(
     Ok(None)
 }
 
-pub(super) fn chunked(
+fn chunked(
     input: &SelectiveStateSpaceScanInput<'_, MlxTensor>,
     [batch, sequence, heads, head_dimensions]: [i32; 4],
     context: &Stream,
