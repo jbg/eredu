@@ -154,7 +154,7 @@ impl Tensor for MlxTensor {
             "bf16_row_projection",
             "bf16_short_column_projection",
             "depthwise_f32_sum",
-            "residual_depthwise_step",
+            "residual_depthwise_block",
             "f32_cascade_rms",
             "f32_pointwise",
             "f32_sum_last",
@@ -1334,16 +1334,16 @@ impl Tensor for MlxTensor {
     }
 
     #[cfg(all(feature = "metal", not(feature = "cuda")))]
-    fn try_residual_depthwise_step(
+    fn try_residual_depthwise_block(
         input: &Self,
-        history: &Self,
+        history: Option<&Self>,
         filter: &oi_kit_inference_nn::arithmetic::ResidualDepthwiseFilter<'_, Self>,
         context: &Stream,
     ) -> Result<Option<(Self, Self)>, Error> {
         backend(
-            crate::backend::nn::gated_convolution::residual_depthwise_step(
+            crate::backend::nn::gated_convolution::residual_depthwise_block(
                 input.as_array(),
-                history.as_array(),
+                history.map(Self::as_array),
                 filter.weights.as_array(),
                 filter
                     .modulation

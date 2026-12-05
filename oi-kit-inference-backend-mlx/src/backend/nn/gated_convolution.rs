@@ -226,11 +226,11 @@ pub(crate) fn causal_depthwise_block(
     }
 }
 
-/// Binds a validated single-row filter directly to its immutable history and weights.
+/// Binds a validated input block directly to its immutable history and weights.
 #[cfg(all(feature = "metal", not(feature = "cuda")))]
-pub(crate) fn residual_depthwise_step(
+pub(crate) fn residual_depthwise_block(
     input: &Array,
-    history: &Array,
+    history: Option<&Array>,
     weights: &Array,
     modulation: Option<(&Array, oi_kit_inference_nn::arithmetic::TapModulation)>,
     scale: oi_kit_inference_nn::arithmetic::ResidualScale,
@@ -239,18 +239,18 @@ pub(crate) fn residual_depthwise_step(
     use oi_kit_inference_nn::arithmetic::{ResidualScale, TapModulation};
     use std::cell::RefCell;
 
-    let ([batch, 1, channels], [outputs, taps]) = (input.shape(), weights.shape()) else {
+    let ([batch, rows, channels], [outputs, taps]) = (input.shape(), weights.shape()) else {
         return Ok(None);
     };
-    let (batch, channels, taps) = (*batch, *channels, *taps);
+    let (batch, rows, channels, taps) = (*batch, *rows, *channels, *taps);
     let supported =
         |a: &Array| matches!(a.dtype(), Dtype::Bfloat16 | Dtype::Float32 | Dtype::Float16);
-    if batch <= 0 || channels <= 0 || channels != *outputs || !(2..=16).contains(&taps)
-        || history.shape() != [batch, taps - 1, channels] || history.dtype() != Dtype::Float32
+    if batch <= 0 || rows <= 0 || channels <= 0 || channels != *outputs || !(2..=16).contains(&taps)
+        || history.is_some_and(|h| h.shape() != [batch, taps - 1, channels] || h.dtype() != Dtype::Float32)
         || !supported(input) || !supported(weights)
         || modulation.is_some_and(|(offsets, _)| {
             !supported(offsets)
-                || !matches!(offsets.shape(), [b, 1, groups, k] if *b == batch && *groups > 0 && channels % *groups == 0 && *k == taps)
+                || !matches!(offsets.shape(), [b, r, groups, k] if *b == batch && *r == rows && *groups > 0 && channels % *groups == 0 && *k == taps)
         })
         || stream.get_device()?.get_type()? != DeviceType::Gpu
     {
@@ -263,25 +263,26 @@ pub(crate) fn residual_depthwise_step(
     let config = CustomKernelConfig::new()
         .with_template_arg_dtype("Output", input.dtype())
         .with_template_arg_int("TAPS", taps)
+        .with_template_arg_bool("HAS_HISTORY", history.is_some())
         .with_template_arg_bool("MODULATED", modulation.is_some())
         .with_template_arg_bool(
             "ADD_PRODUCTS",
             modulation.is_some_and(|(_, mode)| mode == TapModulation::AddProducts),
         )
         .with_template_arg_bool("DIVIDE", divide)
-        .with_grid([channels, batch, 1])
+        .with_grid([channels, rows, batch])
         .with_thread_group([128, 1, 1])
         .with_output_arg(input.shape(), input.dtype())
-        .with_output_arg(history.shape(), Dtype::Float32);
+        .with_output_arg([batch, taps - 1, channels], Dtype::Float32);
     let scale = Array::from_slice(&[factor], &[1]);
     thread_local! { static KERNEL: RefCell<Option<MetalKernel>> = const { RefCell::new(None) }; }
     KERNEL.with_borrow_mut(|slot| {
         if slot.is_none() {
             *slot = Some(MetalKernel::new(
-                "residual_depthwise_step",
+                "residual_depthwise_block",
                 ["input", "history", "weights", "offsets", "scale"],
                 ["output", "next_history"],
-                include_str!("residual_depthwise_step.metal"),
+                include_str!("residual_depthwise_block.metal"),
                 "",
                 false,
                 false,
@@ -293,7 +294,7 @@ pub(crate) fn residual_depthwise_step(
             .apply_device(
                 [
                     input,
-                    history,
+                    history.unwrap_or(input),
                     weights,
                     modulation.map_or(input, |(offsets, _)| offsets),
                     &scale,

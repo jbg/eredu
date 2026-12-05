@@ -76,13 +76,15 @@ impl<T: Tensor> ResidualDepthwiseFilter<'_, T> {
             .ok_or_else(|| {
                 Error::backend("residual depthwise convolution requires floating input")
             })?;
-        if rows == 1 && tail > 0 {
-            if let Some(history) = history {
-                if let Some((output, next)) =
+        if tail > 0 {
+            let native = match (rows, history) {
+                (1, Some(history)) => {
                     T::try_residual_depthwise_step(input, history, self, context)?
-                {
-                    return Ok((output, Some(next)));
                 }
+                _ => T::try_residual_depthwise_block(input, history, self, context)?,
+            };
+            if let Some((output, next)) = native {
+                return Ok((output, Some(next)));
             }
         }
         let input = input.cast_float(TensorElementType::F32, context)?;
