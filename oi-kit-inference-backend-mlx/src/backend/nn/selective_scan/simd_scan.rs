@@ -75,12 +75,12 @@ pub(super) fn run(
         let mut result = KERNEL.with_borrow_mut(|slot| {
             if slot.is_none() {
                 *slot = Some(MetalKernel::new(
-                    "selective_prefill_128",
+                    "selective_scan_128",
                     [
                         "x", "bvec", "cvec", "dt", "decay", "skip", "initial", "start",
                     ],
                     ["state", "output"],
-                    include_str!("prefill.metal"),
+                    include_str!("simd_scan.metal"),
                     "",
                     false,
                     false,

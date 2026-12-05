@@ -4,7 +4,7 @@ use oi_kit_inference_nn::{Error, SelectiveStateSpaceScanInput, SelectiveStateSpa
 use safemlx::Stream;
 
 #[cfg(all(feature = "metal", not(feature = "cuda")))]
-mod prefill;
+mod simd_scan;
 
 pub(super) fn run(
     input: &SelectiveStateSpaceScanInput<'_, MlxTensor>,
@@ -15,11 +15,10 @@ pub(super) fn run(
         if let Some(output) = single_step(input, stream)? {
             return Ok(output);
         }
-    } else {
-        #[cfg(all(feature = "metal", not(feature = "cuda")))]
-        if let Some(output) = prefill::run(input, dimensions, stream).map_err(Error::classified)? {
-            return Ok(output);
-        }
+    }
+    #[cfg(all(feature = "metal", not(feature = "cuda")))]
+    if let Some(output) = simd_scan::run(input, dimensions, stream).map_err(Error::classified)? {
+        return Ok(output);
     }
     chunked(input, dimensions, stream)
 }
