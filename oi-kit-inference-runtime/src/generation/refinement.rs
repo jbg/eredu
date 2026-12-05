@@ -442,7 +442,9 @@ where
         let sampled = B::categorical_tokens(&scores, &mut random, context)
             .map_err(RefinementError::Backend)?;
         let argmax = B::argmax_tokens(&scores, context).map_err(RefinementError::Backend)?;
-        let acceptance = B::entropy_bound_mask(&scores, options.entropy_bound, context)
+        let entropies =
+            B::position_entropies(&scores, context).map_err(RefinementError::Backend)?;
+        let acceptance = B::entropy_bound_mask(&entropies, options.entropy_bound, context)
             .map_err(RefinementError::Backend)?;
         // The reference consumes a complete uniform canvas even when every
         // position is accepted or this iteration will trigger early stopping.
@@ -453,7 +455,7 @@ where
         let enough_history = self.history.len() as u64 >= u64::from(options.stability_threshold);
         let stopped = enough_history
             && B::stable_and_confident(
-                &scores,
+                &entropies,
                 &argmax,
                 &self.history,
                 options.confidence_threshold,

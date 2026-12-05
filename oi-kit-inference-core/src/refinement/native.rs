@@ -92,6 +92,8 @@ pub trait RefinementBackend {
     type Context: ?Sized;
     /// Native mechanism failure.
     type Error;
+    /// One immutable entropy per canvas position.
+    type Entropies;
     /// Native boolean position mask.
     type Mask: Clone;
     /// Architecture-selected embedding arithmetic used for retained feedback.
@@ -193,10 +195,16 @@ pub trait RefinementBackend {
         context: &Self::Context,
     ) -> Result<Self::Token, Self::Error>;
 
+    /// Reduces each processed vocabulary row once for acceptance and confidence.
+    fn position_entropies(
+        logits: &Self::Logits,
+        context: &Self::Context,
+    ) -> Result<Self::Entropies, Self::Error>;
+
     /// Selects lowest-entropy positions with `cumsum(entropy) - entropy <= bound`.
     /// Ties are ordered by increasing original position.
     fn entropy_bound_mask(
-        logits: &Self::Logits,
+        entropies: &Self::Entropies,
         bound: f32,
         context: &Self::Context,
     ) -> Result<Self::Mask, Self::Error>;
@@ -219,7 +227,7 @@ pub trait RefinementBackend {
     /// Observes one stop flag: mean entropy below the threshold and all supplied
     /// preceding argmax canvases identical to the current one.
     fn stable_and_confident(
-        logits: &Self::Logits,
+        entropies: &Self::Entropies,
         argmax: &Self::Token,
         preceding: &[Self::Token],
         confidence_threshold: f32,
