@@ -810,9 +810,16 @@ impl Tensor for MlxTensor {
         if keys < 0 {
             return Err(Error::backend("negative prefix mask width"));
         }
-        if lengths.iter().all(|&end| end >= keys) {
+        let constant = if lengths.iter().all(|&end| end >= keys) {
+            Some(true)
+        } else if lengths.iter().all(|&end| end <= 0) {
+            Some(false)
+        } else {
+            None
+        };
+        if let Some(value) = constant {
             return tensor(safemlx::ops::broadcast_to(
-                Array::from_bool(true),
+                Array::from_bool(value),
                 &[rows, keys],
                 context,
             ));

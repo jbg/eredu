@@ -305,35 +305,31 @@ impl<B: GroupedNeuralBackend + oi_kit_inference_nn::DistributedNeuralBackend> Te
                 .shape()
                 .last()
                 .ok_or_else(|| Error::backend("context visibility has no key axis"))?;
-            let origin = forward.position + query - keys;
-            let values = (0..query)
-                .flat_map(|q| {
-                    (0..keys).map(move |k| i32::from(origin + k > forward.position + q - window))
-                })
+            // The first query's position on the key axis is keys - query.
+            // The window's left edge advances one column per query.
+            let first = i64::from(keys) - i64::from(query) + 1 - i64::from(window);
+            let expired = (0..query)
+                .map(|row| (first + i64::from(row)).clamp(0, i64::from(keys)) as i32)
                 .collect::<Vec<_>>();
-            let visible = B::Tensor::from_i32_slice(&values, &[1, 1, query, keys], context)?
-                .equal_i32(1, context)?;
-            let merged = match mask.element_type() {
+            let expired = B::Tensor::prefix_mask(&expired, keys, context)?
+                .reshape(&[1, 1, query, keys], context)?;
+            let denied = match mask.element_type() {
                 Some(oi_kit_inference_nn::TensorElementType::Bool) => {
-                    let excluded =
-                        B::Tensor::from_i32_slice(&[0], &[], context)?.equal_i32(1, context)?;
-                    B::Tensor::where_condition(mask, &visible, &excluded, context)?
+                    B::Tensor::from_i32_slice(&[0], &[], context)?.equal_i32(1, context)?
                 }
                 Some(
                     oi_kit_inference_nn::TensorElementType::F16
                     | oi_kit_inference_nn::TensorElementType::Bf16
                     | oi_kit_inference_nn::TensorElementType::F32
                     | oi_kit_inference_nn::TensorElementType::F64,
-                ) => {
-                    let excluded = B::Tensor::full_f32(f32::NEG_INFINITY, &[], context)?;
-                    B::Tensor::where_condition(&visible, mask, &excluded, context)?
-                }
+                ) => B::Tensor::full_f32(f32::NEG_INFINITY, &[], context)?,
                 _ => {
                     return Err(Error::backend(
                         "context mask requires known boolean visibility or floating attention bias",
                     ));
                 }
             };
+            let merged = B::Tensor::where_condition(&expired, &denied, mask, context)?;
             return Ok(Some(merged));
         }
         if self.config.encoder_attention == super::EncoderAttention::CausalWithVisionSpans {
